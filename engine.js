@@ -483,13 +483,9 @@
           const entry = bar.c;
           let stopBase = candC1Wick;
           if (candDir > 0) {
-            stopBase = Number.isFinite(sessOpenLow) && entry > sessOpenLow && sessOpenLow <= candC1Wick
-              ? sessOpenLow
-              : (Number.isFinite(sessSwingLow) && entry > sessSwingLow && sessSwingLow <= candC1Wick ? sessSwingLow : candC1Wick);
+            stopBase = Number.isFinite(sessOpenLow) && entry > sessOpenLow && sessOpenLow <= candGh ? sessOpenLow : candC1Wick;
           } else {
-            stopBase = Number.isFinite(sessOpenHigh) && entry < sessOpenHigh && sessOpenHigh >= candC1Wick
-              ? sessOpenHigh
-              : (Number.isFinite(sessSwingHigh) && entry < sessSwingHigh && sessSwingHigh >= candC1Wick ? sessSwingHigh : candC1Wick);
+            stopBase = Number.isFinite(sessOpenHigh) && entry < sessOpenHigh && sessOpenHigh >= candGl ? sessOpenHigh : candC1Wick;
           }
           const stop = candDir > 0 ? stopBase - stopBuffer : stopBase + stopBuffer;
           const risk = candDir * (entry - stop);

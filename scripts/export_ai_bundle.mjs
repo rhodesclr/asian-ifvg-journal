@@ -208,8 +208,8 @@ function main() {
   - **Bearish FVG (SHORT)**: \`high[i] < low[i-2]\` and \`(low[i-2] - high[i]) >= 0.30 * ATR14\`.
 - **Entry**: Immediate market entry at Candle 3 close (\`= Candle 4 open\`) in the **same direction** as the FVG.
 - **Stop Loss (\`0.0\` buffer)**:
-  - \`17:00\` opening candle Low (for Longs, provided \`entry > sessOpenLow && sessOpenLow <= Candle1_Low\`; otherwise session swing low / Candle 1 low).
-  - \`17:00\` opening candle High (for Shorts, provided \`entry < sessOpenHigh && sessOpenHigh >= Candle1_High\`; otherwise session swing high / Candle 1 high).
+  - \`17:00\` opening candle Low (for Longs, provided \`entry > sessOpenLow && sessOpenLow <= Gap_High\`; otherwise Candle 1 low).
+  - \`17:00\` opening candle High (for Shorts, provided \`entry < sessOpenHigh && sessOpenHigh >= Gap_Low\`; otherwise Candle 1 high).
 - **Maximum Stop Filter (\`4.0 x ATR14\`)**:
   - \`risk = Math.abs(entry - stop)\`. Only the first valid 3-candle FVG per session is evaluated (\`onlyFirst = true\`).
   - If \`risk > 4.0 * ATR14\`, the entire session is skipped with zero alerts and zero trades (blocks blown-out setups like Nov 22 Gold where \`risk = 44.30\` pts = \`4.02x ATR14\`).

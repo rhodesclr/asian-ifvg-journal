@@ -196,9 +196,9 @@ if is15m and barstate.isconfirmed
             float rawStopBase = candC1Wick
             if stopMode == "17:00 opening candle"
                 if candDir > 0
-                    rawStopBase := (not na(sessOpenLow) and entry > sessOpenLow and sessOpenLow <= candC1Wick) ? sessOpenLow : ((not na(sessSwingLow) and entry > sessSwingLow and sessSwingLow <= candC1Wick) ? sessSwingLow : candC1Wick)
+                    rawStopBase := (not na(sessOpenLow) and entry > sessOpenLow and sessOpenLow <= candGh) ? sessOpenLow : candC1Wick
                 else
-                    rawStopBase := (not na(sessOpenHigh) and entry < sessOpenHigh and sessOpenHigh >= candC1Wick) ? sessOpenHigh : ((not na(sessSwingHigh) and entry < sessSwingHigh and sessSwingHigh >= candC1Wick) ? sessSwingHigh : candC1Wick)
+                    rawStopBase := (not na(sessOpenHigh) and entry < sessOpenHigh and sessOpenHigh >= candGl) ? sessOpenHigh : candC1Wick
             else if stopMode == "Session swing low/high"
                 if candDir > 0
                     rawStopBase := (not na(sessSwingLow) and entry > sessSwingLow and sessSwingLow <= candC1Wick) ? sessSwingLow : candC1Wick
@@ -320,7 +320,7 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
         float eEntry = close
         float eStopBase = eC1
         if stopMode == "17:00 opening candle"
-            eStopBase := eDir > 0 ? ((not na(sessOpenLow) and eEntry > sessOpenLow and sessOpenLow <= eC1) ? sessOpenLow : eC1) : ((not na(sessOpenHigh) and eEntry < sessOpenHigh and sessOpenHigh >= eC1) ? sessOpenHigh : eC1)
+            eStopBase := eDir > 0 ? ((not na(sessOpenLow) and eEntry > sessOpenLow and sessOpenLow <= eGh) ? sessOpenLow : eC1) : ((not na(sessOpenHigh) and eEntry < sessOpenHigh and sessOpenHigh >= eGl) ? sessOpenHigh : eC1)
         else if stopMode == "Session swing low/high"
             eStopBase := eDir > 0 ? ((not na(sessSwingLow) and eEntry > sessSwingLow and sessSwingLow <= eC1) ? sessSwingLow : eC1) : ((not na(sessSwingHigh) and eEntry < sessSwingHigh and sessSwingHigh >= eC1) ? sessSwingHigh : eC1)
 
