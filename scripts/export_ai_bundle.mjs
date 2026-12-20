@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { runAsianIfvgSimulation, vancouverParts } from "../engine.mjs";
+import { runAsianFvgSimulation, vancouverParts } from "../engine.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -9,26 +9,44 @@ const CACHE_PATH = path.join(ROOT, "data", "candles_cache.json");
 const AUDIT_PATH = path.join(ROOT, "data", "backtest_results.json");
 const STAGE = path.join(ROOT, "bundle_stage");
 
+function calcMaxDrawdown(rValues) {
+  let eq = 0;
+  let peak = 0;
+  let maxDd = 0;
+  for (const r of rValues) {
+    eq += r;
+    if (eq > peak) peak = eq;
+    const dd = peak - eq;
+    if (dd > maxDd) maxDd = dd;
+  }
+  return maxDd;
+}
+
 function summarize(signals) {
   const closed = signals.filter((s) => s.status !== "OPEN");
-  const wins = closed.filter((s) => s.status === "WIN").length;
+  const positiveTrades = closed.filter((s) => s.status === "WIN" || s.rawR > 0).length;
+  const full2rWins = closed.filter((s) => s.status === "WIN").length;
+  const time6amExits = closed.filter((s) => s.status === "TIME_6AM").length;
   const rawMean = closed.length ? closed.reduce((a, s) => a + s.rawR, 0) / closed.length : 0;
   const netMean = closed.length ? closed.reduce((a, s) => a + s.netR, 0) / closed.length : 0;
-  const delayClosed = closed.filter((s) => s.delayRawR != null);
-  const delayRawMean = delayClosed.length ? delayClosed.reduce((a, s) => a + s.delayRawR, 0) / delayClosed.length : 0;
+  const totalNetR = closed.reduce((a, s) => a + s.netR, 0);
+  const delayClosed = closed.filter((s) => s.delayNetR != null);
   const delayNetMean = delayClosed.length ? delayClosed.reduce((a, s) => a + s.delayNetR, 0) / delayClosed.length : 0;
-  const uncappedClosed = signals.filter((s) => s.uncappedStatus !== "OPEN");
-  const uncappedRawMean = uncappedClosed.length ? uncappedClosed.reduce((a, s) => a + s.uncappedRawR, 0) / uncappedClosed.length : 0;
+  const hold48Closed = closed.filter((s) => s.hold48hNetR != null);
+  const hold48hNetMean = hold48Closed.length ? hold48Closed.reduce((a, s) => a + s.hold48hNetR, 0) / hold48Closed.length : 0;
+  const maxDrawdownR = calcMaxDrawdown(closed.map((s) => s.netR));
   return {
     closedTrades: closed.length,
-    wins,
-    winRatePct: closed.length ? (100 * wins) / closed.length : 0,
+    positiveTrades,
+    full2rWins,
+    time6amExits,
+    winRatePct: closed.length ? (100 * positiveTrades) / closed.length : 0,
     rawR: rawMean,
     netR: netMean,
-    delayRawR: delayRawMean,
+    totalNetR,
     delayNetR: delayNetMean,
-    uncappedClosed: uncappedClosed.length,
-    uncappedRawR: uncappedRawMean,
+    hold48hNetR: hold48hNetMean,
+    maxDrawdownR,
   };
 }
 
@@ -46,7 +64,6 @@ function toCsv(signals) {
     "timestamp_utc",
     "timestamp_vancouver",
     "direction",
-    "gap_form_bar",
     "gap_low",
     "gap_high",
     "gap_width",
@@ -56,18 +73,16 @@ function toCsv(signals) {
     "risk_pts",
     "risk_pct",
     "atr14",
-    "beyond_pts",
-    "beyond_atr",
+    "gap_atr",
     "ema50_agree",
-    "status_48h",
+    "status_6am",
     "exit_vancouver",
     "exit_price",
     "raw_r",
     "net_r_after_2bps_side",
-    "delay_1bar_raw_r",
+    "hold48h_status",
+    "hold48h_net_r",
     "delay_1bar_net_r",
-    "uncapped_status",
-    "uncapped_raw_r",
     "ambiguous_same_bar",
   ];
   const lines = [headers.join(",")];
@@ -77,7 +92,6 @@ function toCsv(signals) {
       new Date(s.t).toISOString(),
       s.timePt,
       s.direction,
-      s.gapFormBar,
       s.gapLow,
       s.gapHigh,
       s.gapWidth,
@@ -87,7 +101,6 @@ function toCsv(signals) {
       s.risk,
       s.riskPct != null ? s.riskPct.toFixed(4) : "",
       s.atr14 ?? "",
-      s.beyondPts,
       s.beyondAtr != null ? s.beyondAtr.toFixed(4) : "",
       s.emaAgree,
       s.status,
@@ -95,10 +108,9 @@ function toCsv(signals) {
       s.exitPrice ?? "",
       s.rawR != null ? s.rawR.toFixed(4) : "",
       s.netR != null ? s.netR.toFixed(4) : "",
-      s.delayRawR != null ? s.delayRawR.toFixed(4) : "",
+      s.hold48hStatus ?? "",
+      s.hold48hNetR != null ? s.hold48hNetR.toFixed(4) : "",
       s.delayNetR != null ? s.delayNetR.toFixed(4) : "",
-      s.uncappedStatus,
-      s.uncappedRawR != null ? s.uncappedRawR.toFixed(4) : "",
       s.ambiguousSameBar,
     ];
     lines.push(row.join(","));
@@ -114,46 +126,61 @@ function main() {
   const cache = JSON.parse(fs.readFileSync(CACHE_PATH, "utf8"));
   const audit = JSON.parse(fs.readFileSync(AUDIT_PATH, "utf8"));
 
-  const nyDstFallbackMs = Date.parse("2026-11-01T09:00:00Z"); // 2026-11-01 US Eastern fallback to UTC-5
   const primaryKeys = ["INTC", "SILVER", "GOLD"];
   const sensitivity = {};
 
   for (const key of primaryKeys) {
     const m = cache.markets[key];
-    // Variant 1: Primary (2026 UTC-7 Vancouver, 24/7 xyz: bars, 48h cap, close entry)
-    const simPrimary = runAsianIfvgSimulation(m.candles15m, m.candles1h, m.candles4h);
-    const v1 = summarize(simPrimary.signals);
-
-    // Variant 2: Legacy PST / 20:00-00:00 America/New_York (shifted -1h after Nov 1, 2026)
-    const shiftTs = (arr) => arr.map((b) => (b.t >= nyDstFallbackMs ? { ...b, t: b.t - 3600_000 } : b));
-    const simEt = runAsianIfvgSimulation(shiftTs(m.candles15m), shiftTs(m.candles1h), shiftTs(m.candles4h));
-    const v2 = summarize(simEt.signals);
-
-    // Variant 3: Weekday-only 24/5 filter (drop Fri 14:00 PT .. Sun 14:45 PT)
+    const vPrimary = summarize(
+      runAsianFvgSimulation(m.candles15m, m.candles1h, m.candles4h, {
+        tpR: 2.0, minGapAtr: 0.30, maxStopAtr: 4.0, morningCutoffHour: 6,
+      }).signals
+    );
+    const vHold48h = summarize(
+      runAsianFvgSimulation(m.candles15m, m.candles1h, m.candles4h, {
+        tpR: 2.0, minGapAtr: 0.30, maxStopAtr: 4.0, morningCutoffHour: null,
+      }).signals
+    );
+    const vNoMaxStop = summarize(
+      runAsianFvgSimulation(m.candles15m, m.candles1h, m.candles4h, {
+        tpR: 2.0, minGapAtr: 0.30, maxStopAtr: 0.0, morningCutoffHour: 6,
+      }).signals
+    );
+    const vTight35 = summarize(
+      runAsianFvgSimulation(m.candles15m, m.candles1h, m.candles4h, {
+        tpR: 2.0, minGapAtr: 0.30, maxStopAtr: 3.5, morningCutoffHour: 6,
+      }).signals
+    );
+    const vCutoff7am = summarize(
+      runAsianFvgSimulation(m.candles15m, m.candles1h, m.candles4h, {
+        tpR: 2.0, minGapAtr: 0.30, maxStopAtr: 4.0, morningCutoffHour: 7,
+      }).signals
+    );
     const c15Wd = m.candles15m.filter((b) => isWeekday24x5Bar(b.t));
     const c1hWd = m.candles1h.filter((b) => isWeekday24x5Bar(b.t));
     const c4hWd = m.candles4h.filter((b) => isWeekday24x5Bar(b.t));
-    const simWd = runAsianIfvgSimulation(c15Wd, c1hWd, c4hWd);
-    const v3 = summarize(simWd.signals);
+    const vWeekday = summarize(
+      runAsianFvgSimulation(c15Wd, c1hWd, c4hWd, {
+        tpR: 2.0, minGapAtr: 0.30, maxStopAtr: 4.0, morningCutoffHour: 6,
+      }).signals
+    );
 
     sensitivity[key] = {
-      primary_vancouver_24x7: v1,
-      et_2000_0000_shift_1h: v2,
-      weekday_24x5_only: v3,
-      uncapped_hold_rawR: v1.uncappedRawR,
-      next_bar_open_rawR: v1.delayRawR,
-      next_bar_open_netR: v1.delayNetR,
+      primary_6am_4xAtr: vPrimary,
+      hold_48h_4xAtr: vHold48h,
+      no_max_stop_6am: vNoMaxStop,
+      tight_3_5xAtr_6am: vTight35,
+      cutoff_7am_bc: vCutoff7am,
+      weekday_24x5_ftmo_proxy: vWeekday,
     };
 
     console.log(
-      `${key.padEnd(7)} | V1(Primary)=${fmtR(v1.rawR)} raw / ${fmtR(v1.netR)} net (${v1.closedTrades}tr)` +
-        ` | V2(ET 20-00)=${fmtR(v2.rawR)} raw / ${fmtR(v2.netR)} net (${v2.closedTrades}tr)` +
-        ` | V3(24/5)=${fmtR(v3.rawR)} raw / ${fmtR(v3.netR)} net (${v3.closedTrades}tr)` +
-        ` | V4(Uncapped)=${fmtR(v1.uncappedRawR)} raw`
+      `${key.padEnd(7)} | 6am+4xATR=${fmtR(vPrimary.netR)} (${vPrimary.closedTrades}tr, DD=${vPrimary.maxDrawdownR.toFixed(2)}R)` +
+        ` | 48h+4xATR=${fmtR(vHold48h.netR)} | NoMaxStop=${fmtR(vNoMaxStop.netR)}` +
+        ` | 3.5xATR=${fmtR(vTight35.netR)} | 24x5=${fmtR(vWeekday.netR)}`
     );
   }
 
-  // Build staging directory
   fs.rmSync(STAGE, { recursive: true, force: true });
   fs.mkdirSync(path.join(STAGE, "trades"), { recursive: true });
   fs.mkdirSync(path.join(STAGE, "pine"), { recursive: true });
@@ -167,89 +194,77 @@ function main() {
 
   fs.writeFileSync(path.join(STAGE, "sensitivity_comparison.json"), JSON.stringify(sensitivity, null, 2));
 
-  // Build REPORT_FOR_OTHER_AI.md
-  const report = `# Asian IFVG 2R — Forensic Reconciliation Report for Iggy
+  const readme = `# Asian FVG 2R — Strategy Rules, 52-Day Audit & FTMO Bot Second-Opinion Package
 
-## 0. Direct Answers to Iggy's 6 Questions (\`README-START-HERE.md\`)
-| # | Item Requested | Our Audit Value | Match Status |
-|---|---|---|---|
-| 1 | **Data source & date range** | Exact Breakout / Hyperliquid HIP-3 perpetual feeds (\`xyz:INTC\`, \`xyz:SILVER\`, \`xyz:GOLD\`), **2026-10-29 to 2026-12-20** (~5,000 15m bars, Hyperliquid max 15m retention) | **Different source & window** (Iggy used 10–12 mo Binance proxies ending \`2026-11-29\`; on overlap \`>= 2026-10-29\`, Iggy's \`trades_features.csv\` had INTC \`-0.068R\` n=22, Silver \`+0.091R\` n=21, Gold \`+0.072R\` n=20) |
-| 2 | **Fee per side** | \`0.02%\` per side (\`0.04%\` round-trip) | **Exact match** (both raw and fee-net R are reported) |
-| 3 | **Entry timing** | 15m inversion candle **close** (Pine match; \`delay_1bar_net_r\` also tests next-bar open to match \`analyze.py:438\` \`self.o[ei]\`, diff \`< 0.018R\`) | **Match** |
-| 4 | **Stop rule** | Wide swing high/low wick from FVG candle 1 (\`form_idx - 2\`) through inversion candle, \`0.0\` buffer | **Exact match** |
-| 5 | **Target** | \`2.0R\`, 48h (\`192\` x 15m bars) cap, conservative stop-first on same-bar hit, no BE/partials | **Exact match** |
-| 6 | **Trade count** | **5–9 p.m. BC (UTC-7):** INTC \`36\` (\`-0.081R\` raw / \`-0.109R\` net), SILVER \`34\` (\`+0.328R\` raw / \`+0.279R\` net), GOLD \`33\` (\`+0.036R\` raw / \`-0.054R\` net). **8 p.m.–12 a.m. ET:** INTC \`36\` (\`-0.203R\` net), SILVER \`34\` (\`+0.536R\` net), GOLD \`34\` (\`+0.194R\` net) | **Explained by window + timezone** (see below) |
+## 1. Exact Strategy Rules (\`pine/Asian-IFVG-2R.pine\` & \`engine.js\`)
+- **Timeframe**: \`15m\` candles only.
+- **Markets**:
+  - Breakout (Hyperliquid HIP-3 24/7 perpetuals): \`HIP3XYZ:GOLDUSDC.P\`, \`HIP3XYZ:SILVERUSDC.P\`, \`HIP3XYZ:INTCUSDC.P\` (\`xyz:GOLD\`, \`xyz:SILVER\`, \`xyz:INTC\`).
+  - FTMO (24/5 CFDs): \`XAUUSD\` (Gold) and \`XAGUSD\` (Silver) only — see Section 4 for why FTMO cannot trade \`INTC\` during Asian hours.
+- **Session**: \`Sun–Thu 17:00–21:00 America/Vancouver\` (\`UTC-7\` year-round in 2026 = \`00:00–04:00 UTC\`).
+- **Setup (Full 3-Candle FVG)**:
+  - All 3 candles (\`i-2\`, \`i-1\`, \`i\`) must open inside \`17:00–20:45\` Vancouver time (\`inSession && inSession[1] && inSession[2]\`; earliest signal is the \`17:30\` candle closing at \`17:45\`).
+  - **Bullish FVG (LONG)**: \`low[i] > high[i-2]\` and \`(low[i] - high[i-2]) >= 0.30 * ATR14\` (Wilder RMA 14).
+  - **Bearish FVG (SHORT)**: \`high[i] < low[i-2]\` and \`(low[i-2] - high[i]) >= 0.30 * ATR14\`.
+- **Entry**: Immediate market entry at Candle 3 close (\`= Candle 4 open\`) in the **same direction** as the FVG.
+- **Stop Loss (\`0.0\` buffer)**:
+  - \`17:00\` opening candle Low (for Longs, provided \`entry > sessOpenLow && sessOpenLow <= Candle1_Low\`; otherwise session swing low / Candle 1 low).
+  - \`17:00\` opening candle High (for Shorts, provided \`entry < sessOpenHigh && sessOpenHigh >= Candle1_High\`; otherwise session swing high / Candle 1 high).
+- **Maximum Stop Filter (\`4.0 x ATR14\`)**:
+  - \`risk = Math.abs(entry - stop)\`. Only the first valid 3-candle FVG per session is evaluated (\`onlyFirst = true\`).
+  - If \`risk > 4.0 * ATR14\`, the entire session is skipped with zero alerts and zero trades (blocks blown-out setups like Nov 22 Gold where \`risk = 44.30\` pts = \`4.02x ATR14\`).
+- **Target & Morning Time Exit**:
+  - \`2.0R\` target (\`entry +/- 2 * risk\`), no breakeven move, no partials.
+  - **6:00 a.m. Cutoff**: If neither SL nor 2R TP is hit before \`06:00 a.m. America/Vancouver\` (\`13:00 UTC\`) the next morning (checked at \`time_close\` of the \`05:45\` bar = \`06:00:00\` sharp), close the trade at market (\`TIME_6AM\`).
+- **Log-Only Fields (Never Filters)**: \`EMA50\` agreement (\`15m\` / \`1h\` / \`4h\`, completed HTF bars with zero lookahead) and \`Gap size / ATR14\`.
 
-## 1. Executive Summary: Why Our Numbers Looked Different
-1. **Overlap Check Proves Both Engines See the Same Q4 Decay**:
-   - Iggy's \`trades_features.csv\` covers 10–12 months of Binance Futures 1m data ending \`2026-11-29\` (\`n=642\`, \`+0.258R/tr\`).
-   - Filtering Iggy's **own** \`trades_features.csv\` to the overlapping dates \`>= 2026-10-29\` yields:
-     - **INTC** (\`n=22\`): **-0.068R/trade** (our \`xyz:INTC\` 52-day audit: \`-0.109R\` net)
-     - **Silver** (\`n=21\`): **+0.091R/trade** (our \`xyz:SILVER\` 52-day audit: \`+0.279R\` net)
-     - **Gold** (\`n=20\`): **+0.072R/trade** (our \`xyz:GOLD\` 52-day audit: \`-0.054R\` net)
-   - Hyperliquid \`candleSnapshot\` caps \`15m\` history at ~5,000 bars (**2026-10-29 to 2026-12-20**), so our audit only sees the Q4 2026 window.
-2. **Critical Timezone Mismatch Between Iggy's Python Tests and Iggy's Pine Script**:
-   - Every Python script in \`asian-ifvg-iggy-2026-12-20.zip\` (\`backtest.py\`, \`analyze.py\`, \`window.py\`) hardcoded **\`20:00–00:00 America/New_York\`**.
-   - \`Asian-IFVG-2R.pine\` hardcoded **\`17:00–21:00 America/Vancouver\`**.
-   - Because BC stayed on **permanent UTC-7** in 2026 while \`America/New_York\` fell back to **UTC-5** on Nov 1, 2026, \`17:00–21:00 BC\` shifted to **19:00–23:00 ET** (1 hour earlier than Iggy's Python backtests).
-   - Running Iggy's \`20:00–00:00 ET\` window on Breakout's \`xyz:\` feeds lifts **Gold from \`-0.054R\` to \`+0.194R\` net** and **Silver from \`+0.279R\` to \`+0.536R\` net**.
-3. **Dropped-Candle FVG Adjacency Bug in Iggy's Python (\`g = g[g.n >= 14]\`)**:
-   - In \`analyze.py\` (line 383) and \`window.py\` (line 58), filtering out 15m buckets with \`<14\` 1m bars before computing \`l15[i] > h15[i-2]\` and \`i - fi > 192\` collapses time gaps on sparse markets like \`INTCUSDT\`, creating false 3-candle FVGs across non-adjacent candles and stretching \`192\` bars beyond 48 wall-clock hours.
-4. **Feed, Entry, & Indicator Differences**:
-   - Breakout (\`HIP3XYZ\`) trades Hyperliquid \`xyz:INTC\`, \`xyz:SILVER\`, \`xyz:GOLD\` (24/7 perpetuals with weekend candles), whereas Iggy tested Binance \`INTCUSDT\`, \`XAGUSDT\`, \`PAXGUSDT\`.
-   - Pine \`ta.atr(14)\` uses Wilder RMA, whereas \`analyze.py\` used \`rolling(14).mean()\` (SMA).
-   - Breakout \`0.02%\`/side fees (\`0.04%\` round-trip) cost \`0.03R–0.09R\` per trade on tight 15m stops (especially Gold).
+## 2. Primary 52-Day Audit Results (2026-10-29 to 2026-12-20, 4x ATR Max Stop + 6:00 a.m. Exit, 0.02%/side Fee)
 
-## 2. Primary Audit Results (2026-10-29 to 2026-12-20, 48h Cap, Close Entry)
-
-| Market | Coin | Closed | Win% | Claimed Raw | Audit Raw | Audit Net (0.02%/side) | 1-Bar Delay Net | 1st / 2nd Half Net | Max DD | Same-Bar |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Market | Coin | Closed | Pos% | 6am Exits | Raw Exp | Net Exp (6am) | Net Exp (48h Hold) | Max DD | Same-Bar |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 ${Object.values(audit.markets)
   .map(
     (m) =>
-      `| ${m.key} | ${m.coin} | ${m.closedTrades} | ${m.winRatePct.toFixed(1)}% | ${m.claimedRawR != null ? fmtR(m.claimedRawR) : "-"} | ${fmtR(m.rawExpectancyR)} | ${fmtR(m.netExpectancyR)} | ${fmtR(m.delayNetExpectancyR)} | ${fmtR(m.firstHalfNetR)} / ${fmtR(m.secondHalfNetR)} | ${m.maxDrawdownR.toFixed(2)}R | ${m.ambiguousSameBarCount} |`
+      `| ${m.key} | ${m.coin} | ${m.closedTrades} | ${m.winRatePct.toFixed(1)}% | ${m.time6amExits ?? 0} | ${fmtR(m.rawExpectancyR)} | ${fmtR(m.netExpectancyR)} | ${fmtR(m.hold48hNetExpectancyR ?? 0)} | ${m.maxDrawdownR.toFixed(2)}R | ${m.ambiguousSameBarCount} |`
   )
   .join("\n")}
 
-## 3. 4-Way Sensitivity Matrix (\`INTC\`, \`SILVER\`, \`GOLD\`)
+## 3. Sensitivity Comparison (\`INTC\`, \`SILVER\`, \`GOLD\`)
 
-| Market | V1: Primary (Vancouver UTC-7, 24/7) | V2: 20:00–00:00 ET (1h Shift Post-Nov 1) | V3: Weekday 24/5 Filter | V4: Uncapped Hold (Raw) |
-|---|---|---|---|---|
+| Market | Primary (6am + 4x ATR) | 48h Hold + 4x ATR | No Max Stop (6am) | Tighter 3.5x ATR (6am) | Weekday 24/5 Proxy (6am) |
+|---|---|---|---|---|---|
 ${primaryKeys
   .map((k) => {
     const s = sensitivity[k];
-    return `| ${k} | ${fmtR(s.primary_vancouver_24x7.rawR)} raw / ${fmtR(s.primary_vancouver_24x7.netR)} net (${s.primary_vancouver_24x7.closedTrades}tr) | ${fmtR(s.et_2000_0000_shift_1h.rawR)} raw / ${fmtR(s.et_2000_0000_shift_1h.netR)} net (${s.et_2000_0000_shift_1h.closedTrades}tr) | ${fmtR(s.weekday_24x5_only.rawR)} raw / ${fmtR(s.weekday_24x5_only.netR)} net (${s.weekday_24x5_only.closedTrades}tr) | ${fmtR(s.uncapped_hold_rawR)} (${s.primary_vancouver_24x7.uncappedClosed}tr) |`;
+    return `| ${k} | ${fmtR(s.primary_6am_4xAtr.netR)} (${s.primary_6am_4xAtr.closedTrades}tr) | ${fmtR(s.hold_48h_4xAtr.netR)} (${s.hold_48h_4xAtr.closedTrades}tr) | ${fmtR(s.no_max_stop_6am.netR)} (${s.no_max_stop_6am.closedTrades}tr) | ${fmtR(s.tight_3_5xAtr_6am.netR)} (${s.tight_3_5xAtr_6am.closedTrades}tr) | ${fmtR(s.weekday_24x5_ftmo_proxy.netR)} (${s.weekday_24x5_ftmo_proxy.closedTrades}tr) |`;
   })
   .join("\n")}
 
-## 4. Exact Rules Implemented in \`engine.js\`
-- **FVG**: Bullish \`low > high[2]\` (\`[high[2], low]\`); Bearish \`high < low[2]\` (\`[high, low[2]]\`). No mitigation removal. Expires when \`barIdx - formBar > 192\`.
-- **Inversion & Tie-Break**: Close strictly past far edge (\`close < gl\` or \`close > gh\`). Widest gap wins if multiple invert on the same bar.
-- **Stop & Target**: Swing extreme from FVG candle 1 through inversion candle (0 buffer). Target \`2R\`. Conservative stop-first on same-bar hit.
-- **Session**: \`Sun–Thu 17:00–21:00 America/Vancouver\`, first inversion per Vancouver calendar day.
+## 4. FTMO Automated Bot Second-Opinion Checklist
+1. **FTMO Stock CFD Hours Blocker (\`INTC\`)**: FTMO \`INTC\` only trades regular US cash hours (\`06:30–13:00 BC\` / \`09:30–16:00 ET\`) and is **closed** during \`17:00–21:00 BC\`. An FTMO bot can only trade **\`XAUUSD\` (Gold)** and **\`XAGUSD\` (Silver)**, not \`INTC\`.
+2. **FTMO \`XAUUSD\` / \`XAGUSD\` Daily Break & Spread Guard**: FTMO metals close \`14:00–15:00 BC\` (\`17:00–18:00 ET\`) and reopen 2 hours before \`17:00 BC\`. Enforce a live max-spread filter at entry and at \`06:00 a.m. BC\` exit.
+3. **FTMO Restricted News Rule (\`05:30 a.m. BC\` = \`08:30 a.m. ET\`)**: Major Tier-1 USD news (CPI, NFP, Retail Sales, PPI) prints at \`05:30 a.m. BC\`, 30 minutes before the \`06:00 a.m. BC\` cutoff. On an **FTMO Normal** account, trading/closing within \`+/- 2 minutes\` of restricted news is a violation; use an **FTMO Swing** account (no news or weekend restrictions, \`1:30\` leverage) or add a pre-news exit check.
+4. **FTMO Daily Loss Reset Alignment**: FTMO resets daily drawdown at \`00:00 CE(S)T\` (\`15:00 BC\` winter / \`16:00 BC\` summer). Because positions open \`17:30–21:00 BC\` and close by \`06:00 a.m. BC\`, zero trades stay open across FTMO's daily reset or Friday weekend close.
+5. **Sample Size & Out-of-Sample Ask**: This Hyperliquid \`15m\` dataset covers \`52\` days (\`23–26\` trades/market). Please ask the second AI to run a \`12–24+\` month out-of-sample backtest on FTMO/Dukascopy \`XAUUSD\` and \`XAGUSD\` \`15m\` bid/ask data with FTMO spreads/commissions before deploying live bot capital.
 
-## 5. Pine Script v6 Fixes Applied (\`pine/Asian-IFVG-2R.pine\`)
-1. Added \`ta.atr(14)\` at global scope and \`Beyond gap\` (\`ATR14\`) to table + both alert stages (log only).
-2. Fixed \`1h\`/\`4h\` \`EMA50\` double-shift (\`htfConfirmedEma(50)\` + \`lookahead_off\`).
-3. Removed duplicate static \`alertcondition()\` calls; dynamic \`alert()\` only.
-4. Gated gap/signal/early-warning logic on \`timeframe.in_seconds(timeframe.period) == 900\`.
-5. Moved table updates to \`barstate.islast\`.
-6. Added \`SignalDrawings\` pruning (\`<= 120\` bundles) and capped \`extendBars\` at \`500\`.
-7. Unified Stage 1 loop order to newest-first to match Stage 2.
-
-## 6. How to Reconcile in Python
-1. Load \`data/candles_cache.json\` (\`markets.INTC\`, \`markets.SILVER\`, \`markets.GOLD\`).
-2. Run your Python simulator on those exact 15m/1h/4h bars.
-3. Diff your trade timestamps, entries, stops, and outcomes against \`trades/trades_INTC.csv\`, \`trades/trades_SILVER.csv\`, and \`trades/trades_GOLD.csv\`.
+## 5. Files Included in This Zip
+- \`README_RULES_AND_FTMO_REVIEW.md\` (this file) & \`REPORT_FOR_OTHER_AI.md\`
+- \`pine/Asian-IFVG-2R.pine\` (TradingView Pine v6 indicator matching the live chart)
+- \`engine.js\`, \`engine.mjs\`, \`tests/engine.test.mjs\`, \`scripts/run_backtest.mjs\`, \`scripts/fetch_candles.mjs\`, \`scripts/export_ai_bundle.mjs\`
+- \`index.html\`, \`app.js\`, \`styles.css\` (local trading journal & scanner)
+- \`trades/trades_*.csv\`, \`sensitivity_comparison.json\`, \`data/backtest_results.json\`, \`data/candles_cache.json\`
 `;
 
-  fs.writeFileSync(path.join(STAGE, "REPORT_FOR_OTHER_AI.md"), report);
+  fs.writeFileSync(path.join(STAGE, "README_RULES_AND_FTMO_REVIEW.md"), readme);
+  fs.writeFileSync(path.join(STAGE, "REPORT_FOR_OTHER_AI.md"), readme);
 
-  // Copy supporting code & data files
   const copies = [
     ["pine/Asian-IFVG-2R.pine", "pine/Asian-IFVG-2R.pine"],
     ["engine.js", "engine.js"],
     ["engine.mjs", "engine.mjs"],
+    ["index.html", "index.html"],
+    ["app.js", "app.js"],
+    ["styles.css", "styles.css"],
     ["scripts/fetch_candles.mjs", "scripts/fetch_candles.mjs"],
     ["scripts/run_backtest.mjs", "scripts/run_backtest.mjs"],
     ["scripts/export_ai_bundle.mjs", "scripts/export_ai_bundle.mjs"],
@@ -261,7 +276,7 @@ ${primaryKeys
     fs.copyFileSync(path.join(ROOT, src), path.join(STAGE, dst));
   }
 
-  console.log("Staged bundle in", STAGE);
+  console.log("Staged updated bundle in", STAGE);
 }
 
 main();
