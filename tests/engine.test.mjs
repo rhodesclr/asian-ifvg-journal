@@ -193,3 +193,34 @@ Risk 23.60 pts (0.64%)  EMA agree 2/3  Gap size 1.30 ATR
   assert.equal(pFvg.entry, 3681.6);
   assert.equal(pFvg.beyondAtr, 1.3);
 });
+
+test("runAsianFvgSimulation blocks stops wider than maxStopAtr and closes open trades at 6:00 a.m. PT", () => {
+  const t0 = Date.parse("2026-12-21T00:00:00Z"); // Sun 17:00 PT
+  // 1) Wide stop (> 4.0 x ATR) must be skipped and consume the session when onlyFirst=true
+  const wideBars = [
+    makeBar(t0 + 0 * MIN15, 100, 101, 80, 99),   // 17:00 open candle (low=80)
+    makeBar(t0 + 1 * MIN15, 99, 102, 99, 101),   // 17:15
+    makeBar(t0 + 2 * MIN15, 101, 105, 103, 104), // 17:30 bullish FVG [101..103], risk = 104-80 = 24 (> 4x ATR)
+    makeBar(t0 + 3 * MIN15, 104, 108, 106, 107), // 17:45 second FVG should also be skipped
+  ];
+  const resWide = runAsianFvgSimulation(wideBars, [], [], { atrPeriod: 2, minGapAtr: 0.1, maxStopAtr: 2.0, morningCutoffHour: 6 });
+  assert.equal(resWide.signals.length, 0);
+
+  // 2) Overnight trade that hits neither SL nor 2R TP closes at 06:00 PT (close of 05:45 bar)
+  const bars = [
+    makeBar(t0 + 0 * MIN15, 100, 102, 98, 101),  // 17:00 open candle (low=98)
+    makeBar(t0 + 1 * MIN15, 101, 104, 101, 103), // 17:15
+    makeBar(t0 + 2 * MIN15, 103, 106, 103, 105), // 17:30 bullish FVG [102..103], entry=105, stop=98, risk=7, target=119
+  ];
+  // Fill bars from 17:45 PT (bar 3) through 05:45 PT (bar 51, which closes at 06:00 PT)
+  for (let k = 3; k <= 51; k++) {
+    const closeVal = k === 51 ? 112 : 106; // +1R at 06:00 PT
+    bars.push(makeBar(t0 + k * MIN15, 106, 113, 104, closeVal));
+  }
+  const res6am = runAsianFvgSimulation(bars, [], [], { atrPeriod: 2, minGapAtr: 0.1, maxStopAtr: 4.0, morningCutoffHour: 6, feeRatePerSide: 0 });
+  assert.equal(res6am.signals.length, 1);
+  assert.equal(res6am.signals[0].status, "TIME_6AM");
+  assert.equal(res6am.signals[0].exitPrice, 112);
+  assert.equal(res6am.signals[0].rawR, 1.0);
+  assert.ok(res6am.signals[0].exitTimePt.endsWith("06:00"));
+});

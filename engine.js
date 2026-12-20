@@ -121,10 +121,12 @@
     return out;
   }
 
-  function evaluateForwardTrade(bars, entryIdx, dir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, useNextBarOpen) {
+  function evaluateForwardTrade(bars, entryIdx, dir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, useNextBarOpen, morningCutoffHour = null) {
     let actualEntry = entry;
     let startIdx = entryIdx + 1;
     let entryStatus = "OK";
+    const openDateKey = vancouverParts(bars[entryIdx].t).dateKey;
+    const openSignalTs = bars[entryIdx].t + 15 * 60_000;
 
     if (useNextBarOpen) {
       if (entryIdx + 1 >= bars.length) {
@@ -176,6 +178,16 @@
         const rawR = (dir * (exitPrice - actualEntry)) / risk;
         const feePts = (actualEntry + exitPrice) * feeRatePerSide;
         return { status: "WIN", exitIdx: j, exitPrice, rawR, netR: rawR - feePts / risk, ambiguousSameBar: false, entryStatus };
+      }
+      if (morningCutoffHour != null) {
+        const closeTs = b.t + 15 * 60_000;
+        const vpClose = vancouverParts(closeTs);
+        if ((vpClose.dateKey > openDateKey && vpClose.hour >= morningCutoffHour) || closeTs - openSignalTs >= 24 * 3600_000) {
+          const exitPrice = b.c;
+          const rawR = (dir * (exitPrice - actualEntry)) / risk;
+          const feePts = (actualEntry + exitPrice) * feeRatePerSide;
+          return { status: "TIME_6AM", exitIdx: j, exitPrice, rawR, netR: rawR - feePts / risk, ambiguousSameBar, entryStatus };
+        }
       }
     }
 
@@ -401,6 +413,9 @@
     const stopBuffer = opts.stopBuffer ?? 0.0;
     const minGapAtr = opts.minGapAtr ?? 0.30;
     const minGapWidth = opts.minGapWidth ?? 0.0;
+    const maxStopAtr = opts.maxStopAtr ?? 4.0;
+    const maxStopPts = opts.maxStopPts ?? 0.0;
+    const morningCutoffHour = opts.morningCutoffHour !== undefined ? opts.morningCutoffHour : 6;
     const onlyFirst = opts.onlyFirst ?? true;
     const maxHoldBars = opts.maxHoldBars ?? 192;
     const feeRatePerSide = opts.feeRatePerSide ?? 0.0002;
@@ -443,7 +458,7 @@
       }
 
       const alreadyToday = onlyFirst && lastSignalDate !== null && lastSignalDate === vp.dateKey;
-      if (barIdx >= 2 && inSess && isInAsianSession(bars15m[barIdx - 1].t) && !alreadyToday) {
+      if (barIdx >= 2 && inSess && isInAsianSession(bars15m[barIdx - 1].t) && isInAsianSession(bars15m[barIdx - 2].t) && !alreadyToday) {
         const b2 = bars15m[barIdx - 2];
         const atrVal = atr14[barIdx];
         const minReq = Math.max(minGapWidth, minGapAtr * (Number.isFinite(atrVal) ? atrVal : 0));
@@ -468,74 +483,91 @@
           const entry = bar.c;
           let stopBase = candC1Wick;
           if (candDir > 0) {
-            stopBase = Number.isFinite(sessOpenLow) && entry > sessOpenLow ? sessOpenLow : (Number.isFinite(sessSwingLow) && entry > sessSwingLow ? sessSwingLow : candC1Wick);
+            stopBase = Number.isFinite(sessOpenLow) && entry > sessOpenLow && sessOpenLow <= candC1Wick
+              ? sessOpenLow
+              : (Number.isFinite(sessSwingLow) && entry > sessSwingLow && sessSwingLow <= candC1Wick ? sessSwingLow : candC1Wick);
           } else {
-            stopBase = Number.isFinite(sessOpenHigh) && entry < sessOpenHigh ? sessOpenHigh : (Number.isFinite(sessSwingHigh) && entry < sessSwingHigh ? sessSwingHigh : candC1Wick);
+            stopBase = Number.isFinite(sessOpenHigh) && entry < sessOpenHigh && sessOpenHigh >= candC1Wick
+              ? sessOpenHigh
+              : (Number.isFinite(sessSwingHigh) && entry < sessSwingHigh && sessSwingHigh >= candC1Wick ? sessSwingHigh : candC1Wick);
           }
           const stop = candDir > 0 ? stopBase - stopBuffer : stopBase + stopBuffer;
           const risk = candDir * (entry - stop);
+          const stopTooWide = (maxStopAtr > 0 && Number.isFinite(atrVal) && atrVal > 0 && risk > maxStopAtr * atrVal)
+            || (maxStopPts > 0 && risk > maxStopPts);
 
           if (risk > 0) {
-            lastSignalDate = vp.dateKey;
-            const target = entry + candDir * tpR * risk;
-            const riskPct = (100.0 * risk) / entry;
-            const gapWidth = candGh - candGl;
-            const gapAtr = Number.isFinite(atrVal) && atrVal > 0 ? gapWidth / atrVal : null;
+            if (stopTooWide) {
+              if (onlyFirst) lastSignalDate = vp.dateKey;
+            } else {
+              lastSignalDate = vp.dateKey;
+              const target = entry + candDir * tpR * risk;
+              const riskPct = (100.0 * risk) / entry;
+              const gapWidth = candGh - candGl;
+              const gapAtr = Number.isFinite(atrVal) && atrVal > 0 ? gapWidth / atrVal : null;
 
-            let agree = 0;
-            let agreeKnown = 0;
-            if (Number.isFinite(ema15[barIdx])) {
-              agreeKnown++;
-              if (candDir > 0 ? bar.c > ema15[barIdx] : bar.c < ema15[barIdx]) agree++;
-            }
-            if (Number.isFinite(ema1h[barIdx])) {
-              agreeKnown++;
-              if (candDir > 0 ? bar.c > ema1h[barIdx] : bar.c < ema1h[barIdx]) agree++;
-            }
-            if (Number.isFinite(ema4h[barIdx])) {
-              agreeKnown++;
-              if (candDir > 0 ? bar.c > ema4h[barIdx] : bar.c < ema4h[barIdx]) agree++;
-            }
+              let agree = 0;
+              let agreeKnown = 0;
+              if (Number.isFinite(ema15[barIdx])) {
+                agreeKnown++;
+                if (candDir > 0 ? bar.c > ema15[barIdx] : bar.c < ema15[barIdx]) agree++;
+              }
+              if (Number.isFinite(ema1h[barIdx])) {
+                agreeKnown++;
+                if (candDir > 0 ? bar.c > ema1h[barIdx] : bar.c < ema1h[barIdx]) agree++;
+              }
+              if (Number.isFinite(ema4h[barIdx])) {
+                agreeKnown++;
+                if (candDir > 0 ? bar.c > ema4h[barIdx] : bar.c < ema4h[barIdx]) agree++;
+              }
 
-            const primary = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, false);
-            const nextBarOpen = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, true);
-            const uncapped = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, null, feeRatePerSide, false);
+              const primary = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, false, morningCutoffHour);
+              const nextBarOpen = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, true, morningCutoffHour);
+              const cap48h = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, false, null);
+              const uncapped = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, null, feeRatePerSide, false, null);
 
-            signals.push({
-              barIdx,
-              t: bar.t,
-              timePt: vp.label,
-              dateKey: vp.dateKey,
-              direction: candDir > 0 ? "LONG" : "SHORT",
-              dir: candDir,
-              entry,
-              stop,
-              target,
-              risk,
-              riskPct,
-              gapLow: candGl,
-              gapHigh: candGh,
-              gapWidth,
-              gapFormBar: barIdx,
-              gapAge: 0,
-              beyondPts: gapWidth,
-              beyondAtr: gapAtr,
-              gapAtr,
-              atr14: Number.isFinite(atrVal) ? atrVal : null,
-              emaAgree: agree,
-              emaKnown: agreeKnown,
-              status: primary.status,
-              exitTimePt: primary.exitIdx != null ? vancouverParts(bars15m[primary.exitIdx].t).label : null,
-              exitPrice: primary.exitPrice,
-              rawR: primary.rawR,
-              netR: primary.netR,
-              ambiguousSameBar: primary.ambiguousSameBar,
-              delayRawR: nextBarOpen.rawR,
-              delayNetR: nextBarOpen.netR,
-              delayStatus: nextBarOpen.status,
-              uncappedRawR: uncapped.rawR,
-              uncappedStatus: uncapped.status,
-            });
+              const exitTimePt = primary.exitIdx != null
+                ? vancouverParts(bars15m[primary.exitIdx].t + (primary.status === "TIME_6AM" ? 15 * 60_000 : 0)).label
+                : null;
+
+              signals.push({
+                barIdx,
+                t: bar.t,
+                timePt: vp.label,
+                dateKey: vp.dateKey,
+                direction: candDir > 0 ? "LONG" : "SHORT",
+                dir: candDir,
+                entry,
+                stop,
+                target,
+                risk,
+                riskPct,
+                gapLow: candGl,
+                gapHigh: candGh,
+                gapWidth,
+                gapFormBar: barIdx,
+                gapAge: 0,
+                beyondPts: gapWidth,
+                beyondAtr: gapAtr,
+                gapAtr,
+                atr14: Number.isFinite(atrVal) ? atrVal : null,
+                emaAgree: agree,
+                emaKnown: agreeKnown,
+                status: primary.status,
+                exitTimePt,
+                exitPrice: primary.exitPrice,
+                rawR: primary.rawR,
+                netR: primary.netR,
+                ambiguousSameBar: primary.ambiguousSameBar,
+                delayRawR: nextBarOpen.rawR,
+                delayNetR: nextBarOpen.netR,
+                delayStatus: nextBarOpen.status,
+                hold48hNetR: cap48h.netR,
+                hold48hStatus: cap48h.status,
+                uncappedRawR: uncapped.rawR,
+                uncappedStatus: uncapped.status,
+              });
+            }
           }
         }
       }
@@ -566,7 +598,13 @@
     const text = rawText.trim();
     if (!text) return null;
 
-    const stage = /EARLY WARNING|UNCONFIRMED/i.test(text) ? "UNCONFIRMED" : /CONFIRMED/i.test(text) ? "CONFIRMED" : "UNKNOWN";
+    const stage = /TIME EXIT/i.test(text)
+      ? "TIME_EXIT"
+      : /EARLY WARNING|UNCONFIRMED/i.test(text)
+        ? "UNCONFIRMED"
+        : /CONFIRMED/i.test(text)
+          ? "CONFIRMED"
+          : "UNKNOWN";
     const dirMatch = text.match(/\b(LONG|SHORT)\b/i);
     const direction = dirMatch ? dirMatch[1].toUpperCase() : null;
 
@@ -580,9 +618,10 @@
       return m ? Number(m[1]) : null;
     };
 
-    const entry = num(/(?:Est\.\s*)?Entry\s+([0-9]+(?:\.[0-9]+)?)/i);
+    const entry = num(/(?:Orig\s+|Est\.\s*)?Entry\s+([0-9]+(?:\.[0-9]+)?)/i);
     const stop = num(/(?:Est\.\s*)?Stop\s+([0-9]+(?:\.[0-9]+)?)/i);
     const target = num(/(?:Est\.\s*)?Target\s+([0-9]+(?:\.[0-9]+)?)/i);
+    const exitPrice = num(/close trade now at\s+([0-9]+(?:\.[0-9]+)?)/i);
     const riskPts = num(/(?:Est\.\s*)?Risk\s+([0-9]+(?:\.[0-9]+)?)\s*pts/i);
     const riskPct = num(/Risk\s+[0-9.]+\s*pts\s*\(([0-9]+(?:\.[0-9]+)?)%\)/i);
     const emaAgree = num(/EMA\s*agree\s+([0-3])\/3/i);
@@ -596,6 +635,7 @@
       entry,
       stop,
       target,
+      exitPrice,
       riskPts,
       riskPct,
       emaAgree,

@@ -30,7 +30,7 @@ function summarizeTrades(trades, keyFn, useNet = false) {
   const out = {};
   for (const [k, arr] of groups.entries()) {
     const vals = arr.map((t) => (useNet ? t.netR : t.rawR));
-    const wins = arr.filter((t) => t.status === "WIN").length;
+    const wins = arr.filter((t) => t.status === "WIN" || t.rawR > 0).length;
     const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
     out[k] = {
       trades: arr.length,
@@ -132,16 +132,21 @@ function main() {
       stopBuffer: 0.0,
       minGapAtr: 0.30,
       minGapWidth: 0.0,
+      maxStopAtr: 4.0,
+      morningCutoffHour: 6,
       onlyFirst: true,
       maxHoldBars: 192,
       feeRatePerSide: 0.0002,
     });
 
     const closed = sim.signals.filter((s) => s.status !== "OPEN");
-    const wins = closed.filter((s) => s.status === "WIN").length;
+    const wins = closed.filter((s) => s.status === "WIN" || s.rawR > 0).length;
+    const time6amExits = closed.filter((s) => s.status === "TIME_6AM").length;
     const rawMean = closed.length ? closed.reduce((a, s) => a + s.rawR, 0) / closed.length : 0;
     const netMean = closed.length ? closed.reduce((a, s) => a + s.netR, 0) / closed.length : 0;
     const totalNetR = closed.reduce((a, s) => a + s.netR, 0);
+    const hold48Closed = closed.filter((s) => s.hold48hNetR != null);
+    const hold48hNetMean = hold48Closed.length ? hold48Closed.reduce((a, s) => a + s.hold48hNetR, 0) / hold48Closed.length : 0;
     const delayClosed = closed.filter((s) => s.delayRawR != null);
     const delayRawMean = delayClosed.length ? delayClosed.reduce((a, s) => a + s.delayRawR, 0) / delayClosed.length : 0;
     const delayNetMean = delayClosed.length ? delayClosed.reduce((a, s) => a + s.delayNetR, 0) / delayClosed.length : 0;
@@ -172,10 +177,12 @@ function main() {
       closedTrades: closed.length,
       openTrades: sim.signals.length - closed.length,
       wins,
+      time6amExits,
       winRatePct: closed.length ? (100 * wins) / closed.length : 0,
       claimedRawR: CLAIMED_RAW_R[key] ?? null,
       rawExpectancyR: rawMean,
       netExpectancyR: netMean,
+      hold48hNetExpectancyR: hold48hNetMean,
       totalNetR,
       delayRawExpectancyR: delayRawMean,
       delayNetExpectancyR: delayNetMean,

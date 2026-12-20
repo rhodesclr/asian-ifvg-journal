@@ -211,6 +211,10 @@
     }
     if (parsed.emaAgree != null) $("fAgree").value = String(parsed.emaAgree);
     if (parsed.beyondAtr != null) $("fBeyond").value = parsed.beyondAtr;
+    if (parsed.stage === "TIME_EXIT") {
+      $("fOutcome").value = "TIME_6AM";
+      if (parsed.exitPrice != null) $("fExit").value = parsed.exitPrice;
+    }
     updateSizeCalc();
     $("parseStatus").textContent = `Parsed ${parsed.stage} ${parsed.direction || ""} ${parsed.market || ""}`.trim();
   });
@@ -554,6 +558,7 @@
         const sigBar = bars.find((b) => Engine.vancouverParts(b.t).label >= t.timePt);
         const startIdx = sigBar ? bars.indexOf(sigBar) + 1 : -1;
         if (startIdx < 0) continue;
+        const sigDateKey = Engine.vancouverParts(sigBar.t).dateKey;
         const limit = Math.min(bars.length - 1, startIdx + 192);
         for (let j = startIdx; j <= limit; j++) {
           const b = bars[j];
@@ -568,6 +573,13 @@
           if (hitT) {
             t.outcome = "WIN";
             t.exitPrice = t.target;
+            updated++;
+            break;
+          }
+          const vpClose = Engine.vancouverParts(b.t + 15 * 60_000);
+          if (vpClose.dateKey > sigDateKey && vpClose.hour >= 6) {
+            t.outcome = "TIME_6AM";
+            t.exitPrice = b.c;
             updated++;
             break;
           }
@@ -666,7 +678,7 @@
     $("fAgree").value = String(s.emaAgree);
     $("fBeyond").value = s.beyondAtr != null ? s.beyondAtr.toFixed(2) : "";
     $("fGapAge").value = s.gapAge != null ? String(s.gapAge) : "";
-    $("fOutcome").value = s.status === "WIN" || s.status === "LOSS" || s.status === "TIME_48H" ? s.status : "OPEN";
+    $("fOutcome").value = s.status === "WIN" || s.status === "LOSS" || s.status === "TIME_6AM" || s.status === "TIME_48H" ? s.status : "OPEN";
     $("fExit").value = s.exitPrice != null ? s.exitPrice : "";
     updateSizeCalc();
     document.querySelector('.tabs button[data-tab="journal"]').click();
