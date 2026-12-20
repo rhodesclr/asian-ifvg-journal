@@ -37,9 +37,11 @@ sessInput  = input.session("1700-2100:12345", "Session (1=Sun .. 5=Thu)", group=
 tzInput    = input.string("America/Vancouver", "Timezone", group=grpSession)
 
 grpTrade = "Trade"
-tpR          = input.float(2.0, "Target (R)", minval=0.1, step=0.1, group=grpTrade)
+tpR          = input.float(1.5, "Target (R)", minval=0.1, step=0.1, group=grpTrade)
+stopMode     = input.string("Session open low/high", "Stop placement", options=["Session open low/high", "Session swing low/high", "Full FVG-to-signal wick"], group=grpTrade,
+     tooltip="Session open low/high uses the 17:00 session-open candle's low (for longs) or high (for shorts), falling back to the session extreme if price already traded past it.")
 stopBuffer   = input.float(0.0, "Stop buffer (price points past wick)", minval=0.0, step=0.01, group=grpTrade,
-     tooltip="0 = stop exactly at swing wick.")
+     tooltip="0 = stop exactly at selected wick.")
 minGapWidth  = input.float(0.0, "Minimum gap width (price points, 0 = off)", minval=0.0, step=0.01, group=grpTrade)
 maxGapAge    = input.int(192, "Max gap age (15m bars, 192 = 48h)", minval=1, group=grpTrade)
 atrLen       = input.int(14, "ATR length (beyond-gap log)", minval=1, group=grpTrade)
@@ -99,6 +101,13 @@ type SignalDrawings
 var array<Gap>            gaps     = array.new<Gap>()
 var array<SignalDrawings> drawings = array.new<SignalDrawings>()
 
+var int   sessDateKey   = na
+var int   sessStartBar  = na
+var float sessOpenLow   = na
+var float sessOpenHigh  = na
+var float sessSwingLow  = na
+var float sessSwingHigh = na
+
 // Last confirmed signal, for the table.
 var int    lastSignalDate = na
 var int    lastDir        = 0
@@ -122,6 +131,18 @@ varip int earlyAlertBar = na
 // --------------------- Stage 2: CONFIRMED (bar close) -----------------------
 // All state changes happen on confirmed 15m bars only: no intrabar repaint.
 if is15m and barstate.isconfirmed
+    if inSession
+        if na(sessDateKey) or sessDateKey != dateKey
+            sessDateKey   := dateKey
+            sessStartBar  := bar_index
+            sessOpenLow   := low
+            sessOpenHigh  := high
+            sessSwingLow  := low
+            sessSwingHigh := high
+        else
+            sessSwingLow  := math.min(sessSwingLow, low)
+            sessSwingHigh := math.max(sessSwingHigh, high)
+
     // --- 1) Check existing gaps for inversion by this candle's close -------
     // Candidate = widest gap inverting on this bar (newest wins exact ties).
     int   candDir   = 0
@@ -168,7 +189,18 @@ if is15m and barstate.isconfirmed
         // Day is consumed even if risk ends up invalid.
         lastSignalDate := dateKey
         float entry  = close
-        float stop   = candDir > 0 ? candSwing - stopBuffer : candSwing + stopBuffer
+        float rawStopBase = candSwing
+        if stopMode == "Session open low/high"
+            if candDir > 0
+                rawStopBase := (not na(sessOpenLow) and close > sessOpenLow) ? sessOpenLow : (not na(sessSwingLow) and close > sessSwingLow ? sessSwingLow : candSwing)
+            else
+                rawStopBase := (not na(sessOpenHigh) and close < sessOpenHigh) ? sessOpenHigh : (not na(sessSwingHigh) and close < sessSwingHigh ? sessSwingHigh : candSwing)
+        else if stopMode == "Session swing low/high"
+            if candDir > 0
+                rawStopBase := (not na(sessSwingLow) and close > sessSwingLow) ? sessSwingLow : candSwing
+            else
+                rawStopBase := (not na(sessSwingHigh) and close < sessSwingHigh) ? sessSwingHigh : candSwing
+        float stop   = candDir > 0 ? rawStopBase - stopBuffer : rawStopBase + stopBuffer
         float risk   = candDir * (entry - stop)
         if risk > 0
             float target    = entry + candDir * tpR * risk
@@ -207,7 +239,7 @@ if is15m and barstate.isconfirmed
                 label.delete(old.lblSignal)
 
             color dirColor = candDir > 0 ? color.green : color.red
-            int   boxStart = math.max(0, candForm - 2)
+            int   boxStart = not na(sessStartBar) ? math.max(sessStartBar, candForm - 2) : math.max(0, candForm - 2)
             box bZone = box.new(boxStart, candGh, bar_index + 16, candGl,
                  border_color=color.new(color.orange, 0),
                  bgcolor=color.new(color.orange, 85))
@@ -269,7 +301,17 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed and 
             eSwing := eDir > 0 ? math.min(g.swingLow, low) : math.max(g.swingHigh, high)
     if eDir != 0
         float eEntry  = close
-        float eStop   = eDir > 0 ? eSwing - stopBuffer : eSwing + stopBuffer
+        bool  newSessNow = na(sessDateKey) or sessDateKey != dateKey
+        float eOpenLow   = newSessNow ? low  : sessOpenLow
+        float eOpenHigh  = newSessNow ? high : sessOpenHigh
+        float eSessLow   = newSessNow ? low  : math.min(sessSwingLow, low)
+        float eSessHigh  = newSessNow ? high : math.max(sessSwingHigh, high)
+        float eStopBase  = eSwing
+        if stopMode == "Session open low/high"
+            eStopBase := eDir > 0 ? (eEntry > eOpenLow ? eOpenLow : (eEntry > eSessLow ? eSessLow : eSwing)) : (eEntry < eOpenHigh ? eOpenHigh : (eEntry < eSessHigh ? eSessHigh : eSwing))
+        else if stopMode == "Session swing low/high"
+            eStopBase := eDir > 0 ? (eEntry > eSessLow ? eSessLow : eSwing) : (eEntry < eSessHigh ? eSessHigh : eSwing)
+        float eStop   = eDir > 0 ? eStopBase - stopBuffer : eStopBase + stopBuffer
         float eRisk   = eDir * (eEntry - eStop)
         if eRisk > 0
             earlyAlertBar := bar_index
@@ -300,7 +342,7 @@ if barstate.islast
     string status = not is15m ? "USE 15m CHART" :
          inSession ? (onlyFirst and not na(lastSignalDate) and lastSignalDate == dateKey ?
              "In session - signal taken" : (hasEarlyNow ? "In session - EARLY WARN" : "In session - waiting")) : "Outside session"
-    table.cell(tbl, 0, 0,  "Asian IFVG 2R", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 0,  "Asian IFVG " + str.tostring(tpR, "#.#") + "R", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 0,  status, text_color=not is15m ? color.red : (hasEarlyNow ? color.orange : color.yellow), text_size=size.small)
     table.cell(tbl, 0, 1,  "Last signal", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 1,  lastDir == 0 ? "-" : (lastDir > 0 ? "LONG " : "SHORT ") + lastWhen,

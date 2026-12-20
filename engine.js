@@ -192,6 +192,7 @@
 
   function runAsianIfvgSimulation(bars15mRaw, bars1hRaw = [], bars4hRaw = [], opts = {}) {
     const tpR = opts.tpR ?? 2.0;
+    const stopMode = opts.stopMode ?? "full_swing";
     const stopBuffer = opts.stopBuffer ?? 0.0;
     const minGapWidth = opts.minGapWidth ?? 0.0;
     const maxGapAge = opts.maxGapAge ?? 192;
@@ -213,9 +214,27 @@
     const gaps = [];
     const signals = [];
     let lastSignalDate = null;
+    let curSessDate = null;
+    let sessOpenLow = NaN;
+    let sessOpenHigh = NaN;
+    let sessSwingLow = NaN;
+    let sessSwingHigh = NaN;
 
     for (let barIdx = 0; barIdx < bars15m.length; barIdx++) {
       const bar = bars15m[barIdx];
+      const vpPre = vancouverParts(bar.t);
+      if (SESSION_DAYS.has(vpPre.weekday) && vpPre.hour >= 17 && vpPre.hour < 21) {
+        if (curSessDate !== vpPre.dateKey) {
+          curSessDate = vpPre.dateKey;
+          sessOpenLow = bar.l;
+          sessOpenHigh = bar.h;
+          sessSwingLow = bar.l;
+          sessSwingHigh = bar.h;
+        } else {
+          sessSwingLow = Math.min(sessSwingLow, bar.l);
+          sessSwingHigh = Math.max(sessSwingHigh, bar.h);
+        }
+      }
 
       // 1) Check existing gaps for inversion by this candle's close
       let candDir = 0;
@@ -269,7 +288,15 @@
       if (candDir !== 0 && inSess && !alreadyToday) {
         lastSignalDate = vp.dateKey;
         const entry = bar.c;
-        const stop = candDir > 0 ? candSwing - stopBuffer : candSwing + stopBuffer;
+        let stopBase = candSwing;
+        if (stopMode === "session_open") {
+          if (candDir > 0) {
+            stopBase = Number.isFinite(sessOpenLow) && entry > sessOpenLow ? sessOpenLow : (Number.isFinite(sessSwingLow) && entry > sessSwingLow ? sessSwingLow : candSwing);
+          } else {
+            stopBase = Number.isFinite(sessOpenHigh) && entry < sessOpenHigh ? sessOpenHigh : (Number.isFinite(sessSwingHigh) && entry < sessSwingHigh ? sessSwingHigh : candSwing);
+          }
+        }
+        const stop = candDir > 0 ? stopBase - stopBuffer : stopBase + stopBuffer;
         const risk = candDir * (entry - stop);
 
         if (risk > 0) {
