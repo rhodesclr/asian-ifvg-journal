@@ -1,0 +1,335 @@
+//@version=6
+// =============================================================================
+// Asian IFVG 2R  —  indicator with alerts (NOT a strategy; no orders placed)
+// =============================================================================
+// Breakout App / TradingView exact charts:
+//   * HIP3XYZ:INTCUSDC.P   (Breakout INTC)
+//   * HIP3XYZ:SILVERUSDC.P (Breakout SILVER)
+//   * HIP3XYZ:GOLDUSDC.P   (Breakout GOLD)
+//
+// Method:
+//   * 15-minute chart only.
+//   * Session: Sunday-Thursday 17:00-21:00 America/Vancouver.
+//   * Track 15m fair value gaps (FVGs). A gap inverts when a later 15m candle
+//     CLOSES through the far edge of the gap. Trade direction is opposite the
+//     original gap: bullish gap inverted -> SHORT, bearish gap inverted -> LONG.
+//   * Only the FIRST inversion whose candle starts inside the session counts,
+//     one signal per day per market. Widest gap wins if several invert at once.
+//   * Entry = inversion candle close (market entry). No limit retest.
+//   * Stop = swing wick from FVG candle 1 through inversion candle. No buffer.
+//   * Target = entry +/- 2R. No breakeven move, no partials.
+//   * Gaps are NOT removed when price trades into them. A gap lives until it
+//     inverts or is older than Max gap age (192 x 15m bars = 48h).
+//   * EMA50 agreement (15m/1h/4h) and Beyond-Gap distance (ATR14) are LOG ONLY,
+//     never filters.
+//   * Two-stage dynamic alert() only (no duplicate alertcondition):
+//     1) Stage 1 EARLY WARNING (intrabar, UNCONFIRMED, read-only on gaps)
+//     2) Stage 2 CONFIRMED (bar close, tradeable signal)
+// =============================================================================
+
+indicator("Asian IFVG 2R", shorttitle="Asian IFVG 2R", overlay=true,
+     max_boxes_count=500, max_lines_count=500, max_labels_count=500)
+
+// ----------------------------- Inputs ---------------------------------------
+grpSession = "Session"
+sessInput  = input.session("1700-2100:12345", "Session (1=Sun .. 5=Thu)", group=grpSession,
+     tooltip="Default Sun-Thu 17:00-21:00. Days use Pine numbering: 1=Sunday, 2=Monday, ... 7=Saturday.")
+tzInput    = input.string("America/Vancouver", "Timezone", group=grpSession)
+
+grpTrade = "Trade"
+tpR          = input.float(2.0, "Target (R)", minval=0.1, step=0.1, group=grpTrade)
+stopBuffer   = input.float(0.0, "Stop buffer (price points past wick)", minval=0.0, step=0.01, group=grpTrade,
+     tooltip="0 = stop exactly at swing wick.")
+minGapWidth  = input.float(0.0, "Minimum gap width (price points, 0 = off)", minval=0.0, step=0.01, group=grpTrade)
+maxGapAge    = input.int(192, "Max gap age (15m bars, 192 = 48h)", minval=1, group=grpTrade)
+atrLen       = input.int(14, "ATR length (beyond-gap log)", minval=1, group=grpTrade)
+onlyFirst    = input.bool(true, "Only first signal per day", group=grpTrade)
+earlyWarn    = input.bool(true, "Early warning alert (intrabar, unconfirmed)", group=grpTrade,
+     tooltip="Heads-up the moment price crosses a gap's far edge in session, before candle close. May fail if candle closes back inside. Confirmed alert at close is the tradeable signal.")
+
+grpDisplay = "Display"
+showAgree    = input.bool(true, "Show EMA50 agreement (log only)", group=grpDisplay)
+showEma15    = input.bool(false, "Plot EMA50 (15m)", group=grpDisplay)
+shadeSession = input.bool(true, "Shade session", group=grpDisplay)
+extendBars   = input.int(32, "Extend entry/stop/target lines (bars)", minval=1, maxval=500, group=grpDisplay)
+
+// ----------------------------- Global Series --------------------------------
+// Stateful ta.* functions must run on every bar at top-level global scope.
+htfConfirmedEma(int len) =>
+    float e = ta.ema(close, len)
+    barstate.isconfirmed ? e : e[1]
+
+float ema15 = ta.ema(close, 50)
+float ema1h = request.security(syminfo.tickerid, "60",  htfConfirmedEma(50), lookahead=barmerge.lookahead_off)
+float ema4h = request.security(syminfo.tickerid, "240", htfConfirmedEma(50), lookahead=barmerge.lookahead_off)
+float atr14 = ta.atr(atrLen)
+
+plot(showEma15 ? ema15 : na, "EMA50 15m", color=color.new(color.blue, 0))
+
+// ----------------------------- Session & Timeframe --------------------------
+bool is15m     = timeframe.in_seconds(timeframe.period) == 900
+bool inSession = not na(time(timeframe.period, sessInput, tzInput))
+bgcolor(shadeSession and inSession ? color.new(color.blue, 92) : na, title="Session shade")
+
+// Date key in session timezone, for one-signal-per-day.
+int dateKey = year(time, tzInput) * 10000 + month(time, tzInput) * 100 + dayofmonth(time, tzInput)
+
+// ----------------------------- Types & State --------------------------------
+// typ: +1 = bullish gap (inverts to SHORT), -1 = bearish gap (inverts to LONG)
+// gl/gh: gap low / gap high. swingHigh/swingLow: extremes from FVG candle 1
+// through the current bar, updated every bar (stop definition).
+type Gap
+    int   formBar
+    int   typ
+    float gl
+    float gh
+    float swingHigh
+    float swingLow
+
+type SignalDrawings
+    box   b
+    line  lEntry
+    line  lStop
+    line  lTarget
+    label lblEntry
+    label lblStop
+    label lblTarget
+    label lblSignal
+
+var array<Gap>            gaps     = array.new<Gap>()
+var array<SignalDrawings> drawings = array.new<SignalDrawings>()
+
+// Last confirmed signal, for the table.
+var int    lastSignalDate = na
+var int    lastDir        = 0
+var float  lastEntry      = na
+var float  lastStop       = na
+var float  lastTarget     = na
+var int    lastAgree      = na
+var float  lastBeyondPts  = na
+var float  lastBeyondAtr  = na
+var string lastWhen       = ""
+
+var table tbl = table.new(position.top_right, 2, 11,
+     bgcolor=color.new(color.black, 20), border_color=color.new(color.gray, 50), border_width=1)
+
+bool longSignal  = false
+bool shortSignal = false
+// varip = persists tick-to-tick inside a realtime bar, so the early warning
+// fires once per bar instead of on every tick while price is past the edge.
+varip int earlyAlertBar = na
+
+// --------------------- Stage 2: CONFIRMED (bar close) -----------------------
+// All state changes happen on confirmed 15m bars only: no intrabar repaint.
+if is15m and barstate.isconfirmed
+    // --- 1) Check existing gaps for inversion by this candle's close -------
+    // Candidate = widest gap inverting on this bar (newest wins exact ties).
+    int   candDir   = 0
+    float candGl    = na
+    float candGh    = na
+    int   candForm  = na
+    float candSwing = na
+    float candWidth = -1.0
+
+    if gaps.size() > 0
+        for i = gaps.size() - 1 to 0
+            Gap g = gaps.get(i)
+            // Swing range includes the inversion candle itself.
+            g.swingHigh := math.max(g.swingHigh, high)
+            g.swingLow  := math.min(g.swingLow, low)
+            bool expired  = bar_index - g.formBar > maxGapAge
+            bool inverted = (g.typ == 1 and close < g.gl) or (g.typ == -1 and close > g.gh)
+            if expired or inverted
+                if inverted and not expired
+                    float w = g.gh - g.gl
+                    if w >= minGapWidth and w > candWidth
+                        candWidth := w
+                        candDir   := -g.typ
+                        candGl    := g.gl
+                        candGh    := g.gh
+                        candForm  := g.formBar
+                        candSwing := candDir > 0 ? g.swingLow : g.swingHigh
+                gaps.remove(i)
+
+    // --- 2) Add a new FVG formed by this candle (after inversion check) ---
+    // Bullish: low > high[2], gap = [high[2], low]. Bearish: high < low[2],
+    // gap = [high, low[2]]. Swing starts at extremes of the 3 FVG candles.
+    if bar_index >= 2
+        float swingH = math.max(high, math.max(high[1], high[2]))
+        float swingL = math.min(low,  math.min(low[1],  low[2]))
+        if low > high[2]
+            gaps.push(Gap.new(bar_index, 1, high[2], low, swingH, swingL))
+        if high < low[2]
+            gaps.push(Gap.new(bar_index, -1, high, low[2], swingH, swingL))
+
+    // --- 3) Signal: first inversion inside the session ---------------------
+    bool alreadyToday = onlyFirst and not na(lastSignalDate) and lastSignalDate == dateKey
+    if candDir != 0 and inSession and not alreadyToday
+        // Day is consumed even if risk ends up invalid.
+        lastSignalDate := dateKey
+        float entry  = close
+        float stop   = candDir > 0 ? candSwing - stopBuffer : candSwing + stopBuffer
+        float risk   = candDir * (entry - stop)
+        if risk > 0
+            float target    = entry + candDir * tpR * risk
+            float riskPct   = 100.0 * risk / entry
+            float beyondPts = candDir > 0 ? (entry - candGh) : (candGl - entry)
+            float beyondAtr = (not na(atr14) and atr14 > 0) ? beyondPts / atr14 : na
+
+            // EMA50 agreement count (log only, never a filter).
+            int agree = 0
+            agree += (candDir > 0 ? close > ema15 : close < ema15) ? 1 : 0
+            agree += (candDir > 0 ? close > ema1h : close < ema1h) ? 1 : 0
+            agree += (candDir > 0 ? close > ema4h : close < ema4h) ? 1 : 0
+
+            lastDir       := candDir
+            lastEntry     := entry
+            lastStop      := stop
+            lastTarget    := target
+            lastAgree     := agree
+            lastBeyondPts := beyondPts
+            lastBeyondAtr := beyondAtr
+            lastWhen      := str.format_time(time, "yyyy-MM-dd HH:mm", tzInput)
+
+            longSignal  := candDir > 0
+            shortSignal := candDir < 0
+
+            // --- Drawings: prune oldest bundle so all counts stay <= 500 ---
+            if drawings.size() >= 120
+                SignalDrawings old = drawings.shift()
+                box.delete(old.b)
+                line.delete(old.lEntry)
+                line.delete(old.lStop)
+                line.delete(old.lTarget)
+                label.delete(old.lblEntry)
+                label.delete(old.lblStop)
+                label.delete(old.lblTarget)
+                label.delete(old.lblSignal)
+
+            color dirColor = candDir > 0 ? color.green : color.red
+            int   boxStart = math.max(0, candForm - 2)
+            box bZone = box.new(boxStart, candGh, bar_index + 16, candGl,
+                 border_color=color.new(color.orange, 0),
+                 bgcolor=color.new(color.orange, 85))
+            int   x2      = bar_index + extendBars
+            line  lEnt    = line.new(bar_index, entry,  x2, entry,  color=color.white, width=2)
+            line  lStp    = line.new(bar_index, stop,   x2, stop,   color=color.red,   width=2, style=line.style_dashed)
+            line  lTgt    = line.new(bar_index, target, x2, target, color=color.green, width=2, style=line.style_dashed)
+            label lblEnt  = label.new(x2, entry,  "Entry "  + str.tostring(entry,  format.mintick),
+                 style=label.style_label_left, color=color.new(color.gray, 20), textcolor=color.white, size=size.small)
+            label lblStp  = label.new(x2, stop,   "Stop "   + str.tostring(stop,   format.mintick),
+                 style=label.style_label_left, color=color.new(color.red, 20), textcolor=color.white, size=size.small)
+            label lblTgt  = label.new(x2, target, "Target " + str.tostring(target, format.mintick) + " (" + str.tostring(tpR, "#.##") + "R)",
+                 style=label.style_label_left, color=color.new(color.green, 20), textcolor=color.white, size=size.small)
+            label lblSig  = label.new(bar_index, entry,
+                 (candDir > 0 ? "LONG" : "SHORT") + "\n" + str.tostring(entry, format.mintick),
+                 style=candDir > 0 ? label.style_label_up : label.style_label_down,
+                 color=dirColor, textcolor=color.white, size=size.normal)
+            drawings.push(SignalDrawings.new(bZone, lEnt, lStp, lTgt, lblEnt, lblStp, lblTgt, lblSig))
+
+            // --- Dynamic alert with full prices ----------------------------
+            string beyondStr = na(beyondAtr) ? "n/a" : str.tostring(beyondAtr, "#.##") + " ATR"
+            string msg = str.format(
+                 "CONFIRMED Asian IFVG {0} {1}\nEntry {2}  Stop {3}  Target {4} ({5}R)\nRisk {6} pts ({7}%)  EMA agree {8}/3  Beyond gap {9}\n{10} {11} - market entry now, keep stop/target at signal levels",
+                 candDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
+                 str.tostring(entry, format.mintick),
+                 str.tostring(stop, format.mintick),
+                 str.tostring(target, format.mintick),
+                 str.tostring(tpR, "#.##"),
+                 str.tostring(risk, format.mintick),
+                 str.tostring(riskPct, "#.##"),
+                 str.tostring(agree),
+                 beyondStr,
+                 lastWhen, tzInput)
+            alert(msg, alert.freq_once_per_bar_close)
+
+// ------------------ Stage 1: EARLY WARNING (intrabar) -----------------------
+// Realtime, unconfirmed 15m bar only. Read-only on the gaps array: no state is
+// mutated here, so a failed inversion leaves everything untouched.
+// Fires once per bar, for the widest gap whose far edge price has crossed.
+if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed and inSession
+     and (na(earlyAlertBar) or earlyAlertBar != bar_index)
+     and not (onlyFirst and not na(lastSignalDate) and lastSignalDate == dateKey)
+     and gaps.size() > 0
+    int   eDir   = 0
+    float eGl    = na
+    float eGh    = na
+    float eSwing = na
+    float eWidth = -1.0
+    for i = gaps.size() - 1 to 0
+        Gap g = gaps.get(i)
+        bool crossed = (g.typ == 1 and close < g.gl) or (g.typ == -1 and close > g.gh)
+        float w = g.gh - g.gl
+        if crossed and w >= minGapWidth and w > eWidth and bar_index - g.formBar <= maxGapAge
+            eWidth := w
+            eDir   := -g.typ
+            eGl    := g.gl
+            eGh    := g.gh
+            // Estimated swing includes this candle's extremes so far.
+            eSwing := eDir > 0 ? math.min(g.swingLow, low) : math.max(g.swingHigh, high)
+    if eDir != 0
+        float eEntry  = close
+        float eStop   = eDir > 0 ? eSwing - stopBuffer : eSwing + stopBuffer
+        float eRisk   = eDir * (eEntry - eStop)
+        if eRisk > 0
+            earlyAlertBar := bar_index
+            float eTarget    = eEntry + eDir * tpR * eRisk
+            float eBeyondPts = eDir > 0 ? (eEntry - eGh) : (eGl - eEntry)
+            float eBeyondAtr = (not na(atr14) and atr14 > 0) ? eBeyondPts / atr14 : na
+            int eAgree = 0
+            eAgree += (eDir > 0 ? close > ema15 : close < ema15) ? 1 : 0
+            eAgree += (eDir > 0 ? close > ema1h : close < ema1h) ? 1 : 0
+            eAgree += (eDir > 0 ? close > ema4h : close < ema4h) ? 1 : 0
+            string eBeyondStr = na(eBeyondAtr) ? "n/a" : str.tostring(eBeyondAtr, "#.##") + " ATR"
+            string eMsg = str.format(
+                 "EARLY WARNING (UNCONFIRMED) Asian IFVG potential {0} {1}\nPrice crossed gap edge, candle not closed yet - may fail if it closes back inside. Open Breakout and wait for CONFIRMED alert.\nEst. entry {2}  Est. stop {3}  Est. target {4} ({5}R)\nEst. risk {6} pts ({7}%)  EMA agree {8}/3  Beyond gap {9}",
+                 eDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
+                 str.tostring(eEntry, format.mintick),
+                 str.tostring(eStop, format.mintick),
+                 str.tostring(eTarget, format.mintick),
+                 str.tostring(tpR, "#.##"),
+                 str.tostring(eRisk, format.mintick),
+                 str.tostring(100.0 * eRisk / eEntry, "#.##"),
+                 str.tostring(eAgree),
+                 eBeyondStr)
+            alert(eMsg, alert.freq_once_per_bar)
+
+// ----------------------------- Table (Live on Last Bar) ---------------------
+if barstate.islast
+    bool hasEarlyNow = is15m and not na(earlyAlertBar) and earlyAlertBar == bar_index
+    string status = not is15m ? "USE 15m CHART" :
+         inSession ? (onlyFirst and not na(lastSignalDate) and lastSignalDate == dateKey ?
+             "In session - signal taken" : (hasEarlyNow ? "In session - EARLY WARN" : "In session - waiting")) : "Outside session"
+    table.cell(tbl, 0, 0,  "Asian IFVG 2R", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 0,  status, text_color=not is15m ? color.red : (hasEarlyNow ? color.orange : color.yellow), text_size=size.small)
+    table.cell(tbl, 0, 1,  "Last signal", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 1,  lastDir == 0 ? "-" : (lastDir > 0 ? "LONG " : "SHORT ") + lastWhen,
+         text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 2,  "Entry",  text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 2,  na(lastEntry)  ? "-" : str.tostring(lastEntry,  format.mintick), text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 3,  "Stop",   text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 3,  na(lastStop)   ? "-" : str.tostring(lastStop,   format.mintick), text_color=color.red,   text_size=size.small)
+    table.cell(tbl, 0, 4,  "Target", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 4,  na(lastTarget) ? "-" : str.tostring(lastTarget, format.mintick), text_color=color.green, text_size=size.small)
+    table.cell(tbl, 0, 5,  "Risk pts", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 5,  na(lastEntry) ? "-" : str.tostring(math.abs(lastEntry - lastStop), format.mintick),
+         text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 6,  "Risk %", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 6,  na(lastEntry) ? "-" : str.tostring(100.0 * math.abs(lastEntry - lastStop) / lastEntry, "#.##") + "%",
+         text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 7,  "EMA agree", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 7,  not showAgree or na(lastAgree) ? "-" : str.tostring(lastAgree) + "/3 (log only)",
+         text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 8,  "Beyond gap", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 8,  na(lastBeyondAtr) ? "-" : str.tostring(lastBeyondAtr, "#.##") + " ATR (" + str.tostring(lastBeyondPts, format.mintick) + ") (log only)",
+         text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 9,  "Active gaps", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 9,  str.tostring(gaps.size()), text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 10, "Session", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 10, sessInput + " (" + tzInput + ")", text_color=color.white, text_size=size.small)
+
+// ----------------------------- Signal Markers -------------------------------
+plotshape(longSignal,  title="Long signal",  style=shape.triangleup,   location=location.belowbar,
+     color=color.green, size=size.small, text="LONG",  textcolor=color.white)
+plotshape(shortSignal, title="Short signal", style=shape.triangledown, location=location.abovebar,
+     color=color.red,   size=size.small, text="SHORT", textcolor=color.white)

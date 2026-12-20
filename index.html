@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Asian IFVG 2R — Breakout Trading Journal &amp; Audit</title>
+  <link rel="preconnect" href="https://api.fontshare.com">
+  <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=jet-brains-mono@400,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="logo-box" aria-hidden="true">2R</div>
+      <div>
+        <h1>Asian IFVG 2R — Breakout Journal</h1>
+        <p class="sub">15m Fair Value Gap Inversion · Sun–Thu 17:00–21:00 PT · HIP3XYZ (INTC, SILVER, GOLD)</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="clock-pill">
+        <span class="muted small">Vancouver PT</span>
+        <span id="ptClock" class="mono">--:--:--</span>
+        <span id="sessionBadge" class="badge off">Checking…</span>
+        <span id="sessionCountdown" class="muted small mono"></span>
+      </div>
+      <div class="seg mode-toggle" id="modeToggle" title="Paper log first before live Breakout capital">
+        <button data-mode="PAPER" class="on">PAPER LOG</button>
+        <button data-mode="LIVE">LIVE FUNDED</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Views">
+    <button data-tab="journal" class="on">Trade Journal &amp; Size Calc</button>
+    <button data-tab="scanner">Live Breakout Scanner</button>
+    <button data-tab="audit">Backtest Audit (xyz:)</button>
+    <button data-tab="setup">Pine v6 &amp; Alert Setup</button>
+  </nav>
+
+  <main>
+    <!-- ==================== TAB 1: JOURNAL ==================== -->
+    <section id="tab-journal" class="tab-panel active">
+      <div class="banner warn">
+        <strong>Paper-log first:</strong> Recent 52-day Breakout (`xyz:`) audit shows Silver positive (`+0.279R` net) while INTC (`-0.109R` net) and Gold (`-0.054R` net) decayed from earlier in-sample runs. Log paper trades and verify out-of-sample expectancy before risking funded Breakout capital.
+      </div>
+
+      <div class="grid-main">
+        <!-- Left column: Alert Paste + Entry Form + Size Guard -->
+        <div class="card">
+          <div class="card-h">
+            <h2>Log Signal / Trade</h2>
+            <span id="formModePill" class="badge paper">PAPER</span>
+          </div>
+
+          <div class="paste-box">
+            <label class="lbl" for="alertPaste">Paste TradingView Alert (auto-fills form)</label>
+            <div class="paste-row">
+              <textarea id="alertPaste" rows="3" placeholder="Paste CONFIRMED or EARLY WARNING Asian IFVG alert text here…"></textarea>
+              <button id="parseAlertBtn" class="btn primary" type="button">Parse Alert</button>
+            </div>
+            <div id="parseStatus" class="small muted"></div>
+          </div>
+
+          <form id="tradeForm" class="trade-form">
+            <input type="hidden" id="editId" value="">
+            <div class="form-grid">
+              <label>
+                <span class="lbl">Mode</span>
+                <select id="fMode">
+                  <option value="PAPER">Paper</option>
+                  <option value="LIVE">Live Funded</option>
+                </select>
+              </label>
+              <label>
+                <span class="lbl">Market (Breakout)</span>
+                <select id="fMarket">
+                  <option value="INTC">INTC (10x / $100k max)</option>
+                  <option value="SILVER">SILVER (5x / $500k max)</option>
+                  <option value="GOLD">GOLD (5x / $500k max)</option>
+                </select>
+              </label>
+              <label>
+                <span class="lbl">Direction</span>
+                <select id="fDir">
+                  <option value="LONG">LONG</option>
+                  <option value="SHORT">SHORT</option>
+                </select>
+              </label>
+              <label>
+                <span class="lbl">Signal Time (PT)</span>
+                <input id="fTime" type="text" class="mono" placeholder="2026-12-20 18:15">
+              </label>
+
+              <label>
+                <span class="lbl">Signal Entry</span>
+                <input id="fEntry" type="number" step="any" class="mono" required>
+              </label>
+              <label>
+                <span class="lbl">Actual Fill</span>
+                <input id="fFill" type="number" step="any" class="mono" placeholder="Same as entry">
+              </label>
+              <label>
+                <span class="lbl">Stop (Swing Wick)</span>
+                <input id="fStop" type="number" step="any" class="mono" required>
+              </label>
+              <label>
+                <span class="lbl">Target (2R)</span>
+                <input id="fTarget" type="number" step="any" class="mono" required>
+              </label>
+
+              <label>
+                <span class="lbl">EMA50 Agree (log)</span>
+                <select id="fAgree">
+                  <option value="0">0/3</option>
+                  <option value="1">1/3</option>
+                  <option value="2">2/3</option>
+                  <option value="3">3/3</option>
+                </select>
+              </label>
+              <label>
+                <span class="lbl">Beyond Gap (ATR14)</span>
+                <input id="fBeyond" type="number" step="0.01" class="mono" placeholder="e.g. 0.42">
+              </label>
+              <label>
+                <span class="lbl">Outcome</span>
+                <select id="fOutcome">
+                  <option value="OPEN">Open</option>
+                  <option value="WIN">Win (+2R)</option>
+                  <option value="LOSS">Loss (-1R)</option>
+                  <option value="TIME_48H">48h Time Exit</option>
+                  <option value="CUSTOM">Custom Exit</option>
+                  <option value="SKIPPED">Skipped</option>
+                </select>
+              </label>
+              <label>
+                <span class="lbl">Actual Exit Price</span>
+                <input id="fExit" type="number" step="any" class="mono" placeholder="Auto on Win/Loss">
+              </label>
+            </div>
+
+            <!-- Breakout Size & Risk Guard -->
+            <div class="calc-box">
+              <div class="calc-head">
+                <span class="lbl">Breakout Position Size &amp; Fee Guard</span>
+                <div class="calc-inputs">
+                  <label class="inline-lbl">Acct $<input id="acctSize" type="number" value="25000" min="100" step="500" class="mono"></label>
+                  <label class="inline-lbl">Risk %<input id="riskPct" type="number" value="0.50" min="0.05" max="5" step="0.05" class="mono"></label>
+                  <label class="inline-lbl">Fee/side %<input id="feePct" type="number" value="0.02" min="0" max="0.2" step="0.005" class="mono"></label>
+                </div>
+              </div>
+              <div id="calcStats" class="calc-stats mono">Enter entry &amp; stop to compute Breakout size, leverage, and fee drag.</div>
+              <div id="calcWarn" class="calc-warn" hidden></div>
+            </div>
+
+            <div class="checklist">
+              <span class="lbl">Rule Compliance (do not break rules)</span>
+              <div class="chk-row">
+                <label><input type="checkbox" id="cFirst" checked> 1st inversion in session</label>
+                <label><input type="checkbox" id="cMarket" checked> Market entry (no retest)</label>
+                <label><input type="checkbox" id="cWick" checked> Exact swing wick stop</label>
+                <label><input type="checkbox" id="cNoBe" checked> No BE / no partials</label>
+              </div>
+            </div>
+
+            <label class="notes-lbl">
+              <span class="lbl">Notes</span>
+              <input id="fNotes" type="text" placeholder="Optional context, slippage, or execution notes…">
+            </label>
+
+            <div class="form-actions">
+              <button type="submit" class="btn primary" id="saveTradeBtn">Save Trade</button>
+              <button type="button" class="btn" id="resetFormBtn">Clear</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Right column: KPIs, Equity Curve, Log-Only Validation -->
+        <div class="col-stack">
+          <div class="card">
+            <div class="card-h">
+              <h2>Journal Performance</h2>
+              <div class="seg" id="statsFilter">
+                <button data-f="ALL" class="on">All</button>
+                <button data-f="PAPER">Paper</button>
+                <button data-f="LIVE">Live</button>
+              </div>
+            </div>
+            <div class="kpis" id="kpiGrid"></div>
+            <div class="chart-wrap">
+              <div class="small muted">Cumulative Net R (after Breakout fees)</div>
+              <svg id="equitySvg" viewBox="0 0 600 170" preserveAspectRatio="none"></svg>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-h">
+              <h2>Log-Only Factor Validation</h2>
+              <span class="small muted">Out-of-sample check (never filter live)</span>
+            </div>
+            <div class="tables-3">
+              <div>
+                <div class="lbl">By Market</div>
+                <table class="mini-tbl" id="tblByMarket"></table>
+              </div>
+              <div>
+                <div class="lbl">By EMA50 Agree</div>
+                <table class="mini-tbl" id="tblByAgree"></table>
+              </div>
+              <div>
+                <div class="lbl">By Beyond-Gap ATR</div>
+                <table class="mini-tbl" id="tblByAtr"></table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Trade Log Table -->
+      <div class="card">
+        <div class="card-h">
+          <h2>Trade Log</h2>
+          <div class="toolbar">
+            <select id="filterMarket">
+              <option value="ALL">All Markets</option>
+              <option value="INTC">INTC</option>
+              <option value="SILVER">SILVER</option>
+              <option value="GOLD">GOLD</option>
+            </select>
+            <button id="checkOpenBtn" class="btn" type="button">Auto-Check Open Trades (Live)</button>
+            <button id="exportCsvBtn" class="btn" type="button">Export CSV</button>
+            <button id="exportJsonBtn" class="btn" type="button">Backup JSON</button>
+            <label class="btn file-btn">Restore JSON<input id="importJsonInput" type="file" accept=".json" hidden></label>
+          </div>
+        </div>
+        <div id="openCheckMsg" class="small muted" style="margin-bottom:8px"></div>
+        <div class="table-wrap">
+          <table class="log-tbl">
+            <thead>
+              <tr>
+                <th>Mode</th>
+                <th>Time (PT)</th>
+                <th>Market</th>
+                <th>Dir</th>
+                <th>Entry / Fill</th>
+                <th>Stop</th>
+                <th>Target</th>
+                <th>Agree</th>
+                <th>Beyond</th>
+                <th>Outcome</th>
+                <th>Net R</th>
+                <th>Net $</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tradeLogBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: LIVE SCANNER ==================== -->
+    <section id="tab-scanner" class="tab-panel">
+      <div class="card">
+        <div class="card-h">
+          <div>
+            <h2>Live Breakout Scanner (`api.hyperliquid.xyz` `xyz:` feeds)</h2>
+            <p class="small muted">Tracks un-mitigated 15m FVGs (&lt;48h), exact far-edge trigger levels, EMA50 (15m/1h/4h), and ATR14.</p>
+          </div>
+          <div class="toolbar">
+            <span id="scanUpdated" class="small mono muted">Not fetched yet</span>
+            <button id="refreshScanBtn" class="btn primary" type="button">Refresh Live Candles</button>
+          </div>
+        </div>
+        <div id="scannerGrid" class="scanner-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: BACKTEST AUDIT ==================== -->
+    <section id="tab-audit" class="tab-panel">
+      <div class="card">
+        <div class="card-h">
+          <div>
+            <h2>Breakout Feed Backtest Double-Check (`xyz:INTC`, `xyz:SILVER`, `xyz:GOLD`)</h2>
+            <p id="auditMeta" class="small muted">Loading backtest audit…</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="log-tbl" id="auditSummaryTbl"></table>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <div class="card-h"><h2>Audit Breakdown by EMA50 Agree &amp; Beyond-Gap ATR</h2></div>
+          <div id="auditFactorGrid" class="factor-grid"></div>
+        </div>
+        <div class="card">
+          <div class="card-h">
+            <h2>Historical Signals</h2>
+            <select id="auditMarketSelect">
+              <option value="INTC">xyz:INTC</option>
+              <option value="SILVER">xyz:SILVER</option>
+              <option value="GOLD">xyz:GOLD</option>
+              <option value="XYZ100">xyz:XYZ100 (control)</option>
+              <option value="COPPER">xyz:COPPER (control)</option>
+              <option value="BTC">BTC (control)</option>
+            </select>
+          </div>
+          <div class="table-wrap scroll-y">
+            <table class="log-tbl" id="auditTradesTbl"></table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: PINE & ALERTS ==================== -->
+    <section id="tab-setup" class="tab-panel">
+      <div class="grid2">
+        <div class="card">
+          <div class="card-h"><h2>Exact TradingView Alert Settings for Breakout</h2></div>
+          <div class="setup-guide">
+            <p>Breakout's in-app chart widget cannot send custom Pine push alerts, so run the fixed indicator on TradingView using the exact same Hyperliquid HIP-3 (`xyz`) perpetual feeds:</p>
+            <table class="mini-tbl">
+              <tr><th>Breakout Market</th><th>TradingView Ticker</th><th>Timeframe</th></tr>
+              <tr><td>INTC</td><td class="mono">HIP3XYZ:INTCUSDC.P</td><td class="mono">15m</td></tr>
+              <tr><td>SILVER</td><td class="mono">HIP3XYZ:SILVERUSDC.P</td><td class="mono">15m</td></tr>
+              <tr><td>GOLD</td><td class="mono">HIP3XYZ:GOLDUSDC.P</td><td class="mono">15m</td></tr>
+            </table>
+            <ol class="steps-list">
+              <li>Open each of the 3 charts on TradingView and set timeframe to <strong>15 minutes (15m)</strong>.</li>
+              <li>Add the <strong>Asian IFVG 2R</strong> Pine v6 indicator to each chart.</li>
+              <li>Click <strong>Create Alert</strong> (clock icon):
+                <ul>
+                  <li><strong>Condition (1st dropdown):</strong> <code>Asian IFVG 2R</code></li>
+                  <li><strong>Trigger (2nd dropdown):</strong> <code>Any alert() function call</code> (this single alert covers Long, Short, Early Warning, and Confirmed Close).</li>
+                  <li><strong>Frequency:</strong> Controlled automatically in code (Early = once per bar; Confirmed = once per bar close).</li>
+                  <li><strong>Notifications tab:</strong> Check <strong>Notify on app</strong> (plus Toast/Sound if desired). Make sure TradingView app notifications are enabled in iOS/Android settings.</li>
+                </ul>
+              </li>
+              <li>Create <strong>1 alert per market = 3 alerts total</strong>. Paste incoming alerts directly into the Journal tab.</li>
+            </ol>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h">
+            <h2>Fixed Pine Script v6 (`pine/Asian-IFVG-2R.pine`)</h2>
+            <button id="copyPineBtn" class="btn primary" type="button">Copy Pine Script</button>
+          </div>
+          <p class="small muted">Full audited script is saved at <code>pine/Asian-IFVG-2R.pine</code> in this project folder.</p>
+          <div id="pineAuditSummary" class="setup-guide">
+            <ul>
+              <li>Added <strong>Beyond-Gap ATR14</strong> to table &amp; both alert stages (log-only).</li>
+              <li>Fixed <strong>1h / 4h EMA50</strong> double-shift mismatch (`htfConfirmedEma` + `lookahead_off`).</li>
+              <li>Removed duplicate static <code>alertcondition()</code> calls — dynamic <code>alert()</code> only.</li>
+              <li>Gated gap/signal/early-warning logic on <strong>15m timeframe</strong> (`is15m`).</li>
+              <li>Moved table updates to <code>barstate.islast</code> so session status flips live at 17:00 &amp; 21:00 PT.</li>
+              <li>Managed drawing pruning (`&lt;= 120` signal bundles = max 480 labels) &amp; capped `extendBars` at 500.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="engine.js"></script>
+  <script src="data/backtest_results.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

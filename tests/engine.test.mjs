@@ -1,0 +1,168 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  vancouverParts,
+  isInAsianSession,
+  computeEmaSeries,
+  computeAtrSeries,
+  mapHtfEmaTo15m,
+  runAsianIfvgSimulation,
+  parseTradingViewAlert,
+} from "../engine.mjs";
+
+const MIN15 = 15 * 60_000;
+
+function makeBar(t, o, h, l, c) {
+  return { t, o, h, l, c, v: 100 };
+}
+
+test("Session and DST boundaries in America/Vancouver (Sun-Thu 17:00-21:00)", () => {
+  // Dec 20, 2026 is Sunday (America/Vancouver = UTC-7)
+  const sun1645 = Date.parse("2026-12-20T23:45:00Z"); // Sun 16:45 PT
+  const sun1700 = Date.parse("2026-12-21T00:00:00Z"); // Sun 17:00 PT
+  const sun2045 = Date.parse("2026-12-21T03:45:00Z"); // Sun 20:45 PT
+  const sun2100 = Date.parse("2026-12-21T04:00:00Z"); // Sun 21:00 PT
+  const thu2045 = Date.parse("2026-12-25T03:45:00Z"); // Thu 20:45 PT
+  const fri1700 = Date.parse("2026-12-26T00:00:00Z"); // Fri 17:00 PT
+  const sat1800 = Date.parse("2026-12-27T01:00:00Z"); // Sat 18:00 PT
+
+  assert.equal(isInAsianSession(sun1645), false);
+  assert.equal(isInAsianSession(sun1700), true);
+  assert.equal(isInAsianSession(sun2045), true);
+  assert.equal(isInAsianSession(sun2100), false);
+  assert.equal(isInAsianSession(thu2045), true);
+  assert.equal(isInAsianSession(fri1700), false);
+  assert.equal(isInAsianSession(sat1800), false);
+
+  // Jul 19, 2026 is Sunday (PDT = UTC-7)
+  const julSun1645 = Date.parse("2026-07-19T23:45:00Z"); // Sun 16:45 PDT
+  const julSun1700 = Date.parse("2026-07-20T00:00:00Z"); // Sun 17:00 PDT
+  const julSun2045 = Date.parse("2026-07-20T03:45:00Z"); // Sun 20:45 PDT
+  const julSun2100 = Date.parse("2026-07-20T04:00:00Z"); // Sun 21:00 PDT
+  assert.equal(isInAsianSession(julSun1645), false);
+  assert.equal(isInAsianSession(julSun1700), true);
+  assert.equal(isInAsianSession(julSun2045), true);
+  assert.equal(isInAsianSession(julSun2100), false);
+});
+
+test("Gap non-mitigation, full swing wick stop, and 2R target", () => {
+  // Start Sunday 16:30 PST (Dec 20, 2026 -> 2026-12-21T00:30:00Z)
+  const t0 = Date.parse("2026-12-21T00:30:00Z");
+  const bars = [
+    // Bearish FVG formed on bar 2: bar0.l = 105, bar2.h = 100 -> gap [100, 105], swingH = 110
+    makeBar(t0 + 0 * MIN15, 108, 110, 105, 106), // 16:30 (out)
+    makeBar(t0 + 1 * MIN15, 106, 107, 99, 100),  // 16:45 (out)
+    makeBar(t0 + 2 * MIN15, 100, 100, 96, 98),   // 17:00 (in) -> forms bearish FVG [100, 105], swingL = 96
+    // Bar 3: trades INTO gap (high 104, close 103) — MUST NOT mitigate/remove gap! Also pushes low to 94
+    makeBar(t0 + 3 * MIN15, 98, 104, 94, 103),   // 17:15 (in)
+    // Bar 4: closes ABOVE gap high 105 (close 107) -> inverts bearish FVG to LONG!
+    makeBar(t0 + 4 * MIN15, 103, 108, 102, 107), // 17:30 (in)
+    // Bar 5: hits 2R target
+    makeBar(t0 + 5 * MIN15, 107, 135, 106, 134), // 17:45 (in)
+  ];
+
+  const res = runAsianIfvgSimulation(bars, [], [], { atrPeriod: 2 });
+  assert.equal(res.signals.length, 1);
+  const sig = res.signals[0];
+  assert.equal(sig.direction, "LONG");
+  assert.equal(sig.entry, 107);
+  // Stop must be 94 (swing low from bar 1..4 including bar 3's wick, NOT bar 2's 96)
+  assert.equal(sig.stop, 94);
+  assert.equal(sig.risk, 13);
+  assert.equal(sig.target, 107 + 2 * 13); // 133
+  assert.equal(sig.beyondPts, 2); // 107 - 105
+  assert.ok(sig.beyondAtr > 0);
+  assert.equal(sig.status, "WIN");
+  assert.equal(sig.rawR, 2);
+});
+
+test("Widest gap wins on same candle, and only first signal per session counts", () => {
+  const t0 = Date.parse("2026-12-21T00:00:00Z"); // Sun 16:00 PST
+  const bars = [
+    // Narrow bearish FVG: [100, 102] (width 2)
+    makeBar(t0 + 0 * MIN15, 104, 105, 102, 103),
+    makeBar(t0 + 1 * MIN15, 103, 103, 99, 100),
+    makeBar(t0 + 2 * MIN15, 100, 100, 98, 99),
+    // Wide bearish FVG: [90, 96] (width 6)
+    makeBar(t0 + 3 * MIN15, 99, 99, 96, 97),
+    makeBar(t0 + 4 * MIN15, 97, 97, 89, 90),     // 17:00
+    makeBar(t0 + 5 * MIN15, 90, 90, 88, 89),     // 17:15 -> bearish FVG [90, 96]
+    // Bar 6 (17:30): closes at 105 -> inverts BOTH gaps; widest (width 6) must win!
+    makeBar(t0 + 6 * MIN15, 89, 106, 89, 105),
+    // Bar 7 (17:45): forms a new bullish FVG [106, 110] and bar 9 inverts it -> must be ignored (onlyFirst)
+    makeBar(t0 + 7 * MIN15, 105, 112, 105, 111),
+    makeBar(t0 + 8 * MIN15, 111, 115, 110, 114),
+    makeBar(t0 + 9 * MIN15, 114, 114, 104, 104),
+  ];
+
+  const res = runAsianIfvgSimulation(bars);
+  assert.equal(res.signals.length, 1);
+  assert.equal(res.signals[0].gapWidth, 6);
+  assert.equal(res.signals[0].direction, "LONG");
+});
+
+test("Gap expires after 192 bars (48h) and does not invert on bar 193", () => {
+  const t0 = Date.parse("2026-12-19T00:00:00Z");
+  const bars = [
+    makeBar(t0 + 0 * MIN15, 105, 106, 104, 104),
+    makeBar(t0 + 1 * MIN15, 104, 104, 99, 100),
+    makeBar(t0 + 2 * MIN15, 100, 100, 98, 99), // formBar = 2, bearish FVG [100, 104]
+  ];
+  for (let i = 3; i <= 194; i++) {
+    bars.push(makeBar(t0 + i * MIN15, 99, 101, 98, 99));
+  }
+  // Bar index 195: bar_index - formBar = 193 > 192 -> expired even if in session and closes above 104
+  const sun1700 = Date.parse("2026-12-21T01:00:00Z");
+  bars.push(makeBar(sun1700, 99, 106, 99, 106));
+
+  const res = runAsianIfvgSimulation(bars);
+  assert.equal(res.signals.length, 0);
+});
+
+test("HTF EMA50 mapping has zero lookahead", () => {
+  const t0 = Date.parse("2026-12-21T00:00:00Z"); // 00:00Z
+  const bars1h = [];
+  for (let h = 0; h < 55; h++) {
+    bars1h.push(makeBar(t0 + h * 60 * 60_000, 100 + h, 101 + h, 99 + h, 100 + h));
+  }
+  // 15m bar at 51h + 15m closes at 51h + 30m -> must NOT see bar1h[51] (which closes at 52h)
+  const bars15m = [
+    makeBar(t0 + 51 * 60 * 60_000 + 15 * 60_000, 150, 151, 149, 150),
+    makeBar(t0 + 51 * 60 * 60_000 + 45 * 60_000, 151, 152, 150, 151), // closes at 52h -> sees bar1h[51]
+  ];
+  const mapped = mapHtfEmaTo15m(bars15m, bars1h, 60, 50);
+  const ema1hRaw = computeEmaSeries(bars1h.map((b) => b.c), 50);
+  assert.equal(mapped[0], ema1hRaw[50]);
+  assert.equal(mapped[1], ema1hRaw[51]);
+});
+
+test("parseTradingViewAlert parses CONFIRMED and UNCONFIRMED alerts", () => {
+  const confirmed = `CONFIRMED Asian IFVG LONG HIP3XYZ:INTCUSDC.P
+Entry 24.50  Stop 24.10  Target 25.30 (2R)
+Risk 0.40 pts (1.63%)  EMA agree 2/3  Beyond gap 0.42 ATR
+2026-12-20 18:15 America/Vancouver - market entry now, keep stop/target at signal levels`;
+  const p1 = parseTradingViewAlert(confirmed);
+  assert.equal(p1.stage, "CONFIRMED");
+  assert.equal(p1.direction, "LONG");
+  assert.equal(p1.market, "INTC");
+  assert.equal(p1.entry, 24.5);
+  assert.equal(p1.stop, 24.1);
+  assert.equal(p1.target, 25.3);
+  assert.equal(p1.emaAgree, 2);
+  assert.equal(p1.beyondAtr, 0.42);
+  assert.equal(p1.signalTime, "2026-12-20 18:15");
+
+  const early = `EARLY WARNING (UNCONFIRMED) Asian IFVG potential SHORT HIP3XYZ:GOLDUSDC.P
+Price crossed gap edge, candle not closed yet - may fail if it closes back inside. Open Breakout and wait for CONFIRMED alert.
+Est. entry 2650.5  Est. stop 2662.0  Est. target 2627.5 (2R)
+Est. risk 11.5 pts (0.43%)  EMA agree 1/3  Beyond gap 0.15 ATR`;
+  const p2 = parseTradingViewAlert(early);
+  assert.equal(p2.stage, "UNCONFIRMED");
+  assert.equal(p2.direction, "SHORT");
+  assert.equal(p2.market, "GOLD");
+  assert.equal(p2.entry, 2650.5);
+  assert.equal(p2.stop, 2662.0);
+  assert.equal(p2.target, 2627.5);
+  assert.equal(p2.emaAgree, 1);
+  assert.equal(p2.beyondAtr, 0.15);
+});

@@ -1,0 +1,781 @@
+(function () {
+  "use strict";
+
+  const Engine = window.IFVGEngine;
+  const API_URL = "https://api.hyperliquid.xyz/info";
+  const STORAGE_KEY = "asian_ifvg_journal_v1";
+
+  const MARKET_LIMITS = {
+    INTC: { coin: "xyz:INTC", maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P" },
+    SILVER: { coin: "xyz:SILVER", maxLev: 5, maxNotional: 500000, tv: "HIP3XYZ:SILVERUSDC.P" },
+    GOLD: { coin: "xyz:GOLD", maxLev: 5, maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P" },
+  };
+
+  let state = loadState();
+  let statsFilter = "ALL";
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.trades)) return parsed;
+      }
+    } catch (_) {}
+    return {
+      mode: "PAPER",
+      acctSize: 25000,
+      riskPct: 0.5,
+      feePct: 0.02,
+      trades: [],
+    };
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  const $ = (id) => document.getElementById(id);
+
+  function fmtNum(v, d = 2) {
+    if (v == null || !Number.isFinite(v)) return "-";
+    return v.toFixed(d);
+  }
+
+  function fmtPrice(v) {
+    if (v == null || !Number.isFinite(v)) return "-";
+    if (Math.abs(v) >= 1000) return v.toFixed(2);
+    if (Math.abs(v) >= 10) return v.toFixed(3);
+    return v.toFixed(4);
+  }
+
+  function fmtSignedR(v) {
+    if (v == null || !Number.isFinite(v)) return "-";
+    return `${v >= 0 ? "+" : ""}${v.toFixed(2)}R`;
+  }
+
+  // -------------------- Clock & Session Countdown --------------------
+  function updateClock() {
+    const now = Date.now();
+    const vp = Engine.vancouverParts(now);
+    const sec = String(new Date(now).getSeconds()).padStart(2, "0");
+    $("ptClock").textContent = `${vp.label}:${sec}`;
+    const inSess = Engine.isInAsianSession(now);
+    const badge = $("sessionBadge");
+    badge.textContent = inSess ? "IN SESSION" : "OUTSIDE";
+    badge.className = `badge ${inSess ? "in" : "off"}`;
+
+    // Find next boundary in 15m steps up to 72h
+    let msg = "";
+    const step = 60_000;
+    for (let m = 1; m <= 72 * 60; m++) {
+      const t = now + m * step;
+      if (Engine.isInAsianSession(t) !== inSess) {
+        const hrs = Math.floor(m / 60);
+        const mins = m % 60;
+        msg = inSess ? `closes in ${hrs}h ${mins}m` : `opens in ${hrs}h ${mins}m`;
+        break;
+      }
+    }
+    $("sessionCountdown").textContent = msg;
+  }
+
+  // -------------------- Mode Toggle & Tabs --------------------
+  function syncModeUI() {
+    document.querySelectorAll("#modeToggle button").forEach((b) => {
+      b.classList.toggle("on", b.dataset.mode === state.mode);
+    });
+    $("fMode").value = state.mode;
+    const pill = $("formModePill");
+    pill.textContent = state.mode === "LIVE" ? "LIVE FUNDED" : "PAPER";
+    pill.className = `badge ${state.mode === "LIVE" ? "live" : "paper"}`;
+  }
+
+  document.querySelectorAll("#modeToggle button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.mode = btn.dataset.mode;
+      saveState();
+      syncModeUI();
+    });
+  });
+
+  document.querySelectorAll(".tabs button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tabs button").forEach((b) => b.classList.remove("on"));
+      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("on");
+      $(`tab-${btn.dataset.tab}`).classList.add("active");
+    });
+  });
+
+  // -------------------- Position Size & Fee Guard --------------------
+  function updateSizeCalc() {
+    const market = $("fMarket").value;
+    const dir = $("fDir").value === "LONG" ? 1 : -1;
+    const entry = Number($("fFill").value || $("fEntry").value);
+    const stop = Number($("fStop").value);
+    const acct = Number($("acctSize").value || 25000);
+    const riskPct = Number($("riskPct").value || 0.5);
+    const feePct = Number($("feePct").value || 0.02);
+
+    state.acctSize = acct;
+    state.riskPct = riskPct;
+    state.feePct = feePct;
+    saveState();
+
+    // Auto-compute 2R target if entry & stop valid and user hasn't edited target
+    if (Number.isFinite(entry) && Number.isFinite(stop) && entry > 0 && stop > 0) {
+      const riskPts = dir * (entry - stop);
+      if (riskPts > 0 && !$("fTarget").dataset.manual) {
+        $("fTarget").value = (entry + dir * 2.0 * riskPts).toFixed(4).replace(/\.?0+$/, "");
+      }
+    }
+
+    const warnBox = $("calcWarn");
+    if (!Number.isFinite(entry) || !Number.isFinite(stop) || entry <= 0 || stop <= 0) {
+      $("calcStats").textContent = "Enter entry & stop to compute Breakout size, leverage, and fee drag.";
+      warnBox.hidden = true;
+      return;
+    }
+
+    const riskPts = dir * (entry - stop);
+    if (riskPts <= 0) {
+      $("calcStats").textContent = "Stop must be below entry for LONG or above entry for SHORT.";
+      warnBox.hidden = true;
+      return;
+    }
+
+    const riskDollars = acct * (riskPct / 100);
+    const qty = riskDollars / riskPts;
+    const notional = qty * entry;
+    const lev = notional / acct;
+    const feeRate = feePct / 100;
+    const rtFeeDollars = notional * feeRate * 2;
+    const feeR = rtFeeDollars / riskDollars;
+
+    $("calcStats").innerHTML =
+      `Risk: <strong>$${riskDollars.toFixed(2)}</strong> (${riskPct}%) · ` +
+      `Qty: <strong>${qty.toFixed(4)}</strong> · ` +
+      `Notional: <strong>$${notional.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong> · ` +
+      `Lev: <strong>${lev.toFixed(2)}x</strong> · ` +
+      `Est. RT Fee: <strong>$${rtFeeDollars.toFixed(2)}</strong> (${feeR.toFixed(3)}R)`;
+
+    const limits = MARKET_LIMITS[market];
+    const warns = [];
+    if (lev > limits.maxLev) {
+      warns.push(`Required leverage (${lev.toFixed(2)}x) exceeds Breakout ${market} max (${limits.maxLev}x).`);
+    }
+    if (notional > limits.maxNotional) {
+      warns.push(`Notional ($${notional.toFixed(0)}) exceeds Breakout ${market} cap ($${limits.maxNotional.toLocaleString()}).`);
+    }
+    if (feeR > 0.15) {
+      warns.push(`Stop is very tight: round-trip Breakout fees consume ${feeR.toFixed(2)}R of risk.`);
+    }
+    if (warns.length) {
+      warnBox.textContent = warns.join(" ");
+      warnBox.hidden = false;
+    } else {
+      warnBox.hidden = true;
+    }
+  }
+
+  ["fMarket", "fDir", "fEntry", "fFill", "fStop", "acctSize", "riskPct", "feePct"].forEach((id) => {
+    $(id).addEventListener("input", updateSizeCalc);
+  });
+  $("fTarget").addEventListener("input", () => {
+    $("fTarget").dataset.manual = "1";
+  });
+
+  // -------------------- Alert Parser --------------------
+  $("parseAlertBtn").addEventListener("click", () => {
+    const parsed = Engine.parseTradingViewAlert($("alertPaste").value);
+    if (!parsed) {
+      $("parseStatus").textContent = "Could not parse alert text.";
+      return;
+    }
+    if (parsed.market) $("fMarket").value = parsed.market;
+    if (parsed.direction) $("fDir").value = parsed.direction;
+    if (parsed.signalTime) $("fTime").value = parsed.signalTime;
+    if (parsed.entry != null) {
+      $("fEntry").value = parsed.entry;
+      $("fFill").value = parsed.entry;
+    }
+    if (parsed.stop != null) $("fStop").value = parsed.stop;
+    if (parsed.target != null) {
+      delete $("fTarget").dataset.manual;
+      $("fTarget").value = parsed.target;
+    }
+    if (parsed.emaAgree != null) $("fAgree").value = String(parsed.emaAgree);
+    if (parsed.beyondAtr != null) $("fBeyond").value = parsed.beyondAtr;
+    updateSizeCalc();
+    $("parseStatus").textContent = `Parsed ${parsed.stage} ${parsed.direction || ""} ${parsed.market || ""}`.trim();
+  });
+
+  // -------------------- Trade CRUD & Metrics --------------------
+  function computeTradeResult(t) {
+    const dir = t.direction === "LONG" ? 1 : -1;
+    const sigEntry = Number(t.entry);
+    const fill = Number(t.fill || t.entry);
+    const stop = Number(t.stop);
+    const target = Number(t.target);
+    const riskPts = dir * (sigEntry - stop);
+    if (riskPts <= 0) return { rawR: null, netR: null, netDollars: null, slippageR: 0 };
+
+    const slippageR = (dir * (sigEntry - fill)) / riskPts;
+    if (t.outcome === "OPEN" || t.outcome === "SKIPPED") {
+      return { rawR: null, netR: null, netDollars: null, slippageR };
+    }
+
+    let exitPrice = Number(t.exitPrice);
+    if (t.outcome === "WIN") exitPrice = target;
+    else if (t.outcome === "LOSS") exitPrice = stop;
+
+    if (!Number.isFinite(exitPrice)) return { rawR: null, netR: null, netDollars: null, slippageR };
+
+    const rawR = (dir * (exitPrice - fill)) / riskPts;
+    const feeRate = (t.feePct != null ? t.feePct : state.feePct) / 100;
+    const feeR = ((fill + exitPrice) * feeRate) / riskPts;
+    const netR = rawR - feeR;
+    const riskDollars = (t.acctSize || state.acctSize) * ((t.riskPct || state.riskPct) / 100);
+    const netDollars = netR * riskDollars;
+    return { rawR, netR, netDollars, slippageR };
+  }
+
+  $("tradeForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const id = $("editId").value || `tr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const entry = Number($("fEntry").value);
+    const fill = $("fFill").value ? Number($("fFill").value) : entry;
+    const stop = Number($("fStop").value);
+    const target = Number($("fTarget").value);
+
+    const trade = {
+      id,
+      mode: $("fMode").value,
+      market: $("fMarket").value,
+      direction: $("fDir").value,
+      timePt: $("fTime").value.trim() || Engine.vancouverParts(Date.now()).label,
+      entry,
+      fill,
+      stop,
+      target,
+      emaAgree: Number($("fAgree").value),
+      beyondAtr: $("fBeyond").value !== "" ? Number($("fBeyond").value) : null,
+      outcome: $("fOutcome").value,
+      exitPrice: $("fExit").value !== "" ? Number($("fExit").value) : null,
+      acctSize: Number($("acctSize").value || 25000),
+      riskPct: Number($("riskPct").value || 0.5),
+      feePct: Number($("feePct").value || 0.02),
+      rules: {
+        first: $("cFirst").checked,
+        market: $("cMarket").checked,
+        wick: $("cWick").checked,
+        noBe: $("cNoBe").checked,
+      },
+      notes: $("fNotes").value.trim(),
+    };
+
+    const idx = state.trades.findIndex((x) => x.id === id);
+    if (idx >= 0) state.trades[idx] = trade;
+    else state.trades.unshift(trade);
+
+    saveState();
+    resetForm();
+    renderAll();
+  });
+
+  function resetForm() {
+    $("editId").value = "";
+    $("tradeForm").reset();
+    $("fMode").value = state.mode;
+    $("acctSize").value = state.acctSize;
+    $("riskPct").value = state.riskPct;
+    $("feePct").value = state.feePct;
+    delete $("fTarget").dataset.manual;
+    $("saveTradeBtn").textContent = "Save Trade";
+    updateSizeCalc();
+  }
+  $("resetFormBtn").addEventListener("click", resetForm);
+
+  document.querySelectorAll("#statsFilter button").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("#statsFilter button").forEach((x) => x.classList.remove("on"));
+      b.classList.add("on");
+      statsFilter = b.dataset.f;
+      renderAll();
+    });
+  });
+  $("filterMarket").addEventListener("change", renderAll);
+
+  function renderAll() {
+    const filteredForStats = state.trades.filter((t) => statsFilter === "ALL" || t.mode === statsFilter);
+    const closed = filteredForStats
+      .map((t) => ({ t, res: computeTradeResult(t) }))
+      .filter((x) => x.res.netR != null);
+
+    const wins = closed.filter((x) => x.t.outcome === "WIN" || x.res.rawR > 0).length;
+    const wr = closed.length ? (100 * wins) / closed.length : 0;
+    const rawExp = closed.length ? closed.reduce((a, b) => a + b.res.rawR, 0) / closed.length : 0;
+    const netExp = closed.length ? closed.reduce((a, b) => a + b.res.netR, 0) / closed.length : 0;
+    const totalNetR = closed.reduce((a, b) => a + b.res.netR, 0);
+    const totalNetUsd = closed.reduce((a, b) => a + b.res.netDollars, 0);
+    const avgSlip = closed.length ? closed.reduce((a, b) => a + b.res.slippageR, 0) / closed.length : 0;
+
+    // Max DD
+    let eq = 0, peak = 0, maxDd = 0;
+    const eqPoints = [0];
+    for (const x of [...closed].reverse()) {
+      eq += x.res.netR;
+      eqPoints.push(eq);
+      if (eq > peak) peak = eq;
+      if (peak - eq > maxDd) maxDd = peak - eq;
+    }
+
+    $("kpiGrid").innerHTML = `
+      <div class="kpi"><div class="k-lbl">Closed Trades</div><div class="k-val">${closed.length}</div></div>
+      <div class="kpi"><div class="k-lbl">Win Rate (BE 33.3%)</div><div class="k-val ${wr >= 33.3 ? "good" : ""}">${closed.length ? wr.toFixed(1) + "%" : "-"}</div></div>
+      <div class="kpi"><div class="k-lbl">Raw Exp / Trade</div><div class="k-val ${rawExp >= 0 ? "good" : "bad"}">${closed.length ? fmtSignedR(rawExp) : "-"}</div></div>
+      <div class="kpi"><div class="k-lbl">Net Exp (after fee)</div><div class="k-val ${netExp >= 0 ? "good" : "bad"}">${closed.length ? fmtSignedR(netExp) : "-"}</div></div>
+      <div class="kpi"><div class="k-lbl">Total Net R</div><div class="k-val ${totalNetR >= 0 ? "good" : "bad"}">${closed.length ? fmtSignedR(totalNetR) : "-"}</div></div>
+      <div class="kpi"><div class="k-lbl">Total Net $</div><div class="k-val ${totalNetUsd >= 0 ? "good" : "bad"}">${closed.length ? (totalNetUsd >= 0 ? "+$" : "-$") + Math.abs(totalNetUsd).toFixed(2) : "-"}</div></div>
+      <div class="kpi"><div class="k-lbl">Max Drawdown</div><div class="k-val bad">${closed.length ? maxDd.toFixed(2) + "R" : "-"}</div></div>
+      <div class="kpi"><div class="k-lbl">Avg Slippage</div><div class="k-val">${closed.length ? fmtSignedR(avgSlip) : "-"}</div></div>
+    `;
+
+    renderEquitySvg(eqPoints);
+    renderFactorTable($("tblByMarket"), closed, (x) => x.t.market, ["INTC", "SILVER", "GOLD"]);
+    renderFactorTable($("tblByAgree"), closed, (x) => `${x.t.emaAgree}/3`, ["0/3", "1/3", "2/3", "3/3"]);
+    renderFactorTable($("tblByAtr"), closed, (x) => {
+      const v = x.t.beyondAtr;
+      if (v == null) return "n/a";
+      if (v < 0.25) return "<0.25";
+      if (v < 0.5) return "0.25-0.50";
+      if (v <= 1.0) return "0.50-1.00";
+      return ">1.00";
+    }, ["<0.25", "0.25-0.50", "0.50-1.00", ">1.00"]);
+
+    renderTradeTable();
+  }
+
+  function renderEquitySvg(points) {
+    const svg = $("equitySvg");
+    const w = 600, h = 150, pad = 12;
+    if (points.length < 2) {
+      svg.innerHTML = `<line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" stroke="#232d3f" stroke-dasharray="4 4"/>` +
+        `<text x="${w / 2}" y="${h / 2 - 8}" fill="#566074" font-size="12" text-anchor="middle">Close trades to plot cumulative R</text>`;
+      return;
+    }
+    const minY = Math.min(0, ...points);
+    const maxY = Math.max(1, ...points);
+    const spanY = maxY - minY || 1;
+    const xOf = (i) => pad + (i / (points.length - 1)) * (w - 2 * pad);
+    const yOf = (v) => h - pad - ((v - minY) / spanY) * (h - 2 * pad);
+    const zeroY = yOf(0);
+    const poly = points.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+    const last = points[points.length - 1];
+    const stroke = last >= 0 ? "#3ecf8e" : "#f0605b";
+    svg.innerHTML = `
+      <line x1="${pad}" y1="${zeroY.toFixed(1)}" x2="${w - pad}" y2="${zeroY.toFixed(1)}" stroke="#2c384e" stroke-dasharray="4 4"/>
+      <polyline fill="none" stroke="${stroke}" stroke-width="2.5" points="${poly}"/>
+    `;
+  }
+
+  function renderFactorTable(tbl, items, keyFn, order) {
+    const groups = new Map();
+    for (const x of items) {
+      const k = keyFn(x);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(x);
+    }
+    const keys = [...new Set([...order, ...groups.keys()])];
+    let html = `<tr><th>Bucket</th><th>N</th><th>Win%</th><th>Net R</th></tr>`;
+    for (const k of keys) {
+      const arr = groups.get(k) || [];
+      if (arr.length === 0) {
+        html += `<tr><td>${k}</td><td class="mono muted">0</td><td class="mono muted">-</td><td class="mono muted">-</td></tr>`;
+      } else {
+        const wins = arr.filter((x) => x.res.rawR > 0).length;
+        const mean = arr.reduce((a, b) => a + b.res.netR, 0) / arr.length;
+        html += `<tr><td>${k}</td><td class="mono">${arr.length}</td><td class="mono">${((100 * wins) / arr.length).toFixed(0)}%</td><td class="mono ${mean >= 0 ? "good" : "bad"}">${fmtSignedR(mean)}</td></tr>`;
+      }
+    }
+    tbl.innerHTML = html;
+  }
+
+  function renderTradeTable() {
+    const mktFilter = $("filterMarket").value;
+    const rows = state.trades.filter((t) => (statsFilter === "ALL" || t.mode === statsFilter) && (mktFilter === "ALL" || t.market === mktFilter));
+    const tbody = $("tradeLogBody");
+    if (rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="13" class="muted" style="text-align:center;padding:18px">No trades logged yet. Paste a TradingView alert or click "Send to Journal" from the Live Scanner.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = rows
+      .map((t) => {
+        const res = computeTradeResult(t);
+        const rCls = res.netR == null ? "muted" : res.netR >= 0 ? "good" : "bad";
+        const usdStr = res.netDollars == null ? "-" : `${res.netDollars >= 0 ? "+$" : "-$"}${Math.abs(res.netDollars).toFixed(2)}`;
+        return `<tr>
+          <td><span class="badge ${t.mode === "LIVE" ? "live" : "paper"}">${t.mode}</span></td>
+          <td class="mono">${t.timePt}</td>
+          <td class="mono"><strong>${t.market}</strong></td>
+          <td class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${t.direction}</strong></td>
+          <td class="mono">${fmtPrice(t.entry)} / ${fmtPrice(t.fill)}</td>
+          <td class="mono">${fmtPrice(t.stop)}</td>
+          <td class="mono">${fmtPrice(t.target)}</td>
+          <td class="mono">${t.emaAgree}/3</td>
+          <td class="mono">${t.beyondAtr != null ? t.beyondAtr.toFixed(2) + " ATR" : "-"}</td>
+          <td class="mono">${t.outcome}</td>
+          <td class="mono ${rCls}">${fmtSignedR(res.netR)}</td>
+          <td class="mono ${rCls}">${usdStr}</td>
+          <td>
+            <button class="btn sm" data-act="edit" data-id="${t.id}">Edit</button>
+            <button class="btn sm" data-act="del" data-id="${t.id}">Del</button>
+          </td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  $("tradeLogBody").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const id = btn.dataset.id;
+    const t = state.trades.find((x) => x.id === id);
+    if (!t) return;
+    if (btn.dataset.act === "del") {
+      state.trades = state.trades.filter((x) => x.id !== id);
+      saveState();
+      renderAll();
+    } else if (btn.dataset.act === "edit") {
+      $("editId").value = t.id;
+      $("fMode").value = t.mode;
+      $("fMarket").value = t.market;
+      $("fDir").value = t.direction;
+      $("fTime").value = t.timePt;
+      $("fEntry").value = t.entry;
+      $("fFill").value = t.fill;
+      $("fStop").value = t.stop;
+      $("fTarget").value = t.target;
+      $("fAgree").value = String(t.emaAgree);
+      $("fBeyond").value = t.beyondAtr != null ? t.beyondAtr : "";
+      $("fOutcome").value = t.outcome;
+      $("fExit").value = t.exitPrice != null ? t.exitPrice : "";
+      $("fNotes").value = t.notes || "";
+      $("saveTradeBtn").textContent = "Update Trade";
+      updateSizeCalc();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  });
+
+  // -------------------- Export / Import --------------------
+  $("exportCsvBtn").addEventListener("click", () => {
+    const cols = ["mode", "timePt", "market", "direction", "entry", "fill", "stop", "target", "emaAgree", "beyondAtr", "outcome", "exitPrice", "netR", "netDollars", "notes"];
+    const lines = [cols.join(",")];
+    for (const t of state.trades) {
+      const res = computeTradeResult(t);
+      const row = [
+        t.mode, t.timePt, t.market, t.direction, t.entry, t.fill, t.stop, t.target, t.emaAgree,
+        t.beyondAtr ?? "", t.outcome, t.exitPrice ?? "", res.netR != null ? res.netR.toFixed(4) : "",
+        res.netDollars != null ? res.netDollars.toFixed(2) : "", `"${(t.notes || "").replace(/"/g, '""')}"`
+      ];
+      lines.push(row.join(","));
+    }
+    downloadBlob(lines.join("\n"), `asian-ifvg-journal-${new Date().toISOString().slice(0, 10)}.csv`, "text/csv");
+  });
+
+  $("exportJsonBtn").addEventListener("click", () => {
+    downloadBlob(JSON.stringify(state, null, 2), `asian-ifvg-backup-${new Date().toISOString().slice(0, 10)}.json`, "application/json");
+  });
+
+  $("importJsonInput").addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        if (Array.isArray(parsed.trades)) {
+          state = parsed;
+          saveState();
+          syncModeUI();
+          renderAll();
+        }
+      } catch (_) {
+        alert("Invalid JSON backup file.");
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  function downloadBlob(text, filename, type) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = filename;
+    a.click();
+  }
+
+  // -------------------- Live Hyperliquid / Breakout Fetch --------------------
+  async function fetchCandles(coin, interval, barsBack) {
+    const stepMs = interval === "15m" ? 15 * 60_000 : interval === "1h" ? 60 * 60_000 : 240 * 60_000;
+    const endTime = Date.now();
+    const startTime = endTime - barsBack * stepMs;
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "candleSnapshot", req: { coin, interval, startTime, endTime } }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  $("checkOpenBtn").addEventListener("click", async () => {
+    const openTrades = state.trades.filter((t) => t.outcome === "OPEN");
+    if (!openTrades.length) {
+      $("openCheckMsg").textContent = "No OPEN trades to check.";
+      return;
+    }
+    $("openCheckMsg").textContent = "Checking live Breakout (xyz:) 15m candles…";
+    try {
+      const markets = [...new Set(openTrades.map((t) => t.market))];
+      const cache = {};
+      for (const m of markets) {
+        cache[m] = (await fetchCandles(MARKET_LIMITS[m].coin, "15m", 260)).map(Engine.normalizeCandle);
+      }
+      let updated = 0;
+      for (const t of openTrades) {
+        const bars = cache[t.market];
+        const dir = t.direction === "LONG" ? 1 : -1;
+        // Match bars after signal time
+        const sigBar = bars.find((b) => Engine.vancouverParts(b.t).label >= t.timePt);
+        const startIdx = sigBar ? bars.indexOf(sigBar) + 1 : -1;
+        if (startIdx < 0) continue;
+        const limit = Math.min(bars.length - 1, startIdx + 192);
+        for (let j = startIdx; j <= limit; j++) {
+          const b = bars[j];
+          const hitS = dir > 0 ? b.l <= t.stop : b.h >= t.stop;
+          const hitT = dir > 0 ? b.h >= t.target : b.l <= t.target;
+          if (hitS) {
+            t.outcome = "LOSS";
+            t.exitPrice = t.stop;
+            updated++;
+            break;
+          }
+          if (hitT) {
+            t.outcome = "WIN";
+            t.exitPrice = t.target;
+            updated++;
+            break;
+          }
+        }
+      }
+      saveState();
+      renderAll();
+      $("openCheckMsg").textContent = `Checked ${openTrades.length} open trade(s). Updated ${updated}.`;
+    } catch (err) {
+      $("openCheckMsg").textContent = `Live check failed: ${err.message}`;
+    }
+  });
+
+  // -------------------- Tab 2: Live Scanner --------------------
+  async function refreshScanner() {
+    $("scanUpdated").textContent = "Fetching xyz:INTC, xyz:SILVER, xyz:GOLD…";
+    const grid = $("scannerGrid");
+    try {
+      const entries = await Promise.all(
+        ["INTC", "SILVER", "GOLD"].map(async (key) => {
+          const coin = MARKET_LIMITS[key].coin;
+          const [c15, c1h, c4h] = await Promise.all([
+            fetchCandles(coin, "15m", 600),
+            fetchCandles(coin, "1h", 200),
+            fetchCandles(coin, "4h", 120),
+          ]);
+          const sim = Engine.runAsianIfvgSimulation(c15, c1h, c4h);
+          return { key, coin, sim };
+        })
+      );
+
+      $("scanUpdated").textContent = `Updated ${Engine.vancouverParts(Date.now()).label} PT`;
+      grid.innerHTML = entries
+        .map(({ key, coin, sim }) => {
+          const l = sim.latest;
+          if (!l) return `<div class="scan-card"><strong>${key}</strong><span class="muted">No data</span></div>`;
+          const above15 = l.ema15 ? (l.close > l.ema15 ? "▲" : "▼") : "-";
+          const above1h = l.ema1h ? (l.close > l.ema1h ? "▲" : "▼") : "-";
+          const above4h = l.ema4h ? (l.close > l.ema4h ? "▲" : "▼") : "-";
+          const longGaps = sim.activeGaps.filter((g) => g.invertTo === "LONG").sort((a, b) => a.farEdge - b.farEdge);
+          const shortGaps = sim.activeGaps.filter((g) => g.invertTo === "SHORT").sort((a, b) => b.farEdge - a.farEdge);
+          const recent = [...sim.signals].reverse().slice(0, 5);
+
+          return `<div class="scan-card">
+            <div class="scan-head">
+              <div><strong>${key}</strong> <span class="small mono muted">(${coin})</span></div>
+              <div class="scan-price">${fmtPrice(l.close)}</div>
+            </div>
+            <div class="small mono muted">
+              ATR14: ${fmtPrice(l.atr14)} · EMA50: 15m ${above15} · 1h ${above1h} · 4h ${above4h}
+            </div>
+            <div class="small">
+              Active 15m FVGs (&lt;48h): <strong>${sim.activeGaps.length}</strong><br>
+              <span class="good">Nearest LONG trigger (&gt; far edge):</span> <span class="mono">${longGaps[0] ? fmtPrice(longGaps[0].farEdge) : "-"}</span><br>
+              <span class="bad">Nearest SHORT trigger (&lt; far edge):</span> <span class="mono">${shortGaps[0] ? fmtPrice(shortGaps[0].farEdge) : "-"}</span>
+            </div>
+            <div>
+              <div class="lbl">Recent Session Signals</div>
+              <table class="mini-tbl">
+                <tr><th>Time PT</th><th>Dir</th><th>Entry</th><th>Status</th><th></th></tr>
+                ${recent
+                  .map(
+                    (s) => `<tr>
+                      <td class="mono">${s.timePt.slice(5)}</td>
+                      <td class="${s.direction === "LONG" ? "good" : "bad"}">${s.direction}</td>
+                      <td class="mono">${fmtPrice(s.entry)}</td>
+                      <td class="mono">${s.status}</td>
+                      <td><button class="btn sm send-sig" data-mkt="${key}" data-sig='${JSON.stringify(s).replace(/'/g, "&#39;")}'>Log</button></td>
+                    </tr>`
+                  )
+                  .join("")}
+              </table>
+            </div>
+          </div>`;
+        })
+        .join("");
+    } catch (err) {
+      $("scanUpdated").textContent = `Error: ${err.message}`;
+    }
+  }
+
+  $("refreshScanBtn").addEventListener("click", refreshScanner);
+
+  $("scannerGrid").addEventListener("click", (e) => {
+    const btn = e.target.closest("button.send-sig");
+    if (!btn) return;
+    const s = JSON.parse(btn.dataset.sig);
+    $("fMarket").value = btn.dataset.mkt;
+    $("fDir").value = s.direction;
+    $("fTime").value = s.timePt;
+    $("fEntry").value = s.entry;
+    $("fFill").value = s.entry;
+    $("fStop").value = s.stop;
+    delete $("fTarget").dataset.manual;
+    $("fTarget").value = s.target;
+    $("fAgree").value = String(s.emaAgree);
+    $("fBeyond").value = s.beyondAtr != null ? s.beyondAtr.toFixed(2) : "";
+    $("fOutcome").value = s.status === "WIN" || s.status === "LOSS" || s.status === "TIME_48H" ? s.status : "OPEN";
+    $("fExit").value = s.exitPrice != null ? s.exitPrice : "";
+    updateSizeCalc();
+    document.querySelector('.tabs button[data-tab="journal"]').click();
+  });
+
+  // -------------------- Tab 3: Backtest Audit --------------------
+  function renderAudit() {
+    const audit = window.BACKTEST_AUDIT;
+    if (!audit) {
+      $("auditMeta").textContent = "Run scripts/run_backtest.mjs to populate audit.";
+      return;
+    }
+    $("auditMeta").textContent = `Exact Hyperliquid (xyz:) 15m candles · Fee model: ${(audit.feeRatePerSide * 100).toFixed(2)}%/side · Generated ${audit.generatedAt.slice(0, 10)}`;
+
+    const rows = Object.values(audit.markets);
+    $("auditSummaryTbl").innerHTML = `
+      <thead>
+        <tr>
+          <th>Market</th><th>Role</th><th>Window (PT)</th><th>Closed</th><th>Win%</th>
+          <th>Claimed Raw</th><th>Audit Raw</th><th>Audit Net (Fee)</th>
+          <th>1-Bar Delay Net</th><th>1st / 2nd Half Net</th><th>Max DD</th><th>Same-Bar</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows
+          .map(
+            (m) => `<tr>
+              <td><strong>${m.key}</strong> <span class="muted small">(${m.coin})</span></td>
+              <td class="small muted">${m.role}</td>
+              <td class="mono small">${m.startPt.slice(0, 10)}..${m.endPt.slice(0, 10)}</td>
+              <td class="mono">${m.closedTrades}</td>
+              <td class="mono">${m.winRatePct.toFixed(1)}%</td>
+              <td class="mono">${m.claimedRawR != null ? fmtSignedR(m.claimedRawR) : "-"}</td>
+              <td class="mono ${m.rawExpectancyR >= 0 ? "good" : "bad"}">${fmtSignedR(m.rawExpectancyR)}</td>
+              <td class="mono ${m.netExpectancyR >= 0 ? "good" : "bad"}"><strong>${fmtSignedR(m.netExpectancyR)}</strong></td>
+              <td class="mono">${fmtSignedR(m.delayNetExpectancyR)}</td>
+              <td class="mono">${fmtSignedR(m.firstHalfNetR)} / ${fmtSignedR(m.secondHalfNetR)}</td>
+              <td class="mono bad">${m.maxDrawdownR.toFixed(2)}R</td>
+              <td class="mono">${m.ambiguousSameBarCount}</td>
+            </tr>`
+          )
+          .join("")}
+      </tbody>
+    `;
+
+    renderAuditDetail($("auditMarketSelect").value);
+  }
+
+  function renderAuditDetail(key) {
+    const audit = window.BACKTEST_AUDIT;
+    if (!audit || !audit.markets[key]) return;
+    const m = audit.markets[key];
+
+    const mkTbl = (title, obj) => {
+      const entries = Object.entries(obj || {});
+      return `<div><div class="lbl">${title}</div><table class="mini-tbl">
+        <tr><th>Bucket</th><th>N</th><th>Win%</th><th>Net R</th></tr>
+        ${entries
+          .map(
+            ([k, v]) => `<tr><td>${k}</td><td class="mono">${v.trades}</td><td class="mono">${v.winRate.toFixed(0)}%</td><td class="mono ${v.expectancyR >= 0 ? "good" : "bad"}">${fmtSignedR(v.expectancyR)}</td></tr>`
+          )
+          .join("")}
+      </table></div>`;
+    };
+
+    $("auditFactorGrid").innerHTML =
+      mkTbl(`${key}: By EMA50 Agree (Net R)`, m.byEmaAgree) +
+      mkTbl(`${key}: By Beyond-Gap ATR (Net R)`, m.byBeyondAtr);
+
+    $("auditTradesTbl").innerHTML = `
+      <thead><tr><th>Time PT</th><th>Dir</th><th>Entry</th><th>Stop</th><th>Agree</th><th>Beyond</th><th>Status</th><th>Net R</th></tr></thead>
+      <tbody>
+        ${[...m.signals]
+          .reverse()
+          .map(
+            (s) => `<tr>
+              <td class="mono small">${s.timePt}</td>
+              <td class="${s.direction === "LONG" ? "good" : "bad"}">${s.direction}</td>
+              <td class="mono">${fmtPrice(s.entry)}</td>
+              <td class="mono">${fmtPrice(s.stop)}</td>
+              <td class="mono">${s.emaAgree}/3</td>
+              <td class="mono">${s.beyondAtr != null ? s.beyondAtr.toFixed(2) : "-"}</td>
+              <td class="mono">${s.status}</td>
+              <td class="mono ${s.netR != null ? (s.netR >= 0 ? "good" : "bad") : "muted"}">${fmtSignedR(s.netR)}</td>
+            </tr>`
+          )
+          .join("")}
+      </tbody>
+    `;
+  }
+
+  $("auditMarketSelect").addEventListener("change", (e) => renderAuditDetail(e.target.value));
+
+  $("copyPineBtn").addEventListener("click", async () => {
+    try {
+      const res = await fetch("pine/Asian-IFVG-2R.pine");
+      const text = await res.text();
+      await navigator.clipboard.writeText(text);
+      $("copyPineBtn").textContent = "Copied!";
+      setTimeout(() => ($("copyPineBtn").textContent = "Copy Pine Script"), 2000);
+    } catch (_) {
+      alert("Open pine/Asian-IFVG-2R.pine directly to copy when running from file://.");
+    }
+  });
+
+  // Init
+  syncModeUI();
+  $("acctSize").value = state.acctSize;
+  $("riskPct").value = state.riskPct;
+  $("feePct").value = state.feePct;
+  updateClock();
+  setInterval(updateClock, 1000);
+  updateSizeCalc();
+  renderAll();
+  renderAudit();
+})();
