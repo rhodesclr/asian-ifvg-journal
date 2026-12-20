@@ -190,7 +190,7 @@ if is15m and barstate.isconfirmed
                     label.delete(old.lblSignal)
 
                 color dirColor = candDir > 0 ? color.green : color.red
-                color boxCol   = candDir > 0 ? color.dodgerblue : color.orange
+                color boxCol   = candDir > 0 ? #1E90FF : color.orange
                 int   x2       = bar_index + extendBars
                 box bZone = box.new(bar_index - 2, candGh, x2, candGl,
                      border_color=color.new(boxCol, 0),
