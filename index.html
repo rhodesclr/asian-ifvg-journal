@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Asian IFVG 2R — Breakout Trading Journal &amp; Audit</title>
+  <title>Asian FVG 2R — Breakout Trading Journal &amp; Audit</title>
   <link rel="preconnect" href="https://api.fontshare.com">
   <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=jet-brains-mono@400,500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
@@ -13,8 +13,8 @@
     <div class="brand">
       <div class="logo-box" aria-hidden="true">2R</div>
       <div>
-        <h1>Asian IFVG 2R — Breakout Journal</h1>
-        <p class="sub">15m Fair Value Gap Inversion · Sun–Thu 17:00–21:00 PT · HIP3XYZ (INTC, SILVER, GOLD)</p>
+        <h1>Asian FVG 2R — Breakout Journal</h1>
+        <p class="sub">Full 3-Candle 15m FVG · Sun–Thu 17:00–21:00 PT · 17:00 Opening Candle Stop · 2R Target</p>
       </div>
     </div>
     <div class="header-right">
@@ -42,7 +42,7 @@
     <!-- ==================== TAB 1: JOURNAL ==================== -->
     <section id="tab-journal" class="tab-panel active">
       <div class="banner warn">
-        <strong>Paper-log first:</strong> Recent 52-day Breakout perpetual feed audit shows Silver positive (+0.28R net after fees) while INTC (-0.11R net) and Gold (-0.05R net) decayed from earlier in-sample runs. <strong>Bedtime rule (7:00–8:15 p.m. PT):</strong> enter at ~8:15 p.m. keeping the original signal stop and target, or skip if either level already hit. Review after 20 paper trades.
+        <strong>Paper-log first:</strong> 52-day Breakout audit (3-candle FVG, 17:00 opening candle stop, 2R target, 0.30 ATR min gap): INTC +0.40R net, Silver +0.32R net, Gold -0.01R net after fees. Review after 20 paper trades.
       </div>
 
       <div class="grid-main">
@@ -105,7 +105,7 @@
                 <input id="fStop" type="number" step="any" class="mono" required>
               </label>
               <label>
-                <span class="lbl">Target (1.5R)</span>
+                <span class="lbl">Target (2R)</span>
                 <input id="fTarget" type="number" step="any" class="mono" required>
               </label>
 
@@ -130,7 +130,7 @@
                 <span class="lbl">Outcome</span>
                 <select id="fOutcome">
                   <option value="OPEN">Open</option>
-                  <option value="WIN">Win (+1.5R)</option>
+                  <option value="WIN">Win (+2R)</option>
                   <option value="LOSS">Loss (-1R)</option>
                   <option value="TIME_48H">48h Time Exit</option>
                   <option value="CUSTOM">Custom Exit</option>
@@ -212,7 +212,7 @@
                 <table class="mini-tbl" id="tblByAgree"></table>
               </div>
               <div>
-                <div class="lbl">Beyond-Gap Split (&le;0.40 ATR)</div>
+                <div class="lbl">Gap Size Split (&le;0.40 ATR)</div>
                 <table class="mini-tbl" id="tblByAtr"></table>
               </div>
             </div>

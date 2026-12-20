@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import {
   vancouverParts,
   computeAtrSeries,
-  runAsianIfvgSimulation,
+  runAsianFvgSimulation,
 } from "../engine.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -124,14 +124,14 @@ function main() {
     markets: {},
   };
 
-  console.log("=== ASIAN IFVG 2R — BREAKOUT (HYPERLIQUID XYZ) BACKTEST AUDIT ===\n");
+  console.log("=== ASIAN 3-CANDLE FVG 2R (17:00 OPEN STOP) — BREAKOUT AUDIT ===\n");
 
   for (const [key, m] of Object.entries(cache.markets)) {
-    const sim = runAsianIfvgSimulation(m.candles15m, m.candles1h, m.candles4h, {
+    const sim = runAsianFvgSimulation(m.candles15m, m.candles1h, m.candles4h, {
       tpR: 2.0,
       stopBuffer: 0.0,
+      minGapAtr: 0.30,
       minGapWidth: 0.0,
-      maxGapAge: 192,
       onlyFirst: true,
       maxHoldBars: 192,
       feeRatePerSide: 0.0002,

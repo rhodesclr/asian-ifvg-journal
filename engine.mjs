@@ -8,6 +8,7 @@ export const {
   computeAtrSeries,
   mapHtfEmaTo15m,
   runAsianIfvgSimulation,
+  runAsianFvgSimulation,
   parseTradingViewAlert,
 } = engine;
 

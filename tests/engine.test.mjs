@@ -7,6 +7,7 @@ import {
   computeAtrSeries,
   mapHtfEmaTo15m,
   runAsianIfvgSimulation,
+  runAsianFvgSimulation,
   parseTradingViewAlert,
 } from "../engine.mjs";
 
@@ -165,4 +166,30 @@ Est. risk 11.5 pts (0.43%)  EMA agree 1/3  Beyond gap 0.15 ATR`;
   assert.equal(p2.target, 2627.5);
   assert.equal(p2.emaAgree, 1);
   assert.equal(p2.beyondAtr, 0.15);
+});
+
+test("runAsianFvgSimulation enters on Candle 3 close with 17:00 open stop and 2R target", () => {
+  const t0 = Date.parse("2026-12-21T00:00:00Z"); // Sun 17:00 PT
+  const bars = [
+    makeBar(t0 + 0 * MIN15, 100, 103, 98, 101),  // 17:00 open candle (low=98)
+    makeBar(t0 + 1 * MIN15, 101, 110, 101, 109), // 17:15 displacement
+    makeBar(t0 + 2 * MIN15, 109, 112, 106, 111), // 17:30 Candle 3 confirms bullish FVG [103..106]
+    makeBar(t0 + 3 * MIN15, 111, 138, 110, 137), // 17:45 hits 2R target (111 + 2*(111-98) = 137)
+  ];
+  const res = runAsianFvgSimulation(bars, [], [], { atrPeriod: 2, minGapAtr: 0.3 });
+  assert.equal(res.signals.length, 1);
+  assert.equal(res.signals[0].direction, "LONG");
+  assert.equal(res.signals[0].entry, 111);
+  assert.equal(res.signals[0].stop, 98);
+  assert.equal(res.signals[0].target, 137);
+  assert.equal(res.signals[0].status, "WIN");
+
+  const pFvg = parseTradingViewAlert(`CONFIRMED Asian FVG LONG HIP3XYZ:GOLDUSDC.P
+Entry 3681.60  Stop 3658.00  Target 3728.80 (2R)
+Risk 23.60 pts (0.64%)  EMA agree 2/3  Gap size 1.30 ATR
+2026-12-16 19:15 America/Vancouver - enter now on next candle open`);
+  assert.equal(pFvg.stage, "CONFIRMED");
+  assert.equal(pFvg.market, "GOLD");
+  assert.equal(pFvg.entry, 3681.6);
+  assert.equal(pFvg.beyondAtr, 1.3);
 });

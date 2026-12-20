@@ -131,7 +131,7 @@
     if (Number.isFinite(entry) && Number.isFinite(stop) && entry > 0 && stop > 0) {
       const riskPts = dir * (entry - stop);
       if (riskPts > 0 && !$("fTarget").dataset.manual) {
-        $("fTarget").value = (entry + dir * 1.5 * riskPts).toFixed(4).replace(/\.?0+$/, "");
+        $("fTarget").value = (entry + dir * 2.0 * riskPts).toFixed(4).replace(/\.?0+$/, "");
       }
     }
 
@@ -594,7 +594,7 @@
             fetchCandles(coin, "1h", 200),
             fetchCandles(coin, "4h", 120),
           ]);
-          const sim = Engine.runAsianIfvgSimulation(c15, c1h, c4h, { tpR: 1.5, stopMode: "session_open" });
+          const sim = Engine.runAsianFvgSimulation(c15, c1h, c4h, { tpR: 2.0, minGapAtr: 0.30 });
           return { key, coin, sim };
         })
       );
