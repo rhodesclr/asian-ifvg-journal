@@ -37,6 +37,10 @@
 
   const $ = (id) => document.getElementById(id);
 
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
   function fmtNum(v, d = 2) {
     if (v == null || !Number.isFinite(v)) return "-";
     return v.toFixed(d);
@@ -417,21 +421,21 @@
         const rCls = res.netR == null ? "muted" : res.netR >= 0 ? "good" : "bad";
         const usdStr = res.netDollars == null ? "-" : `${res.netDollars >= 0 ? "+$" : "-$"}${Math.abs(res.netDollars).toFixed(2)}`;
         return `<tr>
-          <td><span class="badge ${t.mode === "LIVE" ? "live" : "paper"}">${t.mode}</span></td>
-          <td class="mono">${t.timePt}</td>
-          <td class="mono"><strong>${t.market}</strong></td>
-          <td class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${t.direction}</strong></td>
+          <td><span class="badge ${t.mode === "LIVE" ? "live" : "paper"}">${esc(t.mode)}</span></td>
+          <td class="mono">${esc(t.timePt)}</td>
+          <td class="mono"><strong>${esc(t.market)}</strong></td>
+          <td class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></td>
           <td class="mono">${fmtPrice(t.entry)} / ${fmtPrice(t.fill)}</td>
           <td class="mono">${fmtPrice(t.stop)}</td>
           <td class="mono">${fmtPrice(t.target)}</td>
           <td class="mono">${t.emaAgree}/3</td>
           <td class="mono">${t.beyondAtr != null ? t.beyondAtr.toFixed(2) + " ATR" : "-"}</td>
-          <td class="mono">${t.outcome}</td>
+          <td class="mono">${esc(t.outcome)}</td>
           <td class="mono ${rCls}">${fmtSignedR(res.netR)}</td>
           <td class="mono ${rCls}">${usdStr}</td>
           <td>
-            <button class="btn sm" data-act="edit" data-id="${t.id}">Edit</button>
-            <button class="btn sm" data-act="del" data-id="${t.id}">Del</button>
+            <button class="btn sm" data-act="edit" data-id="${esc(t.id)}">Edit</button>
+            <button class="btn sm" data-act="del" data-id="${esc(t.id)}">Del</button>
           </td>
         </tr>`;
       })

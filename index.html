@@ -42,7 +42,7 @@
     <!-- ==================== TAB 1: JOURNAL ==================== -->
     <section id="tab-journal" class="tab-panel active">
       <div class="banner warn">
-        <strong>Paper-log first:</strong> Recent 52-day Breakout (`xyz:`) audit shows Silver positive (`+0.279R` net) while INTC (`-0.109R` net) and Gold (`-0.054R` net) decayed from earlier in-sample runs. Log paper trades and verify out-of-sample expectancy before risking funded Breakout capital.
+        <strong>Paper-log first:</strong> Recent 52-day Breakout perpetual feed audit shows Silver positive (+0.28R net after fees) while INTC (-0.11R net) and Gold (-0.05R net) decayed from earlier in-sample runs. Log paper trades and verify out-of-sample expectancy before risking funded Breakout capital.
       </div>
 
       <div class="grid-main">
@@ -264,7 +264,7 @@
       <div class="card">
         <div class="card-h">
           <div>
-            <h2>Live Breakout Scanner (`api.hyperliquid.xyz` `xyz:` feeds)</h2>
+            <h2>Live Breakout Scanner (24/7 Breakout Feeds)</h2>
             <p class="small muted">Tracks un-mitigated 15m FVGs (&lt;48h), exact far-edge trigger levels, EMA50 (15m/1h/4h), and ATR14.</p>
           </div>
           <div class="toolbar">
@@ -281,7 +281,7 @@
       <div class="card">
         <div class="card-h">
           <div>
-            <h2>Breakout Feed Backtest Double-Check (`xyz:INTC`, `xyz:SILVER`, `xyz:GOLD`)</h2>
+            <h2>Breakout Feed Backtest Double-Check (INTC, SILVER, GOLD)</h2>
             <p id="auditMeta" class="small muted">Loading backtest audit…</p>
           </div>
         </div>
@@ -320,7 +320,7 @@
         <div class="card">
           <div class="card-h"><h2>Exact TradingView Alert Settings for Breakout</h2></div>
           <div class="setup-guide">
-            <p>Breakout's in-app chart widget cannot send custom Pine push alerts, so run the fixed indicator on TradingView using the exact same Hyperliquid HIP-3 (`xyz`) perpetual feeds:</p>
+            <p>Breakout's in-app chart widget cannot send custom Pine push alerts, so run the fixed indicator on TradingView using the exact same Hyperliquid HIP-3 (<code>HIP3XYZ</code>) perpetual feeds:</p>
             <table class="mini-tbl">
               <tr><th>Breakout Market</th><th>TradingView Ticker</th><th>Timeframe</th></tr>
               <tr><td>INTC</td><td class="mono">HIP3XYZ:INTCUSDC.P</td><td class="mono">15m</td></tr>
@@ -344,18 +344,18 @@
         </div>
         <div class="card">
           <div class="card-h">
-            <h2>Fixed Pine Script v6 (`pine/Asian-IFVG-2R.pine`)</h2>
+            <h2>Fixed Pine Script v6</h2>
             <button id="copyPineBtn" class="btn primary" type="button">Copy Pine Script</button>
           </div>
           <p class="small muted">Full audited script is saved at <code>pine/Asian-IFVG-2R.pine</code> in this project folder.</p>
           <div id="pineAuditSummary" class="setup-guide">
             <ul>
               <li>Added <strong>Beyond-Gap ATR14</strong> to table &amp; both alert stages (log-only).</li>
-              <li>Fixed <strong>1h / 4h EMA50</strong> double-shift mismatch (`htfConfirmedEma` + `lookahead_off`).</li>
+              <li>Fixed <strong>1h / 4h EMA50</strong> double-shift mismatch (<code>htfConfirmedEma</code> + <code>lookahead_off</code>).</li>
               <li>Removed duplicate static <code>alertcondition()</code> calls — dynamic <code>alert()</code> only.</li>
               <li>Gated gap/signal/early-warning logic on <strong>15m timeframe</strong> (`is15m`).</li>
               <li>Moved table updates to <code>barstate.islast</code> so session status flips live at 17:00 &amp; 21:00 PT.</li>
-              <li>Managed drawing pruning (`&lt;= 120` signal bundles = max 480 labels) &amp; capped `extendBars` at 500.</li>
+              <li>Managed drawing pruning (<code>&lt;= 120</code> signal bundles = max 480 labels) &amp; capped <code>extendBars</code> at 500.</li>
             </ul>
           </div>
         </div>
