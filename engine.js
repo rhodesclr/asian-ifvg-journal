@@ -314,6 +314,7 @@
             gapHigh: candGh,
             gapWidth: candWidth,
             gapFormBar: candForm,
+            gapAge: barIdx - candForm,
             beyondPts,
             beyondAtr,
             atr14: Number.isFinite(atrVal) ? atrVal : null,

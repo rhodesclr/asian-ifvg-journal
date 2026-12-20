@@ -42,7 +42,7 @@
     <!-- ==================== TAB 1: JOURNAL ==================== -->
     <section id="tab-journal" class="tab-panel active">
       <div class="banner warn">
-        <strong>Paper-log first:</strong> Recent 52-day Breakout perpetual feed audit shows Silver positive (+0.28R net after fees) while INTC (-0.11R net) and Gold (-0.05R net) decayed from earlier in-sample runs. Log paper trades and verify out-of-sample expectancy before risking funded Breakout capital.
+        <strong>Paper-log first:</strong> Recent 52-day Breakout perpetual feed audit shows Silver positive (+0.28R net after fees) while INTC (-0.11R net) and Gold (-0.05R net) decayed from earlier in-sample runs. <strong>Bedtime rule (7:00–8:15 p.m. PT):</strong> enter at ~8:15 p.m. keeping the original signal stop and target, or skip if either level already hit. Review after 20 paper trades.
       </div>
 
       <div class="grid-main">
@@ -123,6 +123,10 @@
                 <input id="fBeyond" type="number" step="0.01" class="mono" placeholder="e.g. 0.42">
               </label>
               <label>
+                <span class="lbl">Gap Age (bars)</span>
+                <input id="fGapAge" type="number" min="1" step="1" class="mono" placeholder="e.g. 7">
+              </label>
+              <label>
                 <span class="lbl">Outcome</span>
                 <select id="fOutcome">
                   <option value="OPEN">Open</option>
@@ -144,8 +148,8 @@
               <div class="calc-head">
                 <span class="lbl">Breakout Position Size &amp; Fee Guard</span>
                 <div class="calc-inputs">
-                  <label class="inline-lbl">Acct $<input id="acctSize" type="number" value="25000" min="100" step="500" class="mono"></label>
-                  <label class="inline-lbl">Risk %<input id="riskPct" type="number" value="0.50" min="0.05" max="5" step="0.05" class="mono"></label>
+                  <label class="inline-lbl">Acct $<input id="acctSize" type="number" value="2500" min="100" step="500" class="mono"></label>
+                  <label class="inline-lbl">Risk %<input id="riskPct" type="number" value="0.45" min="0.05" max="5" step="0.05" class="mono"></label>
                   <label class="inline-lbl">Fee/side %<input id="feePct" type="number" value="0.02" min="0" max="0.2" step="0.005" class="mono"></label>
                 </div>
               </div>
@@ -208,7 +212,7 @@
                 <table class="mini-tbl" id="tblByAgree"></table>
               </div>
               <div>
-                <div class="lbl">By Beyond-Gap ATR</div>
+                <div class="lbl">Beyond-Gap Split (&le;0.40 ATR)</div>
                 <table class="mini-tbl" id="tblByAtr"></table>
               </div>
             </div>

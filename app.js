@@ -24,8 +24,8 @@
     } catch (_) {}
     return {
       mode: "PAPER",
-      acctSize: 25000,
-      riskPct: 0.5,
+      acctSize: 2500,
+      riskPct: 0.45,
       feePct: 0.02,
       trades: [],
     };
@@ -265,6 +265,7 @@
       target,
       emaAgree: Number($("fAgree").value),
       beyondAtr: $("fBeyond").value !== "" ? Number($("fBeyond").value) : null,
+      gapAge: $("fGapAge").value !== "" ? Number($("fGapAge").value) : null,
       outcome: $("fOutcome").value,
       exitPrice: $("fExit").value !== "" ? Number($("fExit").value) : null,
       acctSize: Number($("acctSize").value || 25000),
@@ -352,11 +353,8 @@
     renderFactorTable($("tblByAtr"), closed, (x) => {
       const v = x.t.beyondAtr;
       if (v == null) return "n/a";
-      if (v < 0.25) return "<0.25";
-      if (v < 0.5) return "0.25-0.50";
-      if (v <= 1.0) return "0.50-1.00";
-      return ">1.00";
-    }, ["<0.25", "0.25-0.50", "0.50-1.00", ">1.00"]);
+      return v <= 0.4 ? "<=0.40" : ">0.40";
+    }, ["<=0.40", ">0.40"]);
 
     renderTradeTable();
   }
@@ -464,6 +462,7 @@
       $("fTarget").value = t.target;
       $("fAgree").value = String(t.emaAgree);
       $("fBeyond").value = t.beyondAtr != null ? t.beyondAtr : "";
+      $("fGapAge").value = t.gapAge != null ? t.gapAge : "";
       $("fOutcome").value = t.outcome;
       $("fExit").value = t.exitPrice != null ? t.exitPrice : "";
       $("fNotes").value = t.notes || "";
@@ -475,13 +474,13 @@
 
   // -------------------- Export / Import --------------------
   $("exportCsvBtn").addEventListener("click", () => {
-    const cols = ["mode", "timePt", "market", "direction", "entry", "fill", "stop", "target", "emaAgree", "beyondAtr", "outcome", "exitPrice", "netR", "netDollars", "notes"];
+    const cols = ["mode", "timePt", "market", "direction", "entry", "fill", "stop", "target", "emaAgree", "beyondAtr", "gapAge", "outcome", "exitPrice", "netR", "netDollars", "notes"];
     const lines = [cols.join(",")];
     for (const t of state.trades) {
       const res = computeTradeResult(t);
       const row = [
         t.mode, t.timePt, t.market, t.direction, t.entry, t.fill, t.stop, t.target, t.emaAgree,
-        t.beyondAtr ?? "", t.outcome, t.exitPrice ?? "", res.netR != null ? res.netR.toFixed(4) : "",
+        t.beyondAtr ?? "", t.gapAge ?? "", t.outcome, t.exitPrice ?? "", res.netR != null ? res.netR.toFixed(4) : "",
         res.netDollars != null ? res.netDollars.toFixed(2) : "", `"${(t.notes || "").replace(/"/g, '""')}"`
       ];
       lines.push(row.join(","));
@@ -666,6 +665,7 @@
     $("fTarget").value = s.target;
     $("fAgree").value = String(s.emaAgree);
     $("fBeyond").value = s.beyondAtr != null ? s.beyondAtr.toFixed(2) : "";
+    $("fGapAge").value = s.gapAge != null ? String(s.gapAge) : "";
     $("fOutcome").value = s.status === "WIN" || s.status === "LOSS" || s.status === "TIME_48H" ? s.status : "OPEN";
     $("fExit").value = s.exitPrice != null ? s.exitPrice : "";
     updateSizeCalc();
