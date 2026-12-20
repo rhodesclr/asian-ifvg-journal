@@ -1,3 +1,4 @@
 *.zip
 bundle_stage/
 data/xyz_stocks_15m.json
+data/year_15m_cache.json

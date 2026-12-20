@@ -1,16 +1,45 @@
 {
-  "fetchedAt": "2026-12-20T22:56:12.094Z",
-  "scannedAt": "2026-12-20T22:57:01.312Z",
-  "totalMarkets": 75,
+  "fetchedAt": "2026-12-20T23:13:21.580Z",
+  "scannedAt": "2026-12-20T23:13:30.170Z",
+  "totalMarkets": 132,
   "stocks": [
+    {
+      "coin": "xyz:BB",
+      "symbol": "BB",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 1311913.6586000002,
+      "maxLeverage": 10,
+      "markPx": 12.721,
+      "cutoff6am": {
+        "n": 32,
+        "mean": 0.5014399037564499,
+        "tot": 16.046076920206396,
+        "posPct": 56.25,
+        "first": 0.7360192653501998,
+        "second": 0.26686054216270005,
+        "bothPos": true,
+        "maxDd": 3.20122994139194
+      },
+      "hold48h": {
+        "n": 32,
+        "mean": 0.5117995873678662,
+        "tot": 16.37758679577172,
+        "posPct": 53.125,
+        "first": 0.7862042270573157,
+        "second": 0.2373949476784169,
+        "bothPos": true,
+        "maxDd": 3.3967380402459053
+      }
+    },
     {
       "coin": "xyz:KORU",
       "symbol": "KORU",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 2623182.9529,
+      "dayNtlVlm": 2727197.9653299996,
       "maxLeverage": 10,
-      "markPx": 6.3965,
+      "markPx": 6.5013,
       "cutoff6am": {
         "n": 23,
         "mean": 0.5008684169965364,
@@ -37,9 +66,9 @@
       "symbol": "CRWV",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1859624.0172899999,
+      "dayNtlVlm": 1915714.07081,
       "maxLeverage": 10,
-      "markPx": 55.574,
+      "markPx": 55.973,
       "cutoff6am": {
         "n": 26,
         "mean": 0.4745368655199863,
@@ -66,9 +95,9 @@
       "symbol": "NET",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 472249.9914,
+      "dayNtlVlm": 466777.1895,
       "maxLeverage": 10,
-      "markPx": 376.81,
+      "markPx": 377.85,
       "cutoff6am": {
         "n": 29,
         "mean": 0.4660022220333617,
@@ -91,13 +120,42 @@
       }
     },
     {
+      "coin": "xyz:SMH",
+      "symbol": "SMH",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 188957.48657,
+      "maxLeverage": 20,
+      "markPx": 468.35,
+      "cutoff6am": {
+        "n": 31,
+        "mean": 0.4367830127058437,
+        "tot": 13.540273393881154,
+        "posPct": 58.064516129032256,
+        "first": 0.19039561138768027,
+        "second": 0.6677712014416219,
+        "bothPos": true,
+        "maxDd": 3.1581218940638762
+      },
+      "hold48h": {
+        "n": 31,
+        "mean": 0.6395690661466626,
+        "tot": 19.82664105054654,
+        "posPct": 58.064516129032256,
+        "first": 0.46748106952961815,
+        "second": 0.8009015629751416,
+        "bothPos": true,
+        "maxDd": 3.1581218940638762
+      }
+    },
+    {
       "coin": "xyz:PLTR",
       "symbol": "PLTR",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 544951.1359799999,
+      "dayNtlVlm": 693358.9367999999,
       "maxLeverage": 10,
-      "markPx": 203.8,
+      "markPx": 204.65,
       "cutoff6am": {
         "n": 33,
         "mean": 0.38900960674827284,
@@ -124,9 +182,9 @@
       "symbol": "IREN",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1479233.3319999995,
+      "dayNtlVlm": 1533474.6045000001,
       "maxLeverage": 10,
-      "markPx": 14.177,
+      "markPx": 14.29,
       "cutoff6am": {
         "n": 31,
         "mean": 0.3761419036711324,
@@ -153,9 +211,9 @@
       "symbol": "SOXS",
       "category": "stock",
       "bars15m": 2527,
-      "dayNtlVlm": 967339.9301000001,
+      "dayNtlVlm": 1046479.4549000001,
       "maxLeverage": 10,
-      "markPx": 33.923,
+      "markPx": 33.24,
       "cutoff6am": {
         "n": 16,
         "mean": 0.34887466201514944,
@@ -178,13 +236,42 @@
       }
     },
     {
+      "coin": "xyz:NBIS",
+      "symbol": "NBIS",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 2578423.3328000004,
+      "maxLeverage": 10,
+      "markPx": 105.18,
+      "cutoff6am": {
+        "n": 30,
+        "mean": 0.2920820469505483,
+        "tot": 8.76246140851645,
+        "posPct": 46.666666666666664,
+        "first": 0.4646430463056854,
+        "second": 0.11952104759541111,
+        "bothPos": true,
+        "maxDd": 4.144825941642761
+      },
+      "hold48h": {
+        "n": 30,
+        "mean": 0.4773019230877267,
+        "tot": 14.3190576926318,
+        "posPct": 50,
+        "first": 0.7799337799389192,
+        "second": 0.17467006623653403,
+        "bothPos": true,
+        "maxDd": 5.2169800217702065
+      }
+    },
+    {
       "coin": "xyz:AMAT",
       "symbol": "AMAT",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 129387.48704,
+      "dayNtlVlm": 195744.55565,
       "maxLeverage": 10,
-      "markPx": 325.56,
+      "markPx": 327.52,
       "cutoff6am": {
         "n": 30,
         "mean": 0.28345272148848316,
@@ -211,9 +298,9 @@
       "symbol": "INTC",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 2171160.6634,
+      "dayNtlVlm": 2529724.4898899994,
       "maxLeverage": 10,
-      "markPx": 57.794,
+      "markPx": 58.156,
       "cutoff6am": {
         "n": 26,
         "mean": 0.2681401743064792,
@@ -236,13 +323,42 @@
       }
     },
     {
+      "coin": "xyz:KIOXIA",
+      "symbol": "KIOXIA",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 1978221.0963670001,
+      "maxLeverage": 10,
+      "markPx": 61.729,
+      "cutoff6am": {
+        "n": 21,
+        "mean": 0.2508775047065834,
+        "tot": 5.268427598838251,
+        "posPct": 61.904761904761905,
+        "first": 0.03478708821999326,
+        "second": 0.4473233378762108,
+        "bothPos": true,
+        "maxDd": 1.6439092212219157
+      },
+      "hold48h": {
+        "n": 21,
+        "mean": 0.3011105041583196,
+        "tot": 6.323320587324711,
+        "posPct": 47.61904761904762,
+        "first": 0.03369629747601584,
+        "second": 0.5442143284149593,
+        "bothPos": true,
+        "maxDd": 4.0655664539079925
+      }
+    },
+    {
       "coin": "xyz:MRNA",
       "symbol": "MRNA",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1031729.8131999997,
+      "dayNtlVlm": 1048488.8401999997,
       "maxLeverage": 10,
-      "markPx": 238.9,
+      "markPx": 239.55,
       "cutoff6am": {
         "n": 29,
         "mean": 0.25019364799535276,
@@ -269,9 +385,9 @@
       "symbol": "SOXL",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 12352642.368549999,
+      "dayNtlVlm": 14131328.162050007,
       "maxLeverage": 10,
-      "markPx": 43.288,
+      "markPx": 44.229,
       "cutoff6am": {
         "n": 27,
         "mean": 0.22217410826011866,
@@ -298,9 +414,9 @@
       "symbol": "SNDK",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 9564177.848514,
+      "dayNtlVlm": 10097232.453908999,
       "maxLeverage": 10,
-      "markPx": 90.839,
+      "markPx": 91.573,
       "cutoff6am": {
         "n": 27,
         "mean": 0.18710575786364855,
@@ -323,13 +439,42 @@
       }
     },
     {
+      "coin": "xyz:MUU",
+      "symbol": "MUU",
+      "category": "stock",
+      "bars15m": 3972,
+      "dayNtlVlm": 177332.1476,
+      "maxLeverage": 10,
+      "markPx": 14.915,
+      "cutoff6am": {
+        "n": 26,
+        "mean": 0.18230077976491776,
+        "tot": 4.739820273887862,
+        "posPct": 50,
+        "first": 0.24043747115379893,
+        "second": 0.12416408837603657,
+        "bothPos": true,
+        "maxDd": 6.138945426116952
+      },
+      "hold48h": {
+        "n": 26,
+        "mean": 0.046451350658422354,
+        "tot": 1.2077351171189812,
+        "posPct": 38.46153846153846,
+        "first": 0.3570667188292003,
+        "second": -0.26416401751235563,
+        "bothPos": false,
+        "maxDd": 8.26702566830356
+      }
+    },
+    {
       "coin": "xyz:CRWD",
       "symbol": "CRWD",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 169290.7359,
+      "dayNtlVlm": 177012.5476,
       "maxLeverage": 10,
-      "markPx": 257.46,
+      "markPx": 258.21,
       "cutoff6am": {
         "n": 32,
         "mean": 0.17002289992097205,
@@ -352,13 +497,187 @@
       }
     },
     {
+      "coin": "xyz:LRCX",
+      "symbol": "LRCX",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 104445.7375,
+      "maxLeverage": 10,
+      "markPx": 195.19,
+      "cutoff6am": {
+        "n": 32,
+        "mean": 0.12606776229640076,
+        "tot": 4.0341683934848245,
+        "posPct": 40.625,
+        "first": 0.20492554527619228,
+        "second": 0.04720997931660924,
+        "bothPos": true,
+        "maxDd": 6.929948795079868
+      },
+      "hold48h": {
+        "n": 32,
+        "mean": 0.1412556584231613,
+        "tot": 4.520181069541161,
+        "posPct": 40.625,
+        "first": 0.23530133752971333,
+        "second": 0.04720997931660924,
+        "bothPos": true,
+        "maxDd": 6.929948795079869
+      }
+    },
+    {
+      "coin": "xyz:AVGO",
+      "symbol": "AVGO",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 977239.5506000001,
+      "maxLeverage": 10,
+      "markPx": 389.8,
+      "cutoff6am": {
+        "n": 28,
+        "mean": 0.0945348024520692,
+        "tot": 2.6469744686579375,
+        "posPct": 46.42857142857143,
+        "first": 0.12809094468558022,
+        "second": 0.06097866021855815,
+        "bothPos": true,
+        "maxDd": 3.932934098336045
+      },
+      "hold48h": {
+        "n": 28,
+        "mean": 0.13279658121764792,
+        "tot": 3.718304274094142,
+        "posPct": 39.285714285714285,
+        "first": 0.2467758886901786,
+        "second": 0.018817273745117213,
+        "bothPos": true,
+        "maxDd": 7.525508527744137
+      }
+    },
+    {
+      "coin": "xyz:LITE",
+      "symbol": "LITE",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 604034.83567,
+      "maxLeverage": 10,
+      "markPx": 687.86,
+      "cutoff6am": {
+        "n": 30,
+        "mean": 0.39483677877956225,
+        "tot": 11.845103363386867,
+        "posPct": 53.333333333333336,
+        "first": 0.945259624137601,
+        "second": -0.15558606657847657,
+        "bothPos": false,
+        "maxDd": 2.467455869636858
+      },
+      "hold48h": {
+        "n": 30,
+        "mean": 0.5100268834255961,
+        "tot": 15.300806502767882,
+        "posPct": 53.333333333333336,
+        "first": 1.0742946040525903,
+        "second": -0.054240837201398065,
+        "bothPos": false,
+        "maxDd": 2.451817960354342
+      }
+    },
+    {
+      "coin": "xyz:MRVL",
+      "symbol": "MRVL",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 1273986.2534000005,
+      "maxLeverage": 10,
+      "markPx": 173.58,
+      "cutoff6am": {
+        "n": 28,
+        "mean": 0.24858540661900969,
+        "tot": 6.960391385332271,
+        "posPct": 50,
+        "first": 0.824005482896503,
+        "second": -0.3268346696584836,
+        "bothPos": false,
+        "maxDd": 5.502005545721754
+      },
+      "hold48h": {
+        "n": 28,
+        "mean": 0.30267506592064347,
+        "tot": 8.474901845778017,
+        "posPct": 46.42857142857143,
+        "first": 0.996805714179365,
+        "second": -0.3914555823380782,
+        "bothPos": false,
+        "maxDd": 6.4066983232360775
+      }
+    },
+    {
+      "coin": "xyz:SPCX",
+      "symbol": "SPCX",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 11134414.901500003,
+      "maxLeverage": 20,
+      "markPx": 155.01,
+      "cutoff6am": {
+        "n": 25,
+        "mean": 0.22601698994816036,
+        "tot": 5.650424748704009,
+        "posPct": 44,
+        "first": -0.07368985763161323,
+        "second": 0.5026694646371821,
+        "bothPos": false,
+        "maxDd": 3.7505735012006536
+      },
+      "hold48h": {
+        "n": 25,
+        "mean": 0.13987946480980934,
+        "tot": 3.4969866202452335,
+        "posPct": 40,
+        "first": -0.04583542345461868,
+        "second": 0.31130859243851206,
+        "bothPos": false,
+        "maxDd": 4.37707663408921
+      }
+    },
+    {
+      "coin": "xyz:DELL",
+      "symbol": "DELL",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 462720.8548,
+      "maxLeverage": 10,
+      "markPx": 354.62,
+      "cutoff6am": {
+        "n": 30,
+        "mean": 0.20909789057061504,
+        "tot": 6.272936717118451,
+        "posPct": 46.666666666666664,
+        "first": 0.4367785781483267,
+        "second": -0.01858279700709636,
+        "bothPos": false,
+        "maxDd": 4.212312969335159
+      },
+      "hold48h": {
+        "n": 30,
+        "mean": 0.35392261959726196,
+        "tot": 10.617678587917858,
+        "posPct": 46.666666666666664,
+        "first": 0.5565838591395891,
+        "second": 0.151261380054935,
+        "bothPos": true,
+        "maxDd": 4.212312969335159
+      }
+    },
+    {
       "coin": "xyz:AAOI",
       "symbol": "AAOI",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 330396.6892400002,
+      "dayNtlVlm": 354311.89569,
       "maxLeverage": 10,
-      "markPx": 35.088,
+      "markPx": 35.38,
       "cutoff6am": {
         "n": 31,
         "mean": 0.1867603817597942,
@@ -385,9 +704,9 @@
       "symbol": "SMSN",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1953012.0914799997,
+      "dayNtlVlm": 2779667.471570001,
       "maxLeverage": 10,
-      "markPx": 132.88,
+      "markPx": 133.89,
       "cutoff6am": {
         "n": 23,
         "mean": 0.13973121503044925,
@@ -410,13 +729,42 @@
       }
     },
     {
+      "coin": "xyz:SNXX",
+      "symbol": "SNXX",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 2124426.8848000006,
+      "maxLeverage": 10,
+      "markPx": 16.419,
+      "cutoff6am": {
+        "n": 28,
+        "mean": 0.13167955443194176,
+        "tot": 3.6870275240943693,
+        "posPct": 46.42857142857143,
+        "first": -0.04723415401006949,
+        "second": 0.31059326287395306,
+        "bothPos": false,
+        "maxDd": 4.406841310039727
+      },
+      "hold48h": {
+        "n": 28,
+        "mean": 0.16393304741648596,
+        "tot": 4.590125327661607,
+        "posPct": 39.285714285714285,
+        "first": 0.056311597381396225,
+        "second": 0.2715544974515757,
+        "bothPos": true,
+        "maxDd": 5.1216099023344475
+      }
+    },
+    {
       "coin": "xyz:GOOGL",
       "symbol": "GOOGL",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 17558523.367470004,
+      "dayNtlVlm": 17980690.375039995,
       "maxLeverage": 20,
-      "markPx": 284.69,
+      "markPx": 285.66,
       "cutoff6am": {
         "n": 28,
         "mean": 0.12616209204849288,
@@ -439,13 +787,42 @@
       }
     },
     {
+      "coin": "xyz:CBRS",
+      "symbol": "CBRS",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 1018291.2423999999,
+      "maxLeverage": 10,
+      "markPx": 141.12,
+      "cutoff6am": {
+        "n": 29,
+        "mean": 0.10620589071407643,
+        "tot": 3.0799708307082168,
+        "posPct": 48.275862068965516,
+        "first": 0.3233689122219793,
+        "second": -0.0964795960266328,
+        "bothPos": false,
+        "maxDd": 5.9150111082817425
+      },
+      "hold48h": {
+        "n": 29,
+        "mean": 0.19465457274988787,
+        "tot": 5.644982609746748,
+        "posPct": 41.37931034482759,
+        "first": 0.46852790304249403,
+        "second": -0.060960535523211144,
+        "bothPos": false,
+        "maxDd": 9.308046127654974
+      }
+    },
+    {
       "coin": "xyz:ORCL",
       "symbol": "ORCL",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 735319.3822900001,
+      "dayNtlVlm": 786932.0340800004,
       "maxLeverage": 10,
-      "markPx": 119.66,
+      "markPx": 120.15,
       "cutoff6am": {
         "n": 30,
         "mean": 0.091819254511464,
@@ -468,13 +845,42 @@
       }
     },
     {
+      "coin": "xyz:DRAM",
+      "symbol": "DRAM",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 5859112.090699999,
+      "maxLeverage": 20,
+      "markPx": 41.73,
+      "cutoff6am": {
+        "n": 30,
+        "mean": 0.0739153495797867,
+        "tot": 2.217460487393601,
+        "posPct": 43.333333333333336,
+        "first": 0.39230195583963456,
+        "second": -0.2444712566800611,
+        "bothPos": false,
+        "maxDd": 5.04525555579623
+      },
+      "hold48h": {
+        "n": 30,
+        "mean": 0.11469729356180652,
+        "tot": 3.440918806854196,
+        "posPct": 40,
+        "first": 0.6717402026368345,
+        "second": -0.44234561551322155,
+        "bothPos": false,
+        "maxDd": 9.51913479403514
+      }
+    },
+    {
       "coin": "xyz:ZHIPU",
       "symbol": "ZHIPU",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 629389.5916849995,
+      "dayNtlVlm": 623278.0729089996,
       "maxLeverage": 10,
-      "markPx": 67.693,
+      "markPx": 67.871,
       "cutoff6am": {
         "n": 21,
         "mean": 0.07223096544456517,
@@ -497,13 +903,129 @@
       }
     },
     {
+      "coin": "xyz:QNT",
+      "symbol": "QNT",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 254590.52533,
+      "maxLeverage": 10,
+      "markPx": 67.321,
+      "cutoff6am": {
+        "n": 35,
+        "mean": 0.05766542690337127,
+        "tot": 2.0182899416179945,
+        "posPct": 42.857142857142854,
+        "first": 0.42088537532687603,
+        "second": -0.2853756354966055,
+        "bothPos": false,
+        "maxDd": 9.069851864459109
+      },
+      "hold48h": {
+        "n": 35,
+        "mean": 0.11407133589764273,
+        "tot": 3.992496756417496,
+        "posPct": 40,
+        "first": 0.49869672054567704,
+        "second": -0.24918597182550073,
+        "bothPos": false,
+        "maxDd": 9.248801960933568
+      }
+    },
+    {
+      "coin": "xyz:SOFTBANK",
+      "symbol": "SOFTBANK",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 229750.182355,
+      "maxLeverage": 10,
+      "markPx": 27.983,
+      "cutoff6am": {
+        "n": 22,
+        "mean": 0.05663306799629937,
+        "tot": 1.2459274959185862,
+        "posPct": 45.45454545454545,
+        "first": -0.1902541221602264,
+        "second": 0.3035202581528252,
+        "bothPos": false,
+        "maxDd": 4.160970208970813
+      },
+      "hold48h": {
+        "n": 22,
+        "mean": -0.2478350409019164,
+        "tot": -5.452370899842161,
+        "posPct": 27.272727272727273,
+        "first": -0.2921167738843383,
+        "second": -0.20355330791949483,
+        "bothPos": false,
+        "maxDd": 10.990702146958743
+      }
+    },
+    {
+      "coin": "xyz:WDC",
+      "symbol": "WDC",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 406799.0837999999,
+      "maxLeverage": 10,
+      "markPx": 362.95,
+      "cutoff6am": {
+        "n": 31,
+        "mean": 0.03749075877282165,
+        "tot": 1.1622135219574712,
+        "posPct": 41.935483870967744,
+        "first": 0.26912107202696844,
+        "second": -0.17966265990294095,
+        "bothPos": false,
+        "maxDd": 5.86863292522594
+      },
+      "hold48h": {
+        "n": 31,
+        "mean": -0.017801780841503117,
+        "tot": -0.5518552060865967,
+        "posPct": 35.483870967741936,
+        "first": 0.273007954714781,
+        "second": -0.2904359079255195,
+        "bothPos": false,
+        "maxDd": 7.939758527998544
+      }
+    },
+    {
+      "coin": "xyz:RKLB",
+      "symbol": "RKLB",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 156738.05854,
+      "maxLeverage": 10,
+      "markPx": 59.664,
+      "cutoff6am": {
+        "n": 26,
+        "mean": 0.024703112792391475,
+        "tot": 0.6422809326021783,
+        "posPct": 50,
+        "first": -0.19907065222259668,
+        "second": 0.24847687780737962,
+        "bothPos": false,
+        "maxDd": 4.468299808853295
+      },
+      "hold48h": {
+        "n": 26,
+        "mean": -0.008828360872495876,
+        "tot": -0.22953738268489277,
+        "posPct": 34.61538461538461,
+        "first": -0.12773065149587165,
+        "second": 0.11007392975087985,
+        "bothPos": false,
+        "maxDd": 4.307735408532294
+      }
+    },
+    {
       "coin": "xyz:TSLA",
       "symbol": "TSLA",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1616856.19448,
+      "dayNtlVlm": 1897331.89939,
       "maxLeverage": 20,
-      "markPx": 391.08,
+      "markPx": 392.16,
       "cutoff6am": {
         "n": 27,
         "mean": 0.01187166816633722,
@@ -526,13 +1048,42 @@
       }
     },
     {
+      "coin": "xyz:ARM",
+      "symbol": "ARM",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 306006.8124999999,
+      "maxLeverage": 10,
+      "markPx": 194.51,
+      "cutoff6am": {
+        "n": 31,
+        "mean": 0.008570315939989564,
+        "tot": 0.26567979413967646,
+        "posPct": 41.935483870967744,
+        "first": 0.04948006057519461,
+        "second": -0.029782569655515206,
+        "bothPos": false,
+        "maxDd": 3.896802977540319
+      },
+      "hold48h": {
+        "n": 31,
+        "mean": 0.019626105336750296,
+        "tot": 0.6084092654392592,
+        "posPct": 38.70967741935484,
+        "first": 0.14578501380984463,
+        "second": -0.09864787135677566,
+        "bothPos": false,
+        "maxDd": 5.523249624988722
+      }
+    },
+    {
       "coin": "xyz:SKHY",
       "symbol": "SKHY",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 3712910.053300001,
+      "dayNtlVlm": 4073466.0933000036,
       "maxLeverage": 10,
-      "markPx": 129.91,
+      "markPx": 130.86,
       "cutoff6am": {
         "n": 27,
         "mean": -0.008004743793572387,
@@ -559,9 +1110,9 @@
       "symbol": "HOOD",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1500092.5176689997,
+      "dayNtlVlm": 1562969.493932,
       "maxLeverage": 10,
-      "markPx": 73.585,
+      "markPx": 74.034,
       "cutoff6am": {
         "n": 34,
         "mean": -0.013305949552740292,
@@ -588,9 +1139,9 @@
       "symbol": "TSM",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1426241.8140299995,
+      "dayNtlVlm": 1557940.4958899997,
       "maxLeverage": 10,
-      "markPx": 354.03,
+      "markPx": 355.33,
       "cutoff6am": {
         "n": 32,
         "mean": -0.013495303237968465,
@@ -613,13 +1164,42 @@
       }
     },
     {
+      "coin": "xyz:BE",
+      "symbol": "BE",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 278142.8867,
+      "maxLeverage": 10,
+      "markPx": 211.72,
+      "cutoff6am": {
+        "n": 32,
+        "mean": -0.02594962008227901,
+        "tot": -0.8303878426329283,
+        "posPct": 37.5,
+        "first": 0.15348346505660126,
+        "second": -0.2053827052211593,
+        "bothPos": false,
+        "maxDd": 6.1561237973796565
+      },
+      "hold48h": {
+        "n": 32,
+        "mean": 0.02055717101536146,
+        "tot": 0.6578294724915668,
+        "posPct": 37.5,
+        "first": 0.15754445635112896,
+        "second": -0.11643011432040608,
+        "bothPos": false,
+        "maxDd": 5.137565873766206
+      }
+    },
+    {
       "coin": "xyz:UNITREE",
       "symbol": "UNITREE",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 697876.5294999996,
+      "dayNtlVlm": 457782.3844,
       "maxLeverage": 10,
-      "markPx": 107.12,
+      "markPx": 107.51,
       "cutoff6am": {
         "n": 22,
         "mean": -0.030219138018490542,
@@ -646,9 +1226,9 @@
       "symbol": "LLY",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 261244.04094,
+      "dayNtlVlm": 261498.5394,
       "maxLeverage": 10,
-      "markPx": 1322.2,
+      "markPx": 1323.9,
       "cutoff6am": {
         "n": 33,
         "mean": -0.05406698224656627,
@@ -675,9 +1255,9 @@
       "symbol": "AMD",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 3038770.7293499988,
+      "dayNtlVlm": 3676779.56836,
       "maxLeverage": 10,
-      "markPx": 504.97,
+      "markPx": 508.1,
       "cutoff6am": {
         "n": 30,
         "mean": -0.05470587367342445,
@@ -700,13 +1280,42 @@
       }
     },
     {
+      "coin": "xyz:TWST",
+      "symbol": "TWST",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 101782.9748,
+      "maxLeverage": 10,
+      "markPx": 132.53,
+      "cutoff6am": {
+        "n": 28,
+        "mean": -0.0979326376838759,
+        "tot": -2.742113855148525,
+        "posPct": 32.142857142857146,
+        "first": -0.26326024476385534,
+        "second": 0.06739496939610358,
+        "bothPos": false,
+        "maxDd": 7.595219556892891
+      },
+      "hold48h": {
+        "n": 28,
+        "mean": 0.06626244579338365,
+        "tot": 1.8553484822147424,
+        "posPct": 39.285714285714285,
+        "first": -0.26326024476385534,
+        "second": 0.3957851363506227,
+        "bothPos": false,
+        "maxDd": 7.595219556892891
+      }
+    },
+    {
       "coin": "xyz:NVDA",
       "symbol": "NVDA",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 27162532.74103,
+      "dayNtlVlm": 29295224.795439996,
       "maxLeverage": 10,
-      "markPx": 139.21,
+      "markPx": 140.08,
       "cutoff6am": {
         "n": 29,
         "mean": -0.10273935235561564,
@@ -729,13 +1338,42 @@
       }
     },
     {
+      "coin": "xyz:PURRDAT",
+      "symbol": "PURRDAT",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 1023399.5336999997,
+      "maxLeverage": 10,
+      "markPx": 8.2726,
+      "cutoff6am": {
+        "n": 29,
+        "mean": -0.10336297182163103,
+        "tot": -2.9975261828272997,
+        "posPct": 37.93103448275862,
+        "first": -0.39744829098021334,
+        "second": 0.1711166593930458,
+        "bothPos": false,
+        "maxDd": 5.564276073722986
+      },
+      "hold48h": {
+        "n": 29,
+        "mean": -0.10294156291313818,
+        "tot": -2.9853053244810073,
+        "posPct": 31.03448275862069,
+        "first": -0.39604107577994324,
+        "second": 0.17061798242921325,
+        "bothPos": false,
+        "maxDd": 5.544575060919206
+      }
+    },
+    {
       "coin": "xyz:SHAZ",
       "symbol": "SHAZ",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 122348.03238,
+      "dayNtlVlm": 141871.12008,
       "maxLeverage": 10,
-      "markPx": 31.379,
+      "markPx": 31.588,
       "cutoff6am": {
         "n": 30,
         "mean": -0.10727886335168216,
@@ -758,13 +1396,71 @@
       }
     },
     {
+      "coin": "xyz:TQQQ",
+      "symbol": "TQQQ",
+      "category": "stock",
+      "bars15m": 2522,
+      "dayNtlVlm": 102853.9486,
+      "maxLeverage": 10,
+      "markPx": 54.032,
+      "cutoff6am": {
+        "n": 17,
+        "mean": -0.11312399731175701,
+        "tot": -1.9231079542998692,
+        "posPct": 35.294117647058826,
+        "first": 0.43557645168660486,
+        "second": -0.6008577297547454,
+        "bothPos": false,
+        "maxDd": 8.18271166655815
+      },
+      "hold48h": {
+        "n": 17,
+        "mean": -0.18752192529561562,
+        "tot": -3.1878727300254655,
+        "posPct": 29.41176470588235,
+        "first": 0.43557645168660486,
+        "second": -0.7413871492798115,
+        "bothPos": false,
+        "maxDd": 9.447476442283747
+      }
+    },
+    {
+      "coin": "xyz:HIMS",
+      "symbol": "HIMS",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 254800.99048,
+      "maxLeverage": 10,
+      "markPx": 13.42,
+      "cutoff6am": {
+        "n": 33,
+        "mean": -0.1599764971246291,
+        "tot": -5.27922440511276,
+        "posPct": 36.36363636363637,
+        "first": -0.31163170387881267,
+        "second": -0.017242184885397548,
+        "bothPos": false,
+        "maxDd": 8.439410037474826
+      },
+      "hold48h": {
+        "n": 33,
+        "mean": -0.18433330930283132,
+        "tot": -6.082999206993433,
+        "posPct": 30.303030303030305,
+        "first": -0.3086923591312869,
+        "second": -0.06728949769957902,
+        "bothPos": false,
+        "maxDd": 8.943153105504114
+      }
+    },
+    {
       "coin": "xyz:MU",
       "symbol": "MU",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 11532892.02557,
+      "dayNtlVlm": 12687841.301279992,
       "maxLeverage": 10,
-      "markPx": 794.35,
+      "markPx": 797.3,
       "cutoff6am": {
         "n": 21,
         "mean": -0.17834123668878635,
@@ -791,9 +1487,9 @@
       "symbol": "BMNR",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 428715.07047,
+      "dayNtlVlm": 446718.52127,
       "maxLeverage": 10,
-      "markPx": 12.917,
+      "markPx": 13.013,
       "cutoff6am": {
         "n": 33,
         "mean": -0.179492859618597,
@@ -820,9 +1516,9 @@
       "symbol": "AMZN",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 2080511.1987199993,
+      "dayNtlVlm": 2521611.547969999,
       "maxLeverage": 20,
-      "markPx": 265.21,
+      "markPx": 265.73,
       "cutoff6am": {
         "n": 27,
         "mean": -0.18977624649725544,
@@ -849,9 +1545,9 @@
       "symbol": "COIN",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1656023.3227660002,
+      "dayNtlVlm": 1694789.417004,
       "maxLeverage": 10,
-      "markPx": 94.466,
+      "markPx": 95.078,
       "cutoff6am": {
         "n": 32,
         "mean": -0.19261076730237833,
@@ -878,9 +1574,9 @@
       "symbol": "META",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 973151.5258700001,
+      "dayNtlVlm": 1374104.2605699995,
       "maxLeverage": 20,
-      "markPx": 712.44,
+      "markPx": 714.35,
       "cutoff6am": {
         "n": 30,
         "mean": -0.19500997452066152,
@@ -907,9 +1603,9 @@
       "symbol": "USAR",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 125385.54786,
+      "dayNtlVlm": 134048.528049,
       "maxLeverage": 10,
-      "markPx": 5.0784,
+      "markPx": 5.1149,
       "cutoff6am": {
         "n": 29,
         "mean": -0.2048536628429833,
@@ -936,9 +1632,9 @@
       "symbol": "MSTR",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 5247061.151569,
+      "dayNtlVlm": 5503949.978157998,
       "maxLeverage": 10,
-      "markPx": 60.195,
+      "markPx": 60.706,
       "cutoff6am": {
         "n": 33,
         "mean": -0.21874440958224478,
@@ -965,9 +1661,9 @@
       "symbol": "BABA",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 461273.202175,
+      "dayNtlVlm": 465064.465265,
       "maxLeverage": 10,
-      "markPx": 83.943,
+      "markPx": 83.972,
       "cutoff6am": {
         "n": 26,
         "mean": -0.21995370715799772,
@@ -990,13 +1686,71 @@
       }
     },
     {
+      "coin": "xyz:JP225",
+      "symbol": "JP225",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 509614.75609,
+      "maxLeverage": 20,
+      "markPx": 61402,
+      "cutoff6am": {
+        "n": 26,
+        "mean": -0.23380150417000825,
+        "tot": -6.0788391084202145,
+        "posPct": 30.76923076923077,
+        "first": -0.2730772308030661,
+        "second": -0.19452577753695033,
+        "bothPos": false,
+        "maxDd": 11.25423392698447
+      },
+      "hold48h": {
+        "n": 26,
+        "mean": -0.2627650441595896,
+        "tot": -6.831891148149331,
+        "posPct": 26.923076923076923,
+        "first": -0.3666845429189078,
+        "second": -0.1588455454002714,
+        "bothPos": false,
+        "maxDd": 12.67697004975857
+      }
+    },
+    {
+      "coin": "xyz:PANW",
+      "symbol": "PANW",
+      "category": "stock",
+      "bars15m": 3057,
+      "dayNtlVlm": 264461.9529,
+      "maxLeverage": 10,
+      "markPx": 489.86,
+      "cutoff6am": {
+        "n": 19,
+        "mean": -0.24448251098803328,
+        "tot": -4.645167708772632,
+        "posPct": 31.57894736842105,
+        "first": -0.33029681941949257,
+        "second": -0.1672496333997199,
+        "bothPos": false,
+        "maxDd": 6.41706618825816
+      },
+      "hold48h": {
+        "n": 19,
+        "mean": -0.3193776959383608,
+        "tot": -6.068176222828855,
+        "posPct": 26.31578947368421,
+        "first": -0.4884088765368507,
+        "second": -0.1672496333997199,
+        "bothPos": false,
+        "maxDd": 6.417066188258159
+      }
+    },
+    {
       "coin": "xyz:NFLX",
       "symbol": "NFLX",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 178974.790974,
+      "dayNtlVlm": 251517.418496,
       "maxLeverage": 10,
-      "markPx": 61.6,
+      "markPx": 61.719,
       "cutoff6am": {
         "n": 31,
         "mean": -0.2504935377937547,
@@ -1023,9 +1777,9 @@
       "symbol": "CRCL",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 4884177.296459998,
+      "dayNtlVlm": 4935518.072868998,
       "maxLeverage": 10,
-      "markPx": 46.062,
+      "markPx": 46.385,
       "cutoff6am": {
         "n": 27,
         "mean": -0.25108417265928173,
@@ -1052,9 +1806,9 @@
       "symbol": "ANT",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 99048338.39289998,
+      "dayNtlVlm": 104768524.61859994,
       "maxLeverage": 10,
-      "markPx": 150.37,
+      "markPx": 152.28,
       "cutoff6am": {
         "n": 25,
         "mean": -0.2571478065550236,
@@ -1081,9 +1835,9 @@
       "symbol": "CXMT",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 627333.7714400002,
+      "dayNtlVlm": 647094.0548000002,
       "maxLeverage": 10,
-      "markPx": 6.1123,
+      "markPx": 6.1396,
       "cutoff6am": {
         "n": 25,
         "mean": -0.3209231806951616,
@@ -1110,9 +1864,9 @@
       "symbol": "MSFT",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1417979.7678799995,
+      "dayNtlVlm": 1786780.38994,
       "maxLeverage": 20,
-      "markPx": 453.42,
+      "markPx": 454.81,
       "cutoff6am": {
         "n": 30,
         "mean": -0.364068975903817,
@@ -1168,9 +1922,9 @@
       "symbol": "GIGADEV",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 101178.47149,
+      "dayNtlVlm": 102034.44258,
       "maxLeverage": 10,
-      "markPx": 33.506,
+      "markPx": 33.62,
       "cutoff6am": {
         "n": 26,
         "mean": -0.3848818396099449,
@@ -1193,13 +1947,42 @@
       }
     },
     {
+      "coin": "xyz:MINIMAX",
+      "symbol": "MINIMAX",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 578279.5626399998,
+      "maxLeverage": 10,
+      "markPx": 29.094,
+      "cutoff6am": {
+        "n": 22,
+        "mean": -0.4260034628201959,
+        "tot": -9.37207618204431,
+        "posPct": 22.727272727272727,
+        "first": -0.49443189664250775,
+        "second": -0.3575750289978838,
+        "bothPos": false,
+        "maxDd": 9.37207618204431
+      },
+      "hold48h": {
+        "n": 22,
+        "mean": -0.348223523071835,
+        "tot": -7.66091750758037,
+        "posPct": 22.727272727272727,
+        "first": -0.49443189664250775,
+        "second": -0.20201514950116212,
+        "bothPos": false,
+        "maxDd": 8.541832867874573
+      }
+    },
+    {
       "coin": "xyz:SKHX",
       "symbol": "SKHX",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 10156510.045810007,
+      "dayNtlVlm": 15327268.648890004,
       "maxLeverage": 10,
-      "markPx": 914.11,
+      "markPx": 921.83,
       "cutoff6am": {
         "n": 21,
         "mean": -0.45729745960055157,
@@ -1222,13 +2005,42 @@
       }
     },
     {
+      "coin": "xyz:GME",
+      "symbol": "GME",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 105644.07535,
+      "maxLeverage": 10,
+      "markPx": 21.442,
+      "cutoff6am": {
+        "n": 33,
+        "mean": -0.5925079755927614,
+        "tot": -19.552763194561123,
+        "posPct": 24.242424242424242,
+        "first": -0.3836393006549661,
+        "second": -0.7890902578871567,
+        "bothPos": false,
+        "maxDd": 19.938273008884728
+      },
+      "hold48h": {
+        "n": 33,
+        "mean": -0.6669400589260948,
+        "tot": -22.009021944561127,
+        "posPct": 18.181818181818183,
+        "first": -0.4590148475299659,
+        "second": -0.8626343755342162,
+        "bothPos": false,
+        "maxDd": 22.39453175888473
+      }
+    },
+    {
       "coin": "xyz:TTWO",
       "symbol": "TTWO",
       "category": "stock",
       "bars15m": 3967,
-      "dayNtlVlm": 524366.9116999999,
+      "dayNtlVlm": 520475.3806,
       "maxLeverage": 10,
-      "markPx": 209.78,
+      "markPx": 209.95,
       "cutoff6am": {
         "n": 25,
         "mean": -0.5959697240471669,
@@ -1255,9 +2067,9 @@
       "symbol": "STRC",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 162275.1682999999,
+      "dayNtlVlm": 161814.2743,
       "maxLeverage": 10,
-      "markPx": 94.081,
+      "markPx": 94.141,
       "cutoff6am": {
         "n": 28,
         "mean": -0.7009429925348606,
@@ -1284,9 +2096,9 @@
       "symbol": "AAPL",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 2295555.4655700005,
+      "dayNtlVlm": 3875743.614990001,
       "maxLeverage": 20,
-      "markPx": 338.88,
+      "markPx": 339.23,
       "cutoff6am": {
         "n": 29,
         "mean": -0.753312142660391,
@@ -1315,9 +2127,9 @@
       "symbol": "XYZ100",
       "category": "commodity_index_fx",
       "bars15m": 5000,
-      "dayNtlVlm": 67364365.33919995,
+      "dayNtlVlm": 94122049.71569988,
       "maxLeverage": 30,
-      "markPx": 27775,
+      "markPx": 27889,
       "cutoff6am": {
         "n": 25,
         "mean": 0.0389727367747368,
@@ -1344,9 +2156,9 @@
       "symbol": "TSLA",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1616856.19448,
+      "dayNtlVlm": 1897331.89939,
       "maxLeverage": 20,
-      "markPx": 391.08,
+      "markPx": 392.16,
       "cutoff6am": {
         "n": 27,
         "mean": 0.01187166816633722,
@@ -1373,9 +2185,9 @@
       "symbol": "NVDA",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 27162532.74103,
+      "dayNtlVlm": 29295224.795439996,
       "maxLeverage": 10,
-      "markPx": 139.21,
+      "markPx": 140.08,
       "cutoff6am": {
         "n": 29,
         "mean": -0.10273935235561564,
@@ -1402,9 +2214,9 @@
       "symbol": "GOLD",
       "category": "commodity_index_fx",
       "bars15m": 5000,
-      "dayNtlVlm": 3472422.3213299992,
+      "dayNtlVlm": 3811307.590690001,
       "maxLeverage": 25,
-      "markPx": 3657.2,
+      "markPx": 3668.5,
       "cutoff6am": {
         "n": 27,
         "mean": 0.1736414737374619,
@@ -1431,9 +2243,9 @@
       "symbol": "HOOD",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1500092.5176689997,
+      "dayNtlVlm": 1562969.493932,
       "maxLeverage": 10,
-      "markPx": 73.585,
+      "markPx": 74.034,
       "cutoff6am": {
         "n": 34,
         "mean": -0.013305949552740292,
@@ -1460,9 +2272,9 @@
       "symbol": "INTC",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 2171160.6634,
+      "dayNtlVlm": 2529724.4898899994,
       "maxLeverage": 10,
-      "markPx": 57.794,
+      "markPx": 58.156,
       "cutoff6am": {
         "n": 26,
         "mean": 0.2681401743064792,
@@ -1489,9 +2301,9 @@
       "symbol": "PLTR",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 544951.1359799999,
+      "dayNtlVlm": 693358.9367999999,
       "maxLeverage": 10,
-      "markPx": 203.8,
+      "markPx": 204.65,
       "cutoff6am": {
         "n": 33,
         "mean": 0.38900960674827284,
@@ -1518,9 +2330,9 @@
       "symbol": "COIN",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1656023.3227660002,
+      "dayNtlVlm": 1694789.417004,
       "maxLeverage": 10,
-      "markPx": 94.466,
+      "markPx": 95.078,
       "cutoff6am": {
         "n": 32,
         "mean": -0.19261076730237833,
@@ -1547,9 +2359,9 @@
       "symbol": "META",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 973151.5258700001,
+      "dayNtlVlm": 1374104.2605699995,
       "maxLeverage": 20,
-      "markPx": 712.44,
+      "markPx": 714.35,
       "cutoff6am": {
         "n": 30,
         "mean": -0.19500997452066152,
@@ -1576,9 +2388,9 @@
       "symbol": "AAPL",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 2295555.4655700005,
+      "dayNtlVlm": 3875743.614990001,
       "maxLeverage": 20,
-      "markPx": 338.88,
+      "markPx": 339.23,
       "cutoff6am": {
         "n": 29,
         "mean": -0.753312142660391,
@@ -1605,9 +2417,9 @@
       "symbol": "MSFT",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1417979.7678799995,
+      "dayNtlVlm": 1786780.38994,
       "maxLeverage": 20,
-      "markPx": 453.42,
+      "markPx": 454.81,
       "cutoff6am": {
         "n": 30,
         "mean": -0.364068975903817,
@@ -1634,9 +2446,9 @@
       "symbol": "ORCL",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 735319.3822900001,
+      "dayNtlVlm": 786932.0340800004,
       "maxLeverage": 10,
-      "markPx": 119.66,
+      "markPx": 120.15,
       "cutoff6am": {
         "n": 30,
         "mean": 0.091819254511464,
@@ -1663,9 +2475,9 @@
       "symbol": "GOOGL",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 17558523.367470004,
+      "dayNtlVlm": 17980690.375039995,
       "maxLeverage": 20,
-      "markPx": 284.69,
+      "markPx": 285.66,
       "cutoff6am": {
         "n": 28,
         "mean": 0.12616209204849288,
@@ -1692,9 +2504,9 @@
       "symbol": "AMZN",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 2080511.1987199993,
+      "dayNtlVlm": 2521611.547969999,
       "maxLeverage": 20,
-      "markPx": 265.21,
+      "markPx": 265.73,
       "cutoff6am": {
         "n": 27,
         "mean": -0.18977624649725544,
@@ -1721,9 +2533,9 @@
       "symbol": "AMD",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 3038770.7293499988,
+      "dayNtlVlm": 3676779.56836,
       "maxLeverage": 10,
-      "markPx": 504.97,
+      "markPx": 508.1,
       "cutoff6am": {
         "n": 30,
         "mean": -0.05470587367342445,
@@ -1750,9 +2562,9 @@
       "symbol": "MU",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 11532892.02557,
+      "dayNtlVlm": 12687841.301279992,
       "maxLeverage": 10,
-      "markPx": 794.35,
+      "markPx": 797.3,
       "cutoff6am": {
         "n": 21,
         "mean": -0.17834123668878635,
@@ -1779,9 +2591,9 @@
       "symbol": "SNDK",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 9564177.848514,
+      "dayNtlVlm": 10097232.453908999,
       "maxLeverage": 10,
-      "markPx": 90.839,
+      "markPx": 91.573,
       "cutoff6am": {
         "n": 27,
         "mean": 0.18710575786364855,
@@ -1808,9 +2620,9 @@
       "symbol": "MSTR",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 5247061.151569,
+      "dayNtlVlm": 5503949.978157998,
       "maxLeverage": 10,
-      "markPx": 60.195,
+      "markPx": 60.706,
       "cutoff6am": {
         "n": 33,
         "mean": -0.21874440958224478,
@@ -1837,9 +2649,9 @@
       "symbol": "CRCL",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 4884177.296459998,
+      "dayNtlVlm": 4935518.072868998,
       "maxLeverage": 10,
-      "markPx": 46.062,
+      "markPx": 46.385,
       "cutoff6am": {
         "n": 27,
         "mean": -0.25108417265928173,
@@ -1866,9 +2678,9 @@
       "symbol": "NFLX",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 178974.790974,
+      "dayNtlVlm": 251517.418496,
       "maxLeverage": 10,
-      "markPx": 61.6,
+      "markPx": 61.719,
       "cutoff6am": {
         "n": 31,
         "mean": -0.2504935377937547,
@@ -1895,9 +2707,9 @@
       "symbol": "COST",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 41105.0941,
+      "dayNtlVlm": 43724.04465,
       "maxLeverage": 20,
-      "markPx": 1046.3,
+      "markPx": 1045.6,
       "cutoff6am": {
         "n": 27,
         "mean": -0.22774760646632133,
@@ -1924,9 +2736,9 @@
       "symbol": "LLY",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 261244.04094,
+      "dayNtlVlm": 261498.5394,
       "maxLeverage": 10,
-      "markPx": 1322.2,
+      "markPx": 1323.9,
       "cutoff6am": {
         "n": 33,
         "mean": -0.05406698224656627,
@@ -1953,9 +2765,9 @@
       "symbol": "SKHX",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 10156510.045810007,
+      "dayNtlVlm": 15327268.648890004,
       "maxLeverage": 10,
-      "markPx": 914.11,
+      "markPx": 921.83,
       "cutoff6am": {
         "n": 21,
         "mean": -0.45729745960055157,
@@ -1982,9 +2794,9 @@
       "symbol": "TSM",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1426241.8140299995,
+      "dayNtlVlm": 1557940.4958899997,
       "maxLeverage": 10,
-      "markPx": 354.03,
+      "markPx": 355.33,
       "cutoff6am": {
         "n": 32,
         "mean": -0.013495303237968465,
@@ -2011,9 +2823,9 @@
       "symbol": "JPY",
       "category": "commodity_index_fx",
       "bars15m": 5000,
-      "dayNtlVlm": 1213614.9239999999,
+      "dayNtlVlm": 1346427.1000000003,
       "maxLeverage": 50,
-      "markPx": 161.72,
+      "markPx": 161.7,
       "cutoff6am": {
         "n": 33,
         "mean": -0.9025316456632532,
@@ -2040,9 +2852,9 @@
       "symbol": "EUR",
       "category": "commodity_index_fx",
       "bars15m": 5000,
-      "dayNtlVlm": 1222484.61318,
+      "dayNtlVlm": 1365240.8960599997,
       "maxLeverage": 50,
-      "markPx": 1.0675,
+      "markPx": 1.0677,
       "cutoff6am": {
         "n": 35,
         "mean": -0.7962380409999784,
@@ -2069,9 +2881,9 @@
       "symbol": "SILVER",
       "category": "commodity_index_fx",
       "bars15m": 5000,
-      "dayNtlVlm": 5021532.986300001,
+      "dayNtlVlm": 8764267.078769995,
       "maxLeverage": 25,
-      "markPx": 42.857,
+      "markPx": 43.295,
       "cutoff6am": {
         "n": 24,
         "mean": 0.4161291086399368,
@@ -2098,9 +2910,9 @@
       "symbol": "RIVN",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 29148.97406,
+      "dayNtlVlm": 29197.99703,
       "maxLeverage": 10,
-      "markPx": 12.538,
+      "markPx": 12.56,
       "cutoff6am": {
         "n": 32,
         "mean": -0.33423494214519583,
@@ -2127,9 +2939,9 @@
       "symbol": "BABA",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 461273.202175,
+      "dayNtlVlm": 465064.465265,
       "maxLeverage": 10,
-      "markPx": 83.943,
+      "markPx": 83.972,
       "cutoff6am": {
         "n": 26,
         "mean": -0.21995370715799772,
@@ -2156,9 +2968,9 @@
       "symbol": "CL",
       "category": "commodity_index_fx",
       "bars15m": 5000,
-      "dayNtlVlm": 5331933.002559999,
+      "dayNtlVlm": 10713926.438094001,
       "maxLeverage": 20,
-      "markPx": 80.838,
+      "markPx": 80.98,
       "cutoff6am": {
         "n": 28,
         "mean": -0.10815716655462822,
@@ -2185,9 +2997,9 @@
       "symbol": "COPPER",
       "category": "commodity_index_fx",
       "bars15m": 5000,
-      "dayNtlVlm": 352267.7774430001,
+      "dayNtlVlm": 1008049.2889159999,
       "maxLeverage": 20,
-      "markPx": 5.4771,
+      "markPx": 5.482,
       "cutoff6am": {
         "n": 26,
         "mean": -0.2803602746235009,
@@ -2214,9 +3026,9 @@
       "symbol": "NATGAS",
       "category": "commodity_index_fx",
       "bars15m": 5000,
-      "dayNtlVlm": 983747.6745399998,
+      "dayNtlVlm": 1741254.5526800007,
       "maxLeverage": 10,
-      "markPx": 3.1358,
+      "markPx": 3.0885,
       "cutoff6am": {
         "n": 34,
         "mean": -0.2376252529031484,
@@ -2243,9 +3055,9 @@
       "symbol": "SMSN",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1953012.0914799997,
+      "dayNtlVlm": 2779667.471570001,
       "maxLeverage": 10,
-      "markPx": 132.88,
+      "markPx": 133.89,
       "cutoff6am": {
         "n": 23,
         "mean": 0.13973121503044925,
@@ -2272,9 +3084,9 @@
       "symbol": "PLATINUM",
       "category": "commodity_index_fx",
       "bars15m": 5000,
-      "dayNtlVlm": 113179.15359,
+      "dayNtlVlm": 264692.18514,
       "maxLeverage": 20,
-      "markPx": 1328.6,
+      "markPx": 1338.4,
       "cutoff6am": {
         "n": 31,
         "mean": 0.15634865986126847,
@@ -2301,9 +3113,9 @@
       "symbol": "USAR",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 125385.54786,
+      "dayNtlVlm": 134048.528049,
       "maxLeverage": 10,
-      "markPx": 5.0784,
+      "markPx": 5.1149,
       "cutoff6am": {
         "n": 29,
         "mean": -0.2048536628429833,
@@ -2330,9 +3142,9 @@
       "symbol": "CRWV",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1859624.0172899999,
+      "dayNtlVlm": 1915714.07081,
       "maxLeverage": 10,
-      "markPx": 55.574,
+      "markPx": 55.973,
       "cutoff6am": {
         "n": 26,
         "mean": 0.4745368655199863,
@@ -2355,13 +3167,1289 @@
       }
     },
     {
+      "coin": "xyz:URNM",
+      "symbol": "URNM",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 13722.18406,
+      "maxLeverage": 10,
+      "markPx": 38.356,
+      "cutoff6am": {
+        "n": 35,
+        "mean": 0.04445798146912219,
+        "tot": 1.5560293514192767,
+        "posPct": 45.714285714285715,
+        "first": 0.4540151197716637,
+        "second": -0.342345982483278,
+        "bothPos": false,
+        "maxDd": 11.678450950457641
+      },
+      "hold48h": {
+        "n": 35,
+        "mean": 0.144867094157479,
+        "tot": 5.070348295511765,
+        "posPct": 45.714285714285715,
+        "first": 0.5572585978295526,
+        "second": -0.24461377042170168,
+        "bothPos": false,
+        "maxDd": 10.070662017972413
+      }
+    },
+    {
+      "coin": "xyz:PALLADIUM",
+      "symbol": "PALLADIUM",
+      "category": "commodity_index_fx",
+      "bars15m": 5000,
+      "dayNtlVlm": 58075.639432,
+      "maxLeverage": 20,
+      "markPx": 940.71,
+      "cutoff6am": {
+        "n": 27,
+        "mean": -0.07139623753144517,
+        "tot": -1.9276984133490196,
+        "posPct": 33.333333333333336,
+        "first": 0.05461601666210209,
+        "second": -0.18840761642545337,
+        "bothPos": false,
+        "maxDd": 10.418643963156278
+      },
+      "hold48h": {
+        "n": 27,
+        "mean": -0.08256837157024575,
+        "tot": -2.229346032396635,
+        "posPct": 33.333333333333336,
+        "first": 0.05461601666210209,
+        "second": -0.2099538749288545,
+        "bothPos": false,
+        "maxDd": 10.720291582203892
+      }
+    },
+    {
+      "coin": "xyz:GME",
+      "symbol": "GME",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 105644.07535,
+      "maxLeverage": 10,
+      "markPx": 21.442,
+      "cutoff6am": {
+        "n": 33,
+        "mean": -0.5925079755927614,
+        "tot": -19.552763194561123,
+        "posPct": 24.242424242424242,
+        "first": -0.3836393006549661,
+        "second": -0.7890902578871567,
+        "bothPos": false,
+        "maxDd": 19.938273008884728
+      },
+      "hold48h": {
+        "n": 33,
+        "mean": -0.6669400589260948,
+        "tot": -22.009021944561127,
+        "posPct": 18.181818181818183,
+        "first": -0.4590148475299659,
+        "second": -0.8626343755342162,
+        "bothPos": false,
+        "maxDd": 22.39453175888473
+      }
+    },
+    {
+      "coin": "xyz:KR200",
+      "symbol": "KR200",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 61070.898653,
+      "maxLeverage": 20,
+      "markPx": 801.94,
+      "cutoff6am": {
+        "n": 26,
+        "mean": 0.1616279173547358,
+        "tot": 4.202325851223131,
+        "posPct": 50,
+        "first": 0.04739857724349309,
+        "second": 0.2758572574659786,
+        "bothPos": true,
+        "maxDd": 4.113464502143366
+      },
+      "hold48h": {
+        "n": 26,
+        "mean": 0.1675848344832613,
+        "tot": 4.357205696564794,
+        "posPct": 46.15384615384615,
+        "first": -0.13085430686987065,
+        "second": 0.4660239758363932,
+        "bothPos": false,
+        "maxDd": 5.1345098602335515
+      }
+    },
+    {
+      "coin": "xyz:SOFTBANK",
+      "symbol": "SOFTBANK",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 229750.182355,
+      "maxLeverage": 10,
+      "markPx": 27.983,
+      "cutoff6am": {
+        "n": 22,
+        "mean": 0.05663306799629937,
+        "tot": 1.2459274959185862,
+        "posPct": 45.45454545454545,
+        "first": -0.1902541221602264,
+        "second": 0.3035202581528252,
+        "bothPos": false,
+        "maxDd": 4.160970208970813
+      },
+      "hold48h": {
+        "n": 22,
+        "mean": -0.2478350409019164,
+        "tot": -5.452370899842161,
+        "posPct": 27.272727272727273,
+        "first": -0.2921167738843383,
+        "second": -0.20355330791949483,
+        "bothPos": false,
+        "maxDd": 10.990702146958743
+      }
+    },
+    {
+      "coin": "xyz:JP225",
+      "symbol": "JP225",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 509614.75609,
+      "maxLeverage": 20,
+      "markPx": 61402,
+      "cutoff6am": {
+        "n": 26,
+        "mean": -0.23380150417000825,
+        "tot": -6.0788391084202145,
+        "posPct": 30.76923076923077,
+        "first": -0.2730772308030661,
+        "second": -0.19452577753695033,
+        "bothPos": false,
+        "maxDd": 11.25423392698447
+      },
+      "hold48h": {
+        "n": 26,
+        "mean": -0.2627650441595896,
+        "tot": -6.831891148149331,
+        "posPct": 26.923076923076923,
+        "first": -0.3666845429189078,
+        "second": -0.1588455454002714,
+        "bothPos": false,
+        "maxDd": 12.67697004975857
+      }
+    },
+    {
+      "coin": "xyz:HYUNDAI",
+      "symbol": "HYUNDAI",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 946971.7340199999,
+      "maxLeverage": 10,
+      "markPx": 205.71,
+      "cutoff6am": {
+        "n": 14,
+        "mean": -0.2210243758534382,
+        "tot": -3.0943412619481347,
+        "posPct": 35.714285714285715,
+        "first": -0.09183033520913193,
+        "second": -0.3502184164977444,
+        "bothPos": false,
+        "maxDd": 5.0388903439051544
+      },
+      "hold48h": {
+        "n": 14,
+        "mean": -0.08105707614830023,
+        "tot": -1.134799066076203,
+        "posPct": 35.714285714285715,
+        "first": 0.015852567621913956,
+        "second": -0.17796671991851437,
+        "bothPos": false,
+        "maxDd": 5.2390541797195915
+      }
+    },
+    {
+      "coin": "xyz:KIOXIA",
+      "symbol": "KIOXIA",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 1978221.0963670001,
+      "maxLeverage": 10,
+      "markPx": 61.729,
+      "cutoff6am": {
+        "n": 21,
+        "mean": 0.2508775047065834,
+        "tot": 5.268427598838251,
+        "posPct": 61.904761904761905,
+        "first": 0.03478708821999326,
+        "second": 0.4473233378762108,
+        "bothPos": true,
+        "maxDd": 1.6439092212219157
+      },
+      "hold48h": {
+        "n": 21,
+        "mean": 0.3011105041583196,
+        "tot": 6.323320587324711,
+        "posPct": 47.61904761904762,
+        "first": 0.03369629747601584,
+        "second": 0.5442143284149593,
+        "bothPos": true,
+        "maxDd": 4.0655664539079925
+      }
+    },
+    {
+      "coin": "xyz:EWY",
+      "symbol": "EWY",
+      "category": "commodity_index_fx",
+      "bars15m": 5000,
+      "dayNtlVlm": 4038671.116829998,
+      "maxLeverage": 20,
+      "markPx": 125.41,
+      "cutoff6am": {
+        "n": 24,
+        "mean": 0.33876784297782864,
+        "tot": 8.130428231467887,
+        "posPct": 62.5,
+        "first": 0.23747598014102422,
+        "second": 0.440059705814633,
+        "bothPos": true,
+        "maxDd": 2.5488074727277024
+      },
+      "hold48h": {
+        "n": 24,
+        "mean": 0.32516077921599035,
+        "tot": 7.803858701183769,
+        "posPct": 50,
+        "first": 0.1856475201492028,
+        "second": 0.46467403828277803,
+        "bothPos": true,
+        "maxDd": 4.107248666709139
+      }
+    },
+    {
+      "coin": "xyz:EWJ",
+      "symbol": "EWJ",
+      "category": "commodity_index_fx",
+      "bars15m": 5000,
+      "dayNtlVlm": 20653.404055,
+      "maxLeverage": 20,
+      "markPx": 88.775,
+      "cutoff6am": {
+        "n": 25,
+        "mean": -0.4036215068876156,
+        "tot": -10.09053767219039,
+        "posPct": 28,
+        "first": -0.4443071077445271,
+        "second": -0.3660655676350819,
+        "bothPos": false,
+        "maxDd": 12.072132223768813
+      },
+      "hold48h": {
+        "n": 25,
+        "mean": -0.29575389429340965,
+        "tot": -7.393847357335241,
+        "posPct": 32,
+        "first": -0.4161428080383564,
+        "second": -0.18462566622115106,
+        "bothPos": false,
+        "maxDd": 9.713413505387713
+      }
+    },
+    {
+      "coin": "xyz:BRENTOIL",
+      "symbol": "BRENTOIL",
+      "category": "commodity_index_fx",
+      "bars15m": 5000,
+      "dayNtlVlm": 10189102.617109997,
+      "maxLeverage": 20,
+      "markPx": 88.066,
+      "cutoff6am": {
+        "n": 24,
+        "mean": -0.37595978085468973,
+        "tot": -9.023034740512553,
+        "posPct": 25,
+        "first": -0.8987920302509204,
+        "second": 0.14687246854154093,
+        "bothPos": false,
+        "maxDd": 10.785504363011045
+      },
+      "hold48h": {
+        "n": 24,
+        "mean": -0.4792543694742289,
+        "tot": -11.502104867381494,
+        "posPct": 20.833333333333332,
+        "first": -1.0785090109879405,
+        "second": 0.12000027203948276,
+        "bothPos": false,
+        "maxDd": 13.247122176053223
+      }
+    },
+    {
+      "coin": "xyz:HIMS",
+      "symbol": "HIMS",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 254800.99048,
+      "maxLeverage": 10,
+      "markPx": 13.42,
+      "cutoff6am": {
+        "n": 33,
+        "mean": -0.1599764971246291,
+        "tot": -5.27922440511276,
+        "posPct": 36.36363636363637,
+        "first": -0.31163170387881267,
+        "second": -0.017242184885397548,
+        "bothPos": false,
+        "maxDd": 8.439410037474826
+      },
+      "hold48h": {
+        "n": 33,
+        "mean": -0.18433330930283132,
+        "tot": -6.082999206993433,
+        "posPct": 30.303030303030305,
+        "first": -0.3086923591312869,
+        "second": -0.06728949769957902,
+        "bothPos": false,
+        "maxDd": 8.943153105504114
+      }
+    },
+    {
+      "coin": "xyz:SP500",
+      "symbol": "SP500",
+      "category": "commodity_index_fx",
+      "bars15m": 5000,
+      "dayNtlVlm": 50539911.742999986,
+      "maxLeverage": 50,
+      "markPx": 7313.2,
+      "cutoff6am": {
+        "n": 29,
+        "mean": -0.12027029540367175,
+        "tot": -3.487838566706481,
+        "posPct": 44.827586206896555,
+        "first": -0.17804753219752692,
+        "second": -0.06634487439607356,
+        "bothPos": false,
+        "maxDd": 6.123229512195126
+      },
+      "hold48h": {
+        "n": 29,
+        "mean": 0.1091583374452319,
+        "tot": 3.165591785911725,
+        "posPct": 44.827586206896555,
+        "first": 0.13372787392991428,
+        "second": 0.08622677005952836,
+        "bothPos": true,
+        "maxDd": 6.123229512195126
+      }
+    },
+    {
+      "coin": "xyz:DKNG",
+      "symbol": "DKNG",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 3911.02845,
+      "maxLeverage": 10,
+      "markPx": 17.046,
+      "cutoff6am": {
+        "n": 32,
+        "mean": -0.6122635162743959,
+        "tot": -19.59243252078067,
+        "posPct": 21.875,
+        "first": -0.22752451471007984,
+        "second": -0.9970025178387121,
+        "bothPos": false,
+        "maxDd": 20.006577696629137
+      },
+      "hold48h": {
+        "n": 32,
+        "mean": -0.6485727993626319,
+        "tot": -20.75432957960422,
+        "posPct": 21.875,
+        "first": -0.2845212058865502,
+        "second": -1.0126243928387135,
+        "bothPos": false,
+        "maxDd": 21.168474755452692
+      }
+    },
+    {
+      "coin": "xyz:LITE",
+      "symbol": "LITE",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 604034.83567,
+      "maxLeverage": 10,
+      "markPx": 687.86,
+      "cutoff6am": {
+        "n": 30,
+        "mean": 0.39483677877956225,
+        "tot": 11.845103363386867,
+        "posPct": 53.333333333333336,
+        "first": 0.945259624137601,
+        "second": -0.15558606657847657,
+        "bothPos": false,
+        "maxDd": 2.467455869636858
+      },
+      "hold48h": {
+        "n": 30,
+        "mean": 0.5100268834255961,
+        "tot": 15.300806502767882,
+        "posPct": 53.333333333333336,
+        "first": 1.0742946040525903,
+        "second": -0.054240837201398065,
+        "bothPos": false,
+        "maxDd": 2.451817960354342
+      }
+    },
+    {
+      "coin": "xyz:XLE",
+      "symbol": "XLE",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 76600.73492,
+      "maxLeverage": 20,
+      "markPx": 59.7,
+      "cutoff6am": {
+        "n": 32,
+        "mean": -0.3337414991134629,
+        "tot": -10.679727971630813,
+        "posPct": 34.375,
+        "first": -0.6209354000019124,
+        "second": -0.04654759822501339,
+        "bothPos": false,
+        "maxDd": 16.73994406392333
+      },
+      "hold48h": {
+        "n": 32,
+        "mean": -0.33714104132125283,
+        "tot": -10.78851332228009,
+        "posPct": 34.375,
+        "first": -0.5909089389629469,
+        "second": -0.08337314367955884,
+        "bothPos": false,
+        "maxDd": 17.32915279119605
+      }
+    },
+    {
+      "coin": "xyz:BX",
+      "symbol": "BX",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 16328.725,
+      "maxLeverage": 10,
+      "markPx": 113.62,
+      "cutoff6am": {
+        "n": 31,
+        "mean": -0.628508372323343,
+        "tot": -19.483759542023634,
+        "posPct": 22.580645161290324,
+        "first": -0.4058565249213039,
+        "second": -0.8372444792627547,
+        "bothPos": false,
+        "maxDd": 21.37789703716953
+      },
+      "hold48h": {
+        "n": 31,
+        "mean": -0.5999653690117663,
+        "tot": -18.598926439364757,
+        "posPct": 22.580645161290324,
+        "first": -0.40051545628876384,
+        "second": -0.7869496621895813,
+        "bothPos": false,
+        "maxDd": 19.088799166637482
+      }
+    },
+    {
+      "coin": "xyz:PURRDAT",
+      "symbol": "PURRDAT",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 1023399.5336999997,
+      "maxLeverage": 10,
+      "markPx": 8.2726,
+      "cutoff6am": {
+        "n": 29,
+        "mean": -0.10336297182163103,
+        "tot": -2.9975261828272997,
+        "posPct": 37.93103448275862,
+        "first": -0.39744829098021334,
+        "second": 0.1711166593930458,
+        "bothPos": false,
+        "maxDd": 5.564276073722986
+      },
+      "hold48h": {
+        "n": 29,
+        "mean": -0.10294156291313818,
+        "tot": -2.9853053244810073,
+        "posPct": 31.03448275862069,
+        "first": -0.39604107577994324,
+        "second": 0.17061798242921325,
+        "bothPos": false,
+        "maxDd": 5.544575060919206
+      }
+    },
+    {
+      "coin": "xyz:MRVL",
+      "symbol": "MRVL",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 1273986.2534000005,
+      "maxLeverage": 10,
+      "markPx": 173.58,
+      "cutoff6am": {
+        "n": 28,
+        "mean": 0.24858540661900969,
+        "tot": 6.960391385332271,
+        "posPct": 50,
+        "first": 0.824005482896503,
+        "second": -0.3268346696584836,
+        "bothPos": false,
+        "maxDd": 5.502005545721754
+      },
+      "hold48h": {
+        "n": 28,
+        "mean": 0.30267506592064347,
+        "tot": 8.474901845778017,
+        "posPct": 46.42857142857143,
+        "first": 0.996805714179365,
+        "second": -0.3914555823380782,
+        "bothPos": false,
+        "maxDd": 6.4066983232360775
+      }
+    },
+    {
+      "coin": "xyz:RKLB",
+      "symbol": "RKLB",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 156738.05854,
+      "maxLeverage": 10,
+      "markPx": 59.664,
+      "cutoff6am": {
+        "n": 26,
+        "mean": 0.024703112792391475,
+        "tot": 0.6422809326021783,
+        "posPct": 50,
+        "first": -0.19907065222259668,
+        "second": 0.24847687780737962,
+        "bothPos": false,
+        "maxDd": 4.468299808853295
+      },
+      "hold48h": {
+        "n": 26,
+        "mean": -0.008828360872495876,
+        "tot": -0.22953738268489277,
+        "posPct": 34.61538461538461,
+        "first": -0.12773065149587165,
+        "second": 0.11007392975087985,
+        "bothPos": false,
+        "maxDd": 4.307735408532294
+      }
+    },
+    {
+      "coin": "xyz:BIRD",
+      "symbol": "BIRD",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 2071.56914,
+      "maxLeverage": 10,
+      "markPx": 1.0399,
+      "cutoff6am": {
+        "n": 29,
+        "mean": -0.0006868937908800154,
+        "tot": -0.019919919935520447,
+        "posPct": 44.827586206896555,
+        "first": 0.08369752265692461,
+        "second": -0.07944568247549763,
+        "bothPos": false,
+        "maxDd": 8.493887312305613
+      },
+      "hold48h": {
+        "n": 29,
+        "mean": -0.0929480102422363,
+        "tot": -2.6954922970248525,
+        "posPct": 37.93103448275862,
+        "first": -0.02430129661762061,
+        "second": -0.15701827629187756,
+        "bothPos": false,
+        "maxDd": 8.251890569327092
+      }
+    },
+    {
+      "coin": "xyz:DRAM",
+      "symbol": "DRAM",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 5859112.090699999,
+      "maxLeverage": 20,
+      "markPx": 41.73,
+      "cutoff6am": {
+        "n": 30,
+        "mean": 0.0739153495797867,
+        "tot": 2.217460487393601,
+        "posPct": 43.333333333333336,
+        "first": 0.39230195583963456,
+        "second": -0.2444712566800611,
+        "bothPos": false,
+        "maxDd": 5.04525555579623
+      },
+      "hold48h": {
+        "n": 30,
+        "mean": 0.11469729356180652,
+        "tot": 3.440918806854196,
+        "posPct": 40,
+        "first": 0.6717402026368345,
+        "second": -0.44234561551322155,
+        "bothPos": false,
+        "maxDd": 9.51913479403514
+      }
+    },
+    {
+      "coin": "xyz:CBRS",
+      "symbol": "CBRS",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 1018291.2423999999,
+      "maxLeverage": 10,
+      "markPx": 141.12,
+      "cutoff6am": {
+        "n": 29,
+        "mean": 0.10620589071407643,
+        "tot": 3.0799708307082168,
+        "posPct": 48.275862068965516,
+        "first": 0.3233689122219793,
+        "second": -0.0964795960266328,
+        "bothPos": false,
+        "maxDd": 5.9150111082817425
+      },
+      "hold48h": {
+        "n": 29,
+        "mean": 0.19465457274988787,
+        "tot": 5.644982609746748,
+        "posPct": 41.37931034482759,
+        "first": 0.46852790304249403,
+        "second": -0.060960535523211144,
+        "bothPos": false,
+        "maxDd": 9.308046127654974
+      }
+    },
+    {
+      "coin": "xyz:EWZ",
+      "symbol": "EWZ",
+      "category": "commodity_index_fx",
+      "bars15m": 5000,
+      "dayNtlVlm": 20926.38214,
+      "maxLeverage": 20,
+      "markPx": 29.351,
+      "cutoff6am": {
+        "n": 32,
+        "mean": -0.028608716273521788,
+        "tot": -0.9154789207526972,
+        "posPct": 40.625,
+        "first": 0.006470017652081814,
+        "second": -0.0636874501991254,
+        "bothPos": false,
+        "maxDd": 6.903434084743826
+      },
+      "hold48h": {
+        "n": 32,
+        "mean": 0.049565827883744286,
+        "tot": 1.5861064922798171,
+        "posPct": 40.625,
+        "first": 0.16281910596661403,
+        "second": -0.0636874501991254,
+        "bothPos": false,
+        "maxDd": 6.237537341221006
+      }
+    },
+    {
+      "coin": "xyz:ZM",
+      "symbol": "ZM",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 34767.775244,
+      "maxLeverage": 10,
+      "markPx": 87.681,
+      "cutoff6am": {
+        "n": 34,
+        "mean": 0.12135315374947944,
+        "tot": 4.126007227482301,
+        "posPct": 47.05882352941177,
+        "first": 0.16977349495303412,
+        "second": 0.07293281254592483,
+        "bothPos": true,
+        "maxDd": 5.5901479801898875
+      },
+      "hold48h": {
+        "n": 34,
+        "mean": 0.0192809961142493,
+        "tot": 0.6555538678844761,
+        "posPct": 41.1764705882353,
+        "first": 0.08159629615054213,
+        "second": -0.04303430392204352,
+        "bothPos": false,
+        "maxDd": 7.5615889601453485
+      }
+    },
+    {
+      "coin": "xyz:EBAY",
+      "symbol": "EBAY",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 11497.3186,
+      "maxLeverage": 10,
+      "markPx": 101.22,
+      "cutoff6am": {
+        "n": 32,
+        "mean": -0.4510969182768693,
+        "tot": -14.435101384859818,
+        "posPct": 37.5,
+        "first": -0.5500345557882982,
+        "second": -0.35215928076544,
+        "bothPos": false,
+        "maxDd": 17.963221270777392
+      },
+      "hold48h": {
+        "n": 32,
+        "mean": -0.5973384367182881,
+        "tot": -19.11482997498522,
+        "posPct": 28.125,
+        "first": -0.6312734836981483,
+        "second": -0.5634033897384275,
+        "bothPos": false,
+        "maxDd": 20.973912538387594
+      }
+    },
+    {
+      "coin": "xyz:NIFTY",
+      "symbol": "NIFTY",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 630.8473,
+      "maxLeverage": 20,
+      "markPx": 25746,
+      "cutoff6am": {
+        "n": 19,
+        "mean": -0.518491473862535,
+        "tot": -9.851338003388166,
+        "posPct": 26.31578947368421,
+        "first": 0.2432332460686986,
+        "second": -1.2040437218006452,
+        "bothPos": false,
+        "maxDd": 12.040437218006453
+      },
+      "hold48h": {
+        "n": 19,
+        "mean": -0.5632753484426022,
+        "tot": -10.702231620409442,
+        "posPct": 26.31578947368421,
+        "first": 0.14868951084411233,
+        "second": -1.2040437218006452,
+        "bothPos": false,
+        "maxDd": 12.644115897139002
+      }
+    },
+    {
+      "coin": "xyz:ARM",
+      "symbol": "ARM",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 306006.8124999999,
+      "maxLeverage": 10,
+      "markPx": 194.51,
+      "cutoff6am": {
+        "n": 31,
+        "mean": 0.008570315939989564,
+        "tot": 0.26567979413967646,
+        "posPct": 41.935483870967744,
+        "first": 0.04948006057519461,
+        "second": -0.029782569655515206,
+        "bothPos": false,
+        "maxDd": 3.896802977540319
+      },
+      "hold48h": {
+        "n": 31,
+        "mean": 0.019626105336750296,
+        "tot": 0.6084092654392592,
+        "posPct": 38.70967741935484,
+        "first": 0.14578501380984463,
+        "second": -0.09864787135677566,
+        "bothPos": false,
+        "maxDd": 5.523249624988722
+      }
+    },
+    {
+      "coin": "xyz:EWT",
+      "symbol": "EWT",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 33536.12313,
+      "maxLeverage": 20,
+      "markPx": 78.714,
+      "cutoff6am": {
+        "n": 31,
+        "mean": 0.34057180020430916,
+        "tot": 10.557725806333584,
+        "posPct": 51.61290322580645,
+        "first": 0.1796448743725431,
+        "second": 0.4914407931715899,
+        "bothPos": true,
+        "maxDd": 4.068565314133034
+      },
+      "hold48h": {
+        "n": 31,
+        "mean": 0.35927456343032305,
+        "tot": 11.137511466340014,
+        "posPct": 48.38709677419355,
+        "first": 0.2971114949259025,
+        "second": 0.41755244015321724,
+        "bothPos": true,
+        "maxDd": 5.250778962426997
+      }
+    },
+    {
+      "coin": "xyz:GBP",
+      "symbol": "GBP",
+      "category": "commodity_index_fx",
+      "bars15m": 5000,
+      "dayNtlVlm": 463853.7188,
+      "maxLeverage": 50,
+      "markPx": 1.2773,
+      "cutoff6am": {
+        "n": 25,
+        "mean": -1.7659346139190217,
+        "tot": -44.14836534797554,
+        "posPct": 32,
+        "first": -2.365498333332639,
+        "second": -1.2124911806141454,
+        "bothPos": false,
+        "maxDd": 44.869165347975404
+      },
+      "hold48h": {
+        "n": 25,
+        "mean": -1.8077012073256193,
+        "tot": -45.192530183140484,
+        "posPct": 28,
+        "first": -2.365498333332639,
+        "second": -1.2928115525499098,
+        "bothPos": false,
+        "maxDd": 45.913330183140346
+      }
+    },
+    {
+      "coin": "xyz:SPCX",
+      "symbol": "SPCX",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 11134414.901500003,
+      "maxLeverage": 20,
+      "markPx": 155.01,
+      "cutoff6am": {
+        "n": 25,
+        "mean": 0.22601698994816036,
+        "tot": 5.650424748704009,
+        "posPct": 44,
+        "first": -0.07368985763161323,
+        "second": 0.5026694646371821,
+        "bothPos": false,
+        "maxDd": 3.7505735012006536
+      },
+      "hold48h": {
+        "n": 25,
+        "mean": 0.13987946480980934,
+        "tot": 3.4969866202452335,
+        "posPct": 40,
+        "first": -0.04583542345461868,
+        "second": 0.31130859243851206,
+        "bothPos": false,
+        "maxDd": 4.37707663408921
+      }
+    },
+    {
+      "coin": "xyz:ASML",
+      "symbol": "ASML",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 94461.7779,
+      "maxLeverage": 10,
+      "markPx": 1432.4,
+      "cutoff6am": {
+        "n": 30,
+        "mean": -0.012929101183539241,
+        "tot": -0.38787303550617724,
+        "posPct": 36.666666666666664,
+        "first": 0.04801673621166667,
+        "second": -0.07387493857874514,
+        "bothPos": false,
+        "maxDd": 9.224316142402689
+      },
+      "hold48h": {
+        "n": 30,
+        "mean": 0.0028620058347140617,
+        "tot": 0.08586017504142185,
+        "posPct": 36.666666666666664,
+        "first": 0.14448272605938298,
+        "second": -0.13875871438995488,
+        "bothPos": false,
+        "maxDd": 10.197572779570834
+      }
+    },
+    {
+      "coin": "xyz:MINIMAX",
+      "symbol": "MINIMAX",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 578279.5626399998,
+      "maxLeverage": 10,
+      "markPx": 29.094,
+      "cutoff6am": {
+        "n": 22,
+        "mean": -0.4260034628201959,
+        "tot": -9.37207618204431,
+        "posPct": 22.727272727272727,
+        "first": -0.49443189664250775,
+        "second": -0.3575750289978838,
+        "bothPos": false,
+        "maxDd": 9.37207618204431
+      },
+      "hold48h": {
+        "n": 22,
+        "mean": -0.348223523071835,
+        "tot": -7.66091750758037,
+        "posPct": 22.727272727272727,
+        "first": -0.49443189664250775,
+        "second": -0.20201514950116212,
+        "bothPos": false,
+        "maxDd": 8.541832867874573
+      }
+    },
+    {
+      "coin": "xyz:BB",
+      "symbol": "BB",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 1311913.6586000002,
+      "maxLeverage": 10,
+      "markPx": 12.721,
+      "cutoff6am": {
+        "n": 32,
+        "mean": 0.5014399037564499,
+        "tot": 16.046076920206396,
+        "posPct": 56.25,
+        "first": 0.7360192653501998,
+        "second": 0.26686054216270005,
+        "bothPos": true,
+        "maxDd": 3.20122994139194
+      },
+      "hold48h": {
+        "n": 32,
+        "mean": 0.5117995873678662,
+        "tot": 16.37758679577172,
+        "posPct": 53.125,
+        "first": 0.7862042270573157,
+        "second": 0.2373949476784169,
+        "bothPos": true,
+        "maxDd": 3.3967380402459053
+      }
+    },
+    {
+      "coin": "xyz:QNT",
+      "symbol": "QNT",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 254590.52533,
+      "maxLeverage": 10,
+      "markPx": 67.321,
+      "cutoff6am": {
+        "n": 35,
+        "mean": 0.05766542690337127,
+        "tot": 2.0182899416179945,
+        "posPct": 42.857142857142854,
+        "first": 0.42088537532687603,
+        "second": -0.2853756354966055,
+        "bothPos": false,
+        "maxDd": 9.069851864459109
+      },
+      "hold48h": {
+        "n": 35,
+        "mean": 0.11407133589764273,
+        "tot": 3.992496756417496,
+        "posPct": 40,
+        "first": 0.49869672054567704,
+        "second": -0.24918597182550073,
+        "bothPos": false,
+        "maxDd": 9.248801960933568
+      }
+    },
+    {
+      "coin": "xyz:DELL",
+      "symbol": "DELL",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 462720.8548,
+      "maxLeverage": 10,
+      "markPx": 354.62,
+      "cutoff6am": {
+        "n": 30,
+        "mean": 0.20909789057061504,
+        "tot": 6.272936717118451,
+        "posPct": 46.666666666666664,
+        "first": 0.4367785781483267,
+        "second": -0.01858279700709636,
+        "bothPos": false,
+        "maxDd": 4.212312969335159
+      },
+      "hold48h": {
+        "n": 30,
+        "mean": 0.35392261959726196,
+        "tot": 10.617678587917858,
+        "posPct": 46.666666666666664,
+        "first": 0.5565838591395891,
+        "second": 0.151261380054935,
+        "bothPos": true,
+        "maxDd": 4.212312969335159
+      }
+    },
+    {
+      "coin": "xyz:IBM",
+      "symbol": "IBM",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 99985.5754,
+      "maxLeverage": 10,
+      "markPx": 277.91,
+      "cutoff6am": {
+        "n": 33,
+        "mean": -0.10242612357047606,
+        "tot": -3.38006207782571,
+        "posPct": 36.36363636363637,
+        "first": -0.01592267048797591,
+        "second": -0.18384113823635856,
+        "bothPos": false,
+        "maxDd": 7.090479003326939
+      },
+      "hold48h": {
+        "n": 33,
+        "mean": -0.19626974901743302,
+        "tot": -6.47690171757529,
+        "posPct": 33.333333333333336,
+        "first": -0.08736380577278557,
+        "second": -0.29876946030651297,
+        "bothPos": false,
+        "maxDd": 8.180976439224374
+      }
+    },
+    {
+      "coin": "xyz:AVGO",
+      "symbol": "AVGO",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 977239.5506000001,
+      "maxLeverage": 10,
+      "markPx": 389.8,
+      "cutoff6am": {
+        "n": 28,
+        "mean": 0.0945348024520692,
+        "tot": 2.6469744686579375,
+        "posPct": 46.42857142857143,
+        "first": 0.12809094468558022,
+        "second": 0.06097866021855815,
+        "bothPos": true,
+        "maxDd": 3.932934098336045
+      },
+      "hold48h": {
+        "n": 28,
+        "mean": 0.13279658121764792,
+        "tot": 3.718304274094142,
+        "posPct": 39.285714285714285,
+        "first": 0.2467758886901786,
+        "second": 0.018817273745117213,
+        "bothPos": true,
+        "maxDd": 7.525508527744137
+      }
+    },
+    {
+      "coin": "xyz:NOW",
+      "symbol": "NOW",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 59964.11803,
+      "maxLeverage": 10,
+      "markPx": 79.623,
+      "cutoff6am": {
+        "n": 33,
+        "mean": -0.5309905783723871,
+        "tot": -17.52268908628877,
+        "posPct": 21.21212121212121,
+        "first": -0.5312988181614684,
+        "second": -0.5307004703356045,
+        "bothPos": false,
+        "maxDd": 19.11199144928525
+      },
+      "hold48h": {
+        "n": 33,
+        "mean": -0.5703939792770379,
+        "tot": -18.823001316142253,
+        "posPct": 24.242424242424242,
+        "first": -0.5492439463665967,
+        "second": -0.5902998926045121,
+        "bothPos": false,
+        "maxDd": 19.703043850078902
+      }
+    },
+    {
+      "coin": "xyz:NBIS",
+      "symbol": "NBIS",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 2578423.3328000004,
+      "maxLeverage": 10,
+      "markPx": 105.18,
+      "cutoff6am": {
+        "n": 30,
+        "mean": 0.2920820469505483,
+        "tot": 8.76246140851645,
+        "posPct": 46.666666666666664,
+        "first": 0.4646430463056854,
+        "second": 0.11952104759541111,
+        "bothPos": true,
+        "maxDd": 4.144825941642761
+      },
+      "hold48h": {
+        "n": 30,
+        "mean": 0.4773019230877267,
+        "tot": 14.3190576926318,
+        "posPct": 50,
+        "first": 0.7799337799389192,
+        "second": 0.17467006623653403,
+        "bothPos": true,
+        "maxDd": 5.2169800217702065
+      }
+    },
+    {
+      "coin": "xyz:WDC",
+      "symbol": "WDC",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 406799.0837999999,
+      "maxLeverage": 10,
+      "markPx": 362.95,
+      "cutoff6am": {
+        "n": 31,
+        "mean": 0.03749075877282165,
+        "tot": 1.1622135219574712,
+        "posPct": 41.935483870967744,
+        "first": 0.26912107202696844,
+        "second": -0.17966265990294095,
+        "bothPos": false,
+        "maxDd": 5.86863292522594
+      },
+      "hold48h": {
+        "n": 31,
+        "mean": -0.017801780841503117,
+        "tot": -0.5518552060865967,
+        "posPct": 35.483870967741936,
+        "first": 0.273007954714781,
+        "second": -0.2904359079255195,
+        "bothPos": false,
+        "maxDd": 7.939758527998544
+      }
+    },
+    {
+      "coin": "xyz:NOK",
+      "symbol": "NOK",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 14556.599759,
+      "maxLeverage": 10,
+      "markPx": 8.3831,
+      "cutoff6am": {
+        "n": 33,
+        "mean": 0.2749213581394211,
+        "tot": 9.072404818600896,
+        "posPct": 48.484848484848484,
+        "first": 0.48017421846073377,
+        "second": 0.08174219548406791,
+        "bothPos": true,
+        "maxDd": 5.505514667954527
+      },
+      "hold48h": {
+        "n": 33,
+        "mean": 0.23981769543793635,
+        "tot": 7.913983949451899,
+        "posPct": 48.484848484848484,
+        "first": 0.4077729141389214,
+        "second": 0.08174219548406791,
+        "bothPos": true,
+        "maxDd": 5.505514667954526
+      }
+    },
+    {
+      "coin": "xyz:SMH",
+      "symbol": "SMH",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 188957.48657,
+      "maxLeverage": 20,
+      "markPx": 468.35,
+      "cutoff6am": {
+        "n": 31,
+        "mean": 0.4367830127058437,
+        "tot": 13.540273393881154,
+        "posPct": 58.064516129032256,
+        "first": 0.19039561138768027,
+        "second": 0.6677712014416219,
+        "bothPos": true,
+        "maxDd": 3.1581218940638762
+      },
+      "hold48h": {
+        "n": 31,
+        "mean": 0.6395690661466626,
+        "tot": 19.82664105054654,
+        "posPct": 58.064516129032256,
+        "first": 0.46748106952961815,
+        "second": 0.8009015629751416,
+        "bothPos": true,
+        "maxDd": 3.1581218940638762
+      }
+    },
+    {
+      "coin": "xyz:BE",
+      "symbol": "BE",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 278142.8867,
+      "maxLeverage": 10,
+      "markPx": 211.72,
+      "cutoff6am": {
+        "n": 32,
+        "mean": -0.02594962008227901,
+        "tot": -0.8303878426329283,
+        "posPct": 37.5,
+        "first": 0.15348346505660126,
+        "second": -0.2053827052211593,
+        "bothPos": false,
+        "maxDd": 6.1561237973796565
+      },
+      "hold48h": {
+        "n": 32,
+        "mean": 0.02055717101536146,
+        "tot": 0.6578294724915668,
+        "posPct": 37.5,
+        "first": 0.15754445635112896,
+        "second": -0.11643011432040608,
+        "bothPos": false,
+        "maxDd": 5.137565873766206
+      }
+    },
+    {
       "coin": "xyz:ZHIPU",
       "symbol": "ZHIPU",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 629389.5916849995,
+      "dayNtlVlm": 623278.0729089996,
       "maxLeverage": 10,
-      "markPx": 67.693,
+      "markPx": 67.871,
       "cutoff6am": {
         "n": 21,
         "mean": 0.07223096544456517,
@@ -2388,9 +4476,9 @@
       "symbol": "QCOM",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 38793.6389,
+      "dayNtlVlm": 92489.4606,
       "maxLeverage": 10,
-      "markPx": 167.4,
+      "markPx": 168.31,
       "cutoff6am": {
         "n": 33,
         "mean": 0.10730145814784432,
@@ -2417,9 +4505,9 @@
       "symbol": "STRC",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 162275.1682999999,
+      "dayNtlVlm": 161814.2743,
       "maxLeverage": 10,
-      "markPx": 94.081,
+      "markPx": 94.141,
       "cutoff6am": {
         "n": 28,
         "mean": -0.7009429925348606,
@@ -2446,9 +4534,9 @@
       "symbol": "BOT",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 43817.82758,
+      "dayNtlVlm": 44136.06512,
       "maxLeverage": 10,
-      "markPx": 23.664,
+      "markPx": 23.719,
       "cutoff6am": {
         "n": 30,
         "mean": -0.05465069276467043,
@@ -2475,9 +4563,9 @@
       "symbol": "AMAT",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 129387.48704,
+      "dayNtlVlm": 195744.55565,
       "maxLeverage": 10,
-      "markPx": 325.56,
+      "markPx": 327.52,
       "cutoff6am": {
         "n": 30,
         "mean": 0.28345272148848316,
@@ -2504,9 +4592,9 @@
       "symbol": "GIGADEV",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 101178.47149,
+      "dayNtlVlm": 102034.44258,
       "maxLeverage": 10,
-      "markPx": 33.506,
+      "markPx": 33.62,
       "cutoff6am": {
         "n": 26,
         "mean": -0.3848818396099449,
@@ -2533,9 +4621,9 @@
       "symbol": "SHAZ",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 122348.03238,
+      "dayNtlVlm": 141871.12008,
       "maxLeverage": 10,
-      "markPx": 31.379,
+      "markPx": 31.588,
       "cutoff6am": {
         "n": 30,
         "mean": -0.10727886335168216,
@@ -2562,9 +4650,9 @@
       "symbol": "SKHY",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 3712910.053300001,
+      "dayNtlVlm": 4073466.0933000036,
       "maxLeverage": 10,
-      "markPx": 129.91,
+      "markPx": 130.86,
       "cutoff6am": {
         "n": 27,
         "mean": -0.008004743793572387,
@@ -2593,7 +4681,7 @@
       "bars15m": 5000,
       "dayNtlVlm": 29820.2427,
       "maxLeverage": 10,
-      "markPx": 19.045,
+      "markPx": 19.053,
       "cutoff6am": {
         "n": 23,
         "mean": -0.23211837102281052,
@@ -2620,9 +4708,9 @@
       "symbol": "CXMT",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 627333.7714400002,
+      "dayNtlVlm": 647094.0548000002,
       "maxLeverage": 10,
-      "markPx": 6.1123,
+      "markPx": 6.1396,
       "cutoff6am": {
         "n": 25,
         "mean": -0.3209231806951616,
@@ -2649,9 +4737,9 @@
       "symbol": "GEV",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 3896.28051,
+      "dayNtlVlm": 3946.66183,
       "maxLeverage": 10,
-      "markPx": 815.61,
+      "markPx": 816.09,
       "cutoff6am": {
         "n": 30,
         "mean": 0.25688927313433385,
@@ -2678,9 +4766,9 @@
       "symbol": "KORU",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 2623182.9529,
+      "dayNtlVlm": 2727197.9653299996,
       "maxLeverage": 10,
-      "markPx": 6.3965,
+      "markPx": 6.5013,
       "cutoff6am": {
         "n": 23,
         "mean": 0.5008684169965364,
@@ -2707,9 +4795,9 @@
       "symbol": "UNITREE",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 697876.5294999996,
+      "dayNtlVlm": 457782.3844,
       "maxLeverage": 10,
-      "markPx": 107.12,
+      "markPx": 107.51,
       "cutoff6am": {
         "n": 22,
         "mean": -0.030219138018490542,
@@ -2736,9 +4824,9 @@
       "symbol": "LYTE",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 3619.42579,
+      "dayNtlVlm": 3618.16571,
       "maxLeverage": 10,
-      "markPx": 17.041,
+      "markPx": 17.099,
       "cutoff6am": {
         "n": 33,
         "mean": -0.08798325350875744,
@@ -2765,9 +4853,9 @@
       "symbol": "NCLD",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 27808.52798,
+      "dayNtlVlm": 28410.93566,
       "maxLeverage": 10,
-      "markPx": 12.843,
+      "markPx": 12.916,
       "cutoff6am": {
         "n": 32,
         "mean": 0.17525386833093726,
@@ -2794,9 +4882,9 @@
       "symbol": "SOXL",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 12352642.368549999,
+      "dayNtlVlm": 14131328.162050007,
       "maxLeverage": 10,
-      "markPx": 43.288,
+      "markPx": 44.229,
       "cutoff6am": {
         "n": 27,
         "mean": 0.22217410826011866,
@@ -2823,9 +4911,9 @@
       "symbol": "MAGS",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 4021.3605,
+      "dayNtlVlm": 23232.80698,
       "maxLeverage": 10,
-      "markPx": 66.379,
+      "markPx": 66.434,
       "cutoff6am": {
         "n": 24,
         "mean": -0.1747010616188429,
@@ -2852,9 +4940,9 @@
       "symbol": "IREN",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1479233.3319999995,
+      "dayNtlVlm": 1533474.6045000001,
       "maxLeverage": 10,
-      "markPx": 14.177,
+      "markPx": 14.29,
       "cutoff6am": {
         "n": 31,
         "mean": 0.3761419036711324,
@@ -2881,9 +4969,9 @@
       "symbol": "NET",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 472249.9914,
+      "dayNtlVlm": 466777.1895,
       "maxLeverage": 10,
-      "markPx": 376.81,
+      "markPx": 377.85,
       "cutoff6am": {
         "n": 29,
         "mean": 0.4660022220333617,
@@ -2910,9 +4998,9 @@
       "symbol": "CRWD",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 169290.7359,
+      "dayNtlVlm": 177012.5476,
       "maxLeverage": 10,
-      "markPx": 257.46,
+      "markPx": 258.21,
       "cutoff6am": {
         "n": 32,
         "mean": 0.17002289992097205,
@@ -2939,9 +5027,9 @@
       "symbol": "RDDT",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 15540.7575,
+      "dayNtlVlm": 15808.382,
       "maxLeverage": 10,
-      "markPx": 108.29,
+      "markPx": 108.49,
       "cutoff6am": {
         "n": 34,
         "mean": -0.10204017187391984,
@@ -2968,9 +5056,9 @@
       "symbol": "AAOI",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 330396.6892400002,
+      "dayNtlVlm": 354311.89569,
       "maxLeverage": 10,
-      "markPx": 35.088,
+      "markPx": 35.38,
       "cutoff6am": {
         "n": 31,
         "mean": 0.1867603817597942,
@@ -2997,9 +5085,9 @@
       "symbol": "MRNA",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 1031729.8131999997,
+      "dayNtlVlm": 1048488.8401999997,
       "maxLeverage": 10,
-      "markPx": 238.9,
+      "markPx": 239.55,
       "cutoff6am": {
         "n": 29,
         "mean": 0.25019364799535276,
@@ -3026,7 +5114,7 @@
       "symbol": "XBI",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 30873.4965,
+      "dayNtlVlm": 30878.2866,
       "maxLeverage": 10,
       "markPx": 159.12,
       "cutoff6am": {
@@ -3051,13 +5139,42 @@
       }
     },
     {
+      "coin": "xyz:SHEIN",
+      "symbol": "SHEIN",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 31365.34716,
+      "maxLeverage": 10,
+      "markPx": 4.2758,
+      "cutoff6am": {
+        "n": 29,
+        "mean": -0.13637231702473296,
+        "tot": -3.9547971937172557,
+        "posPct": 31.03448275862069,
+        "first": 0.030330337934096403,
+        "second": -0.29196146165297365,
+        "bothPos": false,
+        "maxDd": 7.85649432736003
+      },
+      "hold48h": {
+        "n": 29,
+        "mean": 0.018371609059623387,
+        "tot": 0.5327766627290782,
+        "posPct": 41.37931034482759,
+        "first": 0.09059127606197089,
+        "second": -0.04903341347590094,
+        "bothPos": false,
+        "maxDd": 4.622989628087265
+      }
+    },
+    {
       "coin": "xyz:BMNR",
       "symbol": "BMNR",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 428715.07047,
+      "dayNtlVlm": 446718.52127,
       "maxLeverage": 10,
-      "markPx": 12.917,
+      "markPx": 13.013,
       "cutoff6am": {
         "n": 33,
         "mean": -0.179492859618597,
@@ -3077,6 +5194,64 @@
         "second": -0.0364266185138602,
         "bothPos": false,
         "maxDd": 9.462039119830353
+      }
+    },
+    {
+      "coin": "xyz:SNXX",
+      "symbol": "SNXX",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 2124426.8848000006,
+      "maxLeverage": 10,
+      "markPx": 16.419,
+      "cutoff6am": {
+        "n": 28,
+        "mean": 0.13167955443194176,
+        "tot": 3.6870275240943693,
+        "posPct": 46.42857142857143,
+        "first": -0.04723415401006949,
+        "second": 0.31059326287395306,
+        "bothPos": false,
+        "maxDd": 4.406841310039727
+      },
+      "hold48h": {
+        "n": 28,
+        "mean": 0.16393304741648596,
+        "tot": 4.590125327661607,
+        "posPct": 39.285714285714285,
+        "first": 0.056311597381396225,
+        "second": 0.2715544974515757,
+        "bothPos": true,
+        "maxDd": 5.1216099023344475
+      }
+    },
+    {
+      "coin": "xyz:CVX",
+      "symbol": "CVX",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 942.0528,
+      "maxLeverage": 10,
+      "markPx": 200.64,
+      "cutoff6am": {
+        "n": 26,
+        "mean": -0.43859708670513925,
+        "tot": -11.40352425433362,
+        "posPct": 42.30769230769231,
+        "first": -0.4539490263871483,
+        "second": -0.4232451470231303,
+        "bothPos": false,
+        "maxDd": 16.741380217319232
+      },
+      "hold48h": {
+        "n": 26,
+        "mean": -0.4791764440566488,
+        "tot": -12.458587545472868,
+        "posPct": 38.46153846153846,
+        "first": -0.4539490263871483,
+        "second": -0.5044038617261497,
+        "bothPos": false,
+        "maxDd": 17.79644350845848
       }
     },
     {
@@ -3113,9 +5288,9 @@
       "symbol": "HO",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 353.7054,
+      "dayNtlVlm": 412.9182,
       "maxLeverage": 10,
-      "markPx": 3.2915,
+      "markPx": 3.2931,
       "cutoff6am": {
         "n": 22,
         "mean": -0.5282280091849705,
@@ -3142,9 +5317,9 @@
       "symbol": "LRCX",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 90106.1176,
+      "dayNtlVlm": 104445.7375,
       "maxLeverage": 10,
-      "markPx": 194.05,
+      "markPx": 195.19,
       "cutoff6am": {
         "n": 32,
         "mean": 0.12606776229640076,
@@ -3171,9 +5346,9 @@
       "symbol": "UMC",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 892502.3773999999,
+      "dayNtlVlm": 1077725.6228,
       "maxLeverage": 10,
-      "markPx": 13.413,
+      "markPx": 13.42,
       "cutoff6am": {
         "n": 12,
         "mean": -0.06769270028485026,
@@ -3200,7 +5375,7 @@
       "symbol": "CAMBRICON",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 4809.0592,
+      "dayNtlVlm": 4529.2254,
       "maxLeverage": 10,
       "markPx": 140.17,
       "cutoff6am": {
@@ -3222,6 +5397,64 @@
         "second": 0.4378028486355268,
         "bothPos": true,
         "maxDd": 3.268084838058
+      }
+    },
+    {
+      "coin": "xyz:TWST",
+      "symbol": "TWST",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 101782.9748,
+      "maxLeverage": 10,
+      "markPx": 132.53,
+      "cutoff6am": {
+        "n": 28,
+        "mean": -0.0979326376838759,
+        "tot": -2.742113855148525,
+        "posPct": 32.142857142857146,
+        "first": -0.26326024476385534,
+        "second": 0.06739496939610358,
+        "bothPos": false,
+        "maxDd": 7.595219556892891
+      },
+      "hold48h": {
+        "n": 28,
+        "mean": 0.06626244579338365,
+        "tot": 1.8553484822147424,
+        "posPct": 39.285714285714285,
+        "first": -0.26326024476385534,
+        "second": 0.3957851363506227,
+        "bothPos": false,
+        "maxDd": 7.595219556892891
+      }
+    },
+    {
+      "coin": "xyz:GLW",
+      "symbol": "GLW",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 15005.5257,
+      "maxLeverage": 10,
+      "markPx": 111.41,
+      "cutoff6am": {
+        "n": 31,
+        "mean": 0.3418166476400406,
+        "tot": 10.596316076841259,
+        "posPct": 48.38709677419355,
+        "first": 0.4263533040635887,
+        "second": 0.26256353224296436,
+        "bothPos": true,
+        "maxDd": 3.209104768541369
+      },
+      "hold48h": {
+        "n": 31,
+        "mean": 0.41656043423321226,
+        "tot": 12.91337346122958,
+        "posPct": 51.61290322580645,
+        "first": 0.4100246296894772,
+        "second": 0.4226877509929639,
+        "bothPos": true,
+        "maxDd": 2.649586946759192
       }
     },
     {
@@ -3283,13 +5516,42 @@
       }
     },
     {
+      "coin": "xyz:JIO",
+      "symbol": "JIO",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 25103.7695,
+      "maxLeverage": 10,
+      "markPx": 15.054,
+      "cutoff6am": {
+        "n": 31,
+        "mean": -0.5725740297706471,
+        "tot": -17.74979492289006,
+        "posPct": 22.580645161290324,
+        "first": -0.6433332336879761,
+        "second": -0.5062372760981512,
+        "bothPos": false,
+        "maxDd": 19.545188026338337
+      },
+      "hold48h": {
+        "n": 31,
+        "mean": -0.5712088821345318,
+        "tot": -17.707475346170487,
+        "posPct": 22.580645161290324,
+        "first": -0.6405119285733379,
+        "second": -0.5062372760981512,
+        "bothPos": false,
+        "maxDd": 19.502868449618763
+      }
+    },
+    {
       "coin": "xyz:TTWO",
       "symbol": "TTWO",
       "category": "stock",
       "bars15m": 3967,
-      "dayNtlVlm": 524366.9116999999,
+      "dayNtlVlm": 520475.3806,
       "maxLeverage": 10,
-      "markPx": 209.78,
+      "markPx": 209.95,
       "cutoff6am": {
         "n": 25,
         "mean": -0.5959697240471669,
@@ -3312,13 +5574,42 @@
       }
     },
     {
+      "coin": "xyz:MUU",
+      "symbol": "MUU",
+      "category": "stock",
+      "bars15m": 3972,
+      "dayNtlVlm": 177332.1476,
+      "maxLeverage": 10,
+      "markPx": 14.915,
+      "cutoff6am": {
+        "n": 26,
+        "mean": 0.18230077976491776,
+        "tot": 4.739820273887862,
+        "posPct": 50,
+        "first": 0.24043747115379893,
+        "second": 0.12416408837603657,
+        "bothPos": true,
+        "maxDd": 6.138945426116952
+      },
+      "hold48h": {
+        "n": 26,
+        "mean": 0.046451350658422354,
+        "tot": 1.2077351171189812,
+        "posPct": 38.46153846153846,
+        "first": 0.3570667188292003,
+        "second": -0.26416401751235563,
+        "bothPos": false,
+        "maxDd": 8.26702566830356
+      }
+    },
+    {
       "coin": "xyz:ANT",
       "symbol": "ANT",
       "category": "stock",
       "bars15m": 5000,
-      "dayNtlVlm": 99048338.39289998,
+      "dayNtlVlm": 104768524.61859994,
       "maxLeverage": 10,
-      "markPx": 150.37,
+      "markPx": 152.28,
       "cutoff6am": {
         "n": 25,
         "mean": -0.2571478065550236,
@@ -3341,13 +5632,42 @@
       }
     },
     {
+      "coin": "xyz:ICE",
+      "symbol": "ICE",
+      "category": "stock",
+      "bars15m": 5000,
+      "dayNtlVlm": 274.0311,
+      "maxLeverage": 10,
+      "markPx": 176.61,
+      "cutoff6am": {
+        "n": 17,
+        "mean": -0.2887907770544241,
+        "tot": -4.909443209925209,
+        "posPct": 29.41176470588235,
+        "first": -0.44756597864007686,
+        "second": -0.14765726453384395,
+        "bothPos": false,
+        "maxDd": 7.867692696201043
+      },
+      "hold48h": {
+        "n": 17,
+        "mean": -0.23749151937676125,
+        "tot": -4.037355829404941,
+        "posPct": 29.41176470588235,
+        "first": -0.33855505607504327,
+        "second": -0.14765726453384395,
+        "bothPos": false,
+        "maxDd": 8.398833385856227
+      }
+    },
+    {
       "coin": "xyz:STX",
       "symbol": "STX",
       "category": "stock",
       "bars15m": 1097,
-      "dayNtlVlm": 1679987.4189999998,
+      "dayNtlVlm": 1962131.8687,
       "maxLeverage": 10,
-      "markPx": 606.98,
+      "markPx": 610.46,
       "cutoff6am": {
         "n": 5,
         "mean": -0.5150039070496604,
@@ -3370,13 +5690,71 @@
       }
     },
     {
+      "coin": "xyz:PANW",
+      "symbol": "PANW",
+      "category": "stock",
+      "bars15m": 3057,
+      "dayNtlVlm": 264461.9529,
+      "maxLeverage": 10,
+      "markPx": 489.86,
+      "cutoff6am": {
+        "n": 19,
+        "mean": -0.24448251098803328,
+        "tot": -4.645167708772632,
+        "posPct": 31.57894736842105,
+        "first": -0.33029681941949257,
+        "second": -0.1672496333997199,
+        "bothPos": false,
+        "maxDd": 6.41706618825816
+      },
+      "hold48h": {
+        "n": 19,
+        "mean": -0.3193776959383608,
+        "tot": -6.068176222828855,
+        "posPct": 26.31578947368421,
+        "first": -0.4884088765368507,
+        "second": -0.1672496333997199,
+        "bothPos": false,
+        "maxDd": 6.417066188258159
+      }
+    },
+    {
+      "coin": "xyz:SNOW",
+      "symbol": "SNOW",
+      "category": "stock",
+      "bars15m": 1673,
+      "dayNtlVlm": 2941.9848,
+      "maxLeverage": 10,
+      "markPx": 295.09,
+      "cutoff6am": {
+        "n": 7,
+        "mean": 0.6477723625438745,
+        "tot": 4.534406537807121,
+        "posPct": 57.142857142857146,
+        "first": 1.076637155675879,
+        "second": 0.32612376769487095,
+        "bothPos": true,
+        "maxDd": 2.239756004489335
+      },
+      "hold48h": {
+        "n": 7,
+        "mean": 0.5155145113042042,
+        "tot": 3.60860157912943,
+        "posPct": 57.142857142857146,
+        "first": 0.7680355027833153,
+        "second": 0.32612376769487095,
+        "bothPos": true,
+        "maxDd": 2.239756004489335
+      }
+    },
+    {
       "coin": "xyz:SMCI",
       "symbol": "SMCI",
       "category": "stock",
       "bars15m": 1666,
       "dayNtlVlm": 6161.3191,
       "maxLeverage": 10,
-      "markPx": 26.082,
+      "markPx": 26.153,
       "cutoff6am": {
         "n": 8,
         "mean": -0.4621727807449435,
@@ -3403,9 +5781,9 @@
       "symbol": "SOXS",
       "category": "stock",
       "bars15m": 2527,
-      "dayNtlVlm": 967339.9301000001,
+      "dayNtlVlm": 1046479.4549000001,
       "maxLeverage": 10,
-      "markPx": 33.923,
+      "markPx": 33.24,
       "cutoff6am": {
         "n": 16,
         "mean": 0.34887466201514944,
@@ -3432,9 +5810,9 @@
       "symbol": "TQQQ",
       "category": "stock",
       "bars15m": 2522,
-      "dayNtlVlm": 49546.3526,
+      "dayNtlVlm": 102853.9486,
       "maxLeverage": 10,
-      "markPx": 53.484,
+      "markPx": 54.032,
       "cutoff6am": {
         "n": 17,
         "mean": -0.11312399731175701,
@@ -3457,13 +5835,42 @@
       }
     },
     {
+      "coin": "xyz:RBLX",
+      "symbol": "RBLX",
+      "category": "stock",
+      "bars15m": 1661,
+      "dayNtlVlm": 32923.3808,
+      "maxLeverage": 10,
+      "markPx": 71.666,
+      "cutoff6am": {
+        "n": 10,
+        "mean": -0.18311888055616893,
+        "tot": -1.8311888055616894,
+        "posPct": 30,
+        "first": 0.13031431810464095,
+        "second": -0.4965520792169788,
+        "bothPos": false,
+        "maxDd": 3.690720512878764
+      },
+      "hold48h": {
+        "n": 10,
+        "mean": -0.18311888055616893,
+        "tot": -1.8311888055616894,
+        "posPct": 30,
+        "first": 0.13031431810464095,
+        "second": -0.4965520792169788,
+        "bothPos": false,
+        "maxDd": 3.690720512878764
+      }
+    },
+    {
       "coin": "xyz:WULF",
       "symbol": "WULF",
       "category": "stock",
       "bars15m": 1667,
-      "dayNtlVlm": 69483.0084,
+      "dayNtlVlm": 69496.7652,
       "maxLeverage": 10,
-      "markPx": 11.483,
+      "markPx": 11.464,
       "cutoff6am": {
         "n": 8,
         "mean": -0.924657904085898,
@@ -3483,6 +5890,64 @@
         "second": -1.1286757689186437,
         "bothPos": false,
         "maxDd": 7.600122679691792
+      }
+    },
+    {
+      "coin": "xyz:COHR",
+      "symbol": "COHR",
+      "category": "stock",
+      "bars15m": 1107,
+      "dayNtlVlm": 7006.095,
+      "maxLeverage": 10,
+      "markPx": 291.67,
+      "cutoff6am": {
+        "n": 5,
+        "mean": -1.057718640236328,
+        "tot": -5.288593201181639,
+        "posPct": 0,
+        "first": -1.049111944444445,
+        "second": -1.0634564374309166,
+        "bothPos": false,
+        "maxDd": 5.288593201181639
+      },
+      "hold48h": {
+        "n": 5,
+        "mean": -1.057718640236328,
+        "tot": -5.288593201181639,
+        "posPct": 0,
+        "first": -1.049111944444445,
+        "second": -1.0634564374309166,
+        "bothPos": false,
+        "maxDd": 5.288593201181639
+      }
+    },
+    {
+      "coin": "xyz:APP",
+      "symbol": "APP",
+      "category": "stock",
+      "bars15m": 1111,
+      "dayNtlVlm": 7051.8019,
+      "maxLeverage": 10,
+      "markPx": 492.78,
+      "cutoff6am": {
+        "n": 6,
+        "mean": -0.695195828011134,
+        "tot": -4.171174968066804,
+        "posPct": 16.666666666666668,
+        "first": -1.115862128244504,
+        "second": -0.2745295277777639,
+        "bothPos": false,
+        "maxDd": 5.721734968066842
+      },
+      "hold48h": {
+        "n": 6,
+        "mean": -0.695195828011134,
+        "tot": -4.171174968066804,
+        "posPct": 16.666666666666668,
+        "first": -1.115862128244504,
+        "second": -0.2745295277777639,
+        "bothPos": false,
+        "maxDd": 5.721734968066842
       }
     }
   ]

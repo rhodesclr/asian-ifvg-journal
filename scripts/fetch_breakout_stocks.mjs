@@ -13,7 +13,7 @@ async function hlPost(body, attempt = 0) {
     body: JSON.stringify(body),
   });
   if (res.status === 429 && attempt < 5) {
-    await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+    await new Promise((r) => setTimeout(r, 3500 * (attempt + 1)));
     return hlPost(body, attempt + 1);
   }
   if (!res.ok) {
@@ -76,19 +76,18 @@ async function main() {
   const missing = universe.filter((u) => u.candles15m.length === 0);
   console.log(`Found ${universe.length} active xyz markets (${missing.length} missing candles). Fetching 15m candles...`);
 
-  for (let i = 0; i < missing.length; i += 2) {
-    const batch = missing.slice(i, i + 2);
-    await Promise.all(
-      batch.map(async (item) => {
-        try {
-          item.candles15m = await fetch15mCandles(item.coin);
-        } catch (err) {
-          console.error(`Failed ${item.coin}: ${err.message}`);
-          item.candles15m = [];
-        }
-      })
-    );
-    await new Promise((r) => setTimeout(r, 350));
+  for (let i = 0; i < missing.length; i++) {
+    const item = missing[i];
+    try {
+      item.candles15m = await fetch15mCandles(item.coin);
+    } catch (err) {
+      console.error(`Failed ${item.coin}: ${err.message}`);
+      item.candles15m = [];
+    }
+    if ((i + 1) % 10 === 0 || i + 1 === missing.length) {
+      console.log(`  Progress: ${i + 1}/${missing.length}`);
+    }
+    await new Promise((r) => setTimeout(r, 650));
   }
 
   fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
