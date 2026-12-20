@@ -170,6 +170,16 @@ function main() {
   // Build REPORT_FOR_OTHER_AI.md
   const report = `# Asian IFVG 2R — Forensic Reconciliation Report for Iggy
 
+## 0. Direct Answers to Iggy's 6 Questions (\`README-START-HERE.md\`)
+| # | Item Requested | Our Audit Value | Match Status |
+|---|---|---|---|
+| 1 | **Data source & date range** | Exact Breakout / Hyperliquid HIP-3 perpetual feeds (\`xyz:INTC\`, \`xyz:SILVER\`, \`xyz:GOLD\`), **2026-10-29 to 2026-12-20** (~5,000 15m bars, Hyperliquid max 15m retention) | **Different source & window** (Iggy used 10–12 mo Binance proxies ending \`2026-11-29\`; on overlap \`>= 2026-10-29\`, Iggy's \`trades_features.csv\` had INTC \`-0.068R\` n=22, Silver \`+0.091R\` n=21, Gold \`+0.072R\` n=20) |
+| 2 | **Fee per side** | \`0.02%\` per side (\`0.04%\` round-trip) | **Exact match** (both raw and fee-net R are reported) |
+| 3 | **Entry timing** | 15m inversion candle **close** (Pine match; \`delay_1bar_net_r\` also tests next-bar open to match \`analyze.py:438\` \`self.o[ei]\`, diff \`< 0.018R\`) | **Match** |
+| 4 | **Stop rule** | Wide swing high/low wick from FVG candle 1 (\`form_idx - 2\`) through inversion candle, \`0.0\` buffer | **Exact match** |
+| 5 | **Target** | \`2.0R\`, 48h (\`192\` x 15m bars) cap, conservative stop-first on same-bar hit, no BE/partials | **Exact match** |
+| 6 | **Trade count** | **5–9 p.m. BC (UTC-7):** INTC \`36\` (\`-0.081R\` raw / \`-0.109R\` net), SILVER \`34\` (\`+0.328R\` raw / \`+0.279R\` net), GOLD \`33\` (\`+0.036R\` raw / \`-0.054R\` net). **8 p.m.–12 a.m. ET:** INTC \`36\` (\`-0.203R\` net), SILVER \`34\` (\`+0.536R\` net), GOLD \`34\` (\`+0.194R\` net) | **Explained by window + timezone** (see below) |
+
 ## 1. Executive Summary: Why Our Numbers Looked Different
 1. **Overlap Check Proves Both Engines See the Same Q4 Decay**:
    - Iggy's \`trades_features.csv\` covers 10–12 months of Binance Futures 1m data ending \`2026-11-29\` (\`n=642\`, \`+0.258R/tr\`).
