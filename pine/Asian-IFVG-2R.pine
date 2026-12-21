@@ -45,7 +45,9 @@ stretchStartAtr = input.float(3.0, "Stretch starts below stop (x ATR14)", minval
 stretchSlopeR   = input.float(0.5, "Extra R added per 1.0 ATR tighter", minval=0.0, step=0.05, group=grpTrade,
      tooltip="0.5 = +0.25R added per 0.5 ATR tighter below threshold.")
 stretchMaxR     = input.float(3.5, "Maximum stretched target (R)", minval=0.5, step=0.1, group=grpTrade)
-stopMode        = input.string("17:00 opening candle", "Stop placement", options=["17:00 opening candle", "Session swing low/high", "FVG Candle 1 wick"], group=grpTrade)
+waitOneBar      = input.bool(false, "Wait 1 candle after 17:00 open (skip 17:30 fakeout)", group=grpTrade,
+     tooltip="Ignores an immediate [17:00, 17:15, 17:30] opening FVG so the earliest 3-candle FVG starts at 17:15 (entering 17:45 close).")
+stopMode        = input.string("17:00 opening candle", "Stop placement", options=["17:00 opening candle", "17:15 second candle", "Session swing low/high", "FVG Candle 1 wick"], group=grpTrade)
 stopBuffer      = input.float(0.0, "Stop buffer (price points)", minval=0.0, step=0.01, group=grpTrade)
 minGapAtr       = input.float(0.30, "Minimum gap width (x ATR14)", minval=0.0, step=0.05, group=grpTrade,
      tooltip="Filters out tiny 1-tick micro-gaps. 0.30 = gap must be at least 30% of 15m ATR14.")
@@ -119,8 +121,11 @@ var array<SignalDrawings> drawings = array.new<SignalDrawings>()
 
 var int    sessDateKey   = na
 var int    sessStartBar  = na
+var int    sessBarCount  = 0
 var float  sessOpenLow   = na
 var float  sessOpenHigh  = na
+var float  sess1715Low   = na
+var float  sess1715High  = na
 var float  sessSwingLow  = na
 var float  sessSwingHigh = na
 
@@ -188,16 +193,23 @@ if is15m and barstate.isconfirmed
         if na(sessDateKey) or sessDateKey != dateKey
             sessDateKey   := dateKey
             sessStartBar  := bar_index
+            sessBarCount  := 0
             sessOpenLow   := low
             sessOpenHigh  := high
+            sess1715Low   := na
+            sess1715High  := na
             sessSwingLow  := low
             sessSwingHigh := high
         else
+            sessBarCount  += 1
+            if sessBarCount == 1
+                sess1715Low  := low
+                sess1715High := high
             sessSwingLow  := math.min(sessSwingLow, low)
             sessSwingHigh := math.max(sessSwingHigh, high)
 
     bool alreadyToday = onlyFirst and not na(lastSignalDate) and lastSignalDate == dateKey
-    if bar_index >= 2 and inSession and inSession[1] and inSession[2] and not alreadyToday
+    if bar_index >= 2 and inSession and inSession[1] and inSession[2] and sessBarCount >= (waitOneBar ? 3 : 2) and not alreadyToday
         float minReq = math.max(minGapWidth, minGapAtr * nz(atr14, 0.0))
         int   candDir    = 0
         float candGl     = na
@@ -220,6 +232,8 @@ if is15m and barstate.isconfirmed
             float rawStopBase = candC1Wick
             if stopMode == "17:00 opening candle"
                 rawStopBase := candDir > 0 ? sessOpenLow : sessOpenHigh
+            else if stopMode == "17:15 second candle"
+                rawStopBase := candDir > 0 ? nz(sess1715Low, sessOpenLow) : nz(sess1715High, sessOpenHigh)
             else if stopMode == "Session swing low/high"
                 if candDir > 0
                     rawStopBase := (not na(sessSwingLow) and entry > sessSwingLow and sessSwingLow <= candC1Wick) ? sessSwingLow : candC1Wick
@@ -319,8 +333,10 @@ if is15m and barstate.isconfirmed
                     alert(msg, alert.freq_once_per_bar_close)
 
 // ------------------ Stage 1: EARLY WARNING (intrabar Candle 3) --------------
+int curSessBarRt = (not na(sessDateKey) and sessDateKey == dateKey) ? sessBarCount + 1 : 0
 if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
      and bar_index >= 2 and inSession and inSession[1] and inSession[2]
+     and curSessBarRt >= (waitOneBar ? 3 : 2)
      and (na(earlyAlertBar) or earlyAlertBar != bar_index)
      and not (onlyFirst and not na(lastSignalDate) and lastSignalDate == dateKey)
     float minReq = math.max(minGapWidth, minGapAtr * nz(atr14, 0.0))
@@ -345,6 +361,8 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
         float eStopBase = eC1
         if stopMode == "17:00 opening candle"
             eStopBase := eDir > 0 ? sessOpenLow : sessOpenHigh
+        else if stopMode == "17:15 second candle"
+            eStopBase := eDir > 0 ? nz(sess1715Low, sessOpenLow) : nz(sess1715High, sessOpenHigh)
         else if stopMode == "Session swing low/high"
             eStopBase := eDir > 0 ? ((not na(sessSwingLow) and eEntry > sessSwingLow and sessSwingLow <= eC1) ? sessSwingLow : eC1) : ((not na(sessSwingHigh) and eEntry < sessSwingHigh and sessSwingHigh >= eC1) ? sessSwingHigh : eC1)
 
@@ -381,7 +399,10 @@ if barstate.islast
     string status = not is15m ? "USE 15m CHART" :
          inSession ? (onlyFirst and not na(lastSignalDate) and lastSignalDate == dateKey ?
              (not na(lastSkippedDate) and lastSkippedDate == dateKey ? "In session - skipped (SL filter)" : "In session - signal taken") : (hasEarlyNow ? "In session - EARLY WARN" : "In session - waiting")) : "Outside session"
-    string openRange = (not na(sessOpenLow) and not na(sessOpenHigh)) ? str.tostring(sessOpenLow, format.mintick) + " - " + str.tostring(sessOpenHigh, format.mintick) : "-"
+    bool use1715Lbl = stopMode == "17:15 second candle"
+    float refL = use1715Lbl ? nz(sess1715Low, sessOpenLow) : sessOpenLow
+    float refH = use1715Lbl ? nz(sess1715High, sessOpenHigh) : sessOpenHigh
+    string openRange = (not na(refL) and not na(refH)) ? str.tostring(refL, format.mintick) + " - " + str.tostring(refH, format.mintick) : "-"
     string titleStr  = "Asian FVG " + (useTightStretch ? str.tostring(tpR, "#.#") + "-" + str.tostring(stretchMaxR, "#.#") + "R" : str.tostring(tpR, "#.#") + "R")
     table.cell(tbl, 0, 0,  titleStr, text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 0,  status, text_color=not is15m ? color.red : (hasEarlyNow ? color.orange : color.yellow), text_size=size.small)
@@ -389,7 +410,7 @@ if barstate.islast
     table.cell(tbl, 1, 1,  lastDir == 0 ? "-" : (lastDir > 0 ? "LONG " : "SHORT ") + lastWhen, text_color=color.white, text_size=size.small)
     table.cell(tbl, 0, 2,  "Entry", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 2,  na(lastEntry) ? "-" : str.tostring(lastEntry, format.mintick), text_color=color.white, text_size=size.small)
-    table.cell(tbl, 0, 3,  "Stop (17:00)", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 3,  use1715Lbl ? "Stop (17:15)" : "Stop (17:00)", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 3,  na(lastStop) ? "-" : str.tostring(lastStop, format.mintick), text_color=color.red, text_size=size.small)
     table.cell(tbl, 0, 4,  "Target", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 4,  na(lastTarget) ? "-" : str.tostring(lastTarget, format.mintick) + (na(lastTpR) ? "" : " (" + str.tostring(lastTpR, "#.##") + "R)"), text_color=color.green, text_size=size.small)
@@ -401,7 +422,7 @@ if barstate.islast
     table.cell(tbl, 1, 7,  not showAgree or na(lastAgree) ? "-" : str.tostring(lastAgree) + "/3 (log only)", text_color=color.white, text_size=size.small)
     table.cell(tbl, 0, 8,  "Gap size", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 8,  na(lastGapAtr) ? "-" : str.tostring(lastGapAtr, "#.##") + " ATR (" + str.tostring(lastGapPts, format.mintick) + ") (log only)", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 0, 9,  "17:00 range", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 9,  use1715Lbl ? "17:15 range" : "17:00 range", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 9,  openRange, text_color=color.white, text_size=size.small)
     string sessDaysLbl = includeSunday ? "1700-2100:12345" : "1700-2100:2345"
     table.cell(tbl, 0, 10, "Session", text_color=color.white, text_size=size.small)

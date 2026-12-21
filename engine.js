@@ -210,6 +210,8 @@
     const maxGapAge = opts.maxGapAge ?? 192;
     const onlyFirst = opts.onlyFirst ?? true;
     const maxHoldBars = opts.maxHoldBars ?? 192;
+    const waitCandles = Number(opts.waitCandles ?? 0);
+    const stopCandle = opts.stopCandle || "1700";
     const feeRatePerSide = opts.feeRatePerSide ?? 0.0002;
     const atrPeriod = opts.atrPeriod ?? 14;
     const emaPeriod = opts.emaPeriod ?? 50;
@@ -423,6 +425,8 @@
     const morningCutoffHour = opts.morningCutoffHour !== undefined ? opts.morningCutoffHour : 6;
     const onlyFirst = opts.onlyFirst ?? true;
     const maxHoldBars = opts.maxHoldBars ?? 192;
+    const waitCandles = Number(opts.waitCandles ?? 0);
+    const stopCandle = opts.stopCandle || "1700";
     const feeRatePerSide = opts.feeRatePerSide ?? 0.0002;
     const atrPeriod = opts.atrPeriod ?? 14;
     const emaPeriod = opts.emaPeriod ?? 50;
@@ -439,8 +443,11 @@
     const signals = [];
     let lastSignalDate = null;
     let curSessDate = null;
+    let sessBarCount = 0;
     let sessOpenLow = NaN;
     let sessOpenHigh = NaN;
+    let sess1715Low = NaN;
+    let sess1715High = NaN;
     let sessSwingLow = NaN;
     let sessSwingHigh = NaN;
 
@@ -452,18 +459,26 @@
       if (inSess) {
         if (curSessDate !== vp.dateKey) {
           curSessDate = vp.dateKey;
+          sessBarCount = 0;
           sessOpenLow = bar.l;
           sessOpenHigh = bar.h;
+          sess1715Low = NaN;
+          sess1715High = NaN;
           sessSwingLow = bar.l;
           sessSwingHigh = bar.h;
         } else {
+          sessBarCount += 1;
+          if (sessBarCount === 1) {
+            sess1715Low = bar.l;
+            sess1715High = bar.h;
+          }
           sessSwingLow = Math.min(sessSwingLow, bar.l);
           sessSwingHigh = Math.max(sessSwingHigh, bar.h);
         }
       }
 
       const alreadyToday = onlyFirst && lastSignalDate !== null && lastSignalDate === vp.dateKey;
-      if (barIdx >= 2 && inSess && isInAsianSession(bars15m[barIdx - 1].t) && isInAsianSession(bars15m[barIdx - 2].t) && !alreadyToday) {
+      if (barIdx >= 2 && inSess && isInAsianSession(bars15m[barIdx - 1].t) && isInAsianSession(bars15m[barIdx - 2].t) && sessBarCount >= 2 + waitCandles && !alreadyToday) {
         const b2 = bars15m[barIdx - 2];
         const atrVal = atr14[barIdx];
         const minReq = Math.max(minGapWidth, minGapAtr * (Number.isFinite(atrVal) ? atrVal : 0));
@@ -486,7 +501,8 @@
 
         if (candDir !== 0) {
           const entry = bar.c;
-          const stopBase = candDir > 0 ? sessOpenLow : sessOpenHigh;
+          const use1715 = stopCandle === "1715" && Number.isFinite(sess1715Low) && Number.isFinite(sess1715High);
+          const stopBase = candDir > 0 ? (use1715 ? sess1715Low : sessOpenLow) : (use1715 ? sess1715High : sessOpenHigh);
           const stop = candDir > 0 ? stopBase - stopBuffer : stopBase + stopBuffer;
           const risk = candDir * (entry - stop);
           const stopTooWide = (maxStopAtr > 0 && Number.isFinite(atrVal) && atrVal > 0 && risk > maxStopAtr * atrVal)

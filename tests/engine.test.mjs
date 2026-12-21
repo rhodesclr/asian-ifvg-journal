@@ -254,3 +254,25 @@ test("runAsianFvgSimulation supports Tight-Stop Stretch and minStopAtr filter", 
   });
   assert.equal(resMinStop.signals.length, 0);
 });
+
+test("runAsianFvgSimulation waitCandles=1 skips 17:30 fakeout and stopCandle=1715 anchors SL to 17:15 bar", () => {
+  const t0 = Date.parse("2026-12-21T00:00:00Z"); // Sun 17:00 PT
+  const bars = [
+    makeBar(t0 + 0 * MIN15, 100, 101, 99, 100),  // 17:00 open candle (low=99)
+    makeBar(t0 + 1 * MIN15, 100, 103, 97, 102),  // 17:15 second candle (low=97)
+    makeBar(t0 + 2 * MIN15, 102, 106, 102, 105), // 17:30 immediate [17:00,17:15,17:30] bullish FVG -> skipped by waitCandles=1
+    makeBar(t0 + 3 * MIN15, 105, 109, 104, 108), // 17:45 [17:15,17:30,17:45] bullish FVG (104 > 103) -> taken!
+  ];
+  const res = runAsianFvgSimulation(bars, [], [], {
+    atrPeriod: 2,
+    minGapAtr: 0.1,
+    maxStopAtr: 4.0,
+    waitCandles: 1,
+    stopCandle: "1715",
+    feeRatePerSide: 0,
+  });
+  assert.equal(res.signals.length, 1);
+  assert.equal(res.signals[0].entry, 108);
+  assert.equal(res.signals[0].stop, 97); // 17:15 low, not 17:00 low (99)
+  assert.equal(res.signals[0].target, 130);
+});

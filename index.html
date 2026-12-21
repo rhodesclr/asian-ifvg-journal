@@ -6,7 +6,7 @@
   <title>Asian FVG 2R — Breakout Trading Journal &amp; Audit</title>
   <link rel="preconnect" href="https://api.fontshare.com">
   <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=jet-brains-mono@400,500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261220_strict1700">
+  <link rel="stylesheet" href="styles.css?v=20261220_v3">
 </head>
 <body>
   <header class="top">
@@ -34,6 +34,7 @@
   <nav class="tabs" aria-label="Views">
     <button data-tab="journal" class="on">Today's Trades</button>
     <button data-tab="history">Past Trades</button>
+    <button data-tab="skipped" id="skippedTabBtn">Archived Skips</button>
     <button data-tab="calendar">P&amp;L Calendar</button>
     <button data-tab="scanner">Live Breakout Scanner</button>
     <button data-tab="audit">Backtest Audit (xyz:)</button>
@@ -73,7 +74,7 @@
       <div id="earlyWarnBanner" class="banner early-banner" hidden></div>
 
       <div class="banner warn">
-        <strong>Paper-log first:</strong> Alerts &amp; trade outcomes sync automatically from Breakout for <strong>INTC</strong>, <strong>CRWV</strong>, and <strong>SILVER</strong>. Just click <strong>Entered</strong> or <strong>Didn't Enter</strong> on each row.
+        <strong>Paper-log first:</strong> Alerts &amp; trade outcomes sync automatically from Breakout for <strong>INTC</strong>, <strong>CRWV</strong>, <strong>SILVER</strong>, and <strong>GOLD</strong>. Just click <strong>✓ Entered</strong> (locks all numbers) or <strong>✕ Skip</strong> (archives to Archived Skips).
       </div>
 
       <!-- Auto-Synced Alerts & Trades Table -->
@@ -88,7 +89,6 @@
               <button data-d="ALL" class="on">All</button>
               <button data-d="PENDING">Needs Click</button>
               <button data-d="ENTERED">Entered</button>
-              <button data-d="SKIPPED">Skipped</button>
             </div>
             <select id="filterMarket">
               <option value="ALL">All Markets</option>
@@ -329,7 +329,6 @@
               <button data-d="ALL" class="on">All</button>
               <button data-d="PENDING">Needs Click</button>
               <button data-d="ENTERED">Entered</button>
-              <button data-d="SKIPPED">Skipped</button>
             </div>
             <select id="historyFilterMarket">
               <option value="ALL">All Markets</option>
@@ -360,6 +359,49 @@
               </tr>
             </thead>
             <tbody id="historyLogBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 1C: ARCHIVED SKIPS ==================== -->
+    <section id="tab-skipped" class="tab-panel">
+      <div class="card">
+        <div class="card-h">
+          <div>
+            <h2>Archived Skips</h2>
+            <p class="small muted">All skipped alerts are archived here · Click <strong>✕ Skip</strong> again or <strong>✓ Entered</strong> to move a row back</p>
+          </div>
+          <div class="toolbar">
+            <select id="skippedFilterMarket">
+              <option value="ALL">All Markets</option>
+              <option value="INTC">INTC</option>
+              <option value="CRWV">CRWV</option>
+              <option value="SILVER">SILVER</option>
+              <option value="GOLD">GOLD</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="log-tbl">
+            <thead>
+              <tr>
+                <th>Action / Mode</th>
+                <th>Time (PT)</th>
+                <th>Market</th>
+                <th>Entry / Fill</th>
+                <th>Stop</th>
+                <th>Target (R)</th>
+                <th>Risk $ (Acct)</th>
+                <th>Risk Qty (Copy)</th>
+                <th>Status</th>
+                <th>Net $ (After Fees)</th>
+                <th>Fee $</th>
+                <th>Actual R</th>
+                <th>Edit</th>
+              </tr>
+            </thead>
+            <tbody id="skippedLogBody"></tbody>
           </table>
         </div>
       </div>
@@ -456,9 +498,10 @@
             <p>Breakout's in-app chart widget cannot send custom Pine push alerts, so run the fixed indicator on TradingView using the exact same Hyperliquid HIP-3 (<code>HIP3XYZ</code>) perpetual feeds:</p>
             <table class="mini-tbl">
               <tr><th>Breakout Market</th><th>TradingView Ticker</th><th>Active Settings</th></tr>
-              <tr><td>INTC</td><td class="mono">HIP3XYZ:INTCUSDC.P</td><td class="mono">15m · Tight-Stop Stretch (2–3.5R) · Hold</td></tr>
-              <tr><td>CRWV</td><td class="mono">HIP3XYZ:CRWVUSDC.P</td><td class="mono">15m · Flat 2R · 6:00 a.m. Exit</td></tr>
-              <tr><td>SILVER</td><td class="mono">HIP3XYZ:SILVERUSDC.P</td><td class="mono">15m · Stretch (2–3.5R) + Min 1.2 ATR · Hold</td></tr>
+              <tr><td>INTC</td><td class="mono">HIP3XYZ:INTCUSDC.P</td><td class="mono">15m · 17:00 SL · Stretch (2–3.5R) · Hold</td></tr>
+              <tr><td>CRWV</td><td class="mono">HIP3XYZ:CRWVUSDC.P</td><td class="mono">15m · 17:00 SL · Flat 2R · 6:00 a.m. Exit</td></tr>
+              <tr><td>SILVER</td><td class="mono">HIP3XYZ:SILVERUSDC.P</td><td class="mono">15m · Wait 1 · 17:15 SL · Stretch (2–3.5R) + Min 1.2 ATR · Hold</td></tr>
+              <tr><td>GOLD</td><td class="mono">HIP3XYZ:GOLDUSDC.P</td><td class="mono">15m · Wait 1 · 17:15 SL · Stretch (2–3.5R) + Min 1.2 ATR · Hold</td></tr>
             </table>
             <ol class="steps-list">
               <li>Open each of the 3 charts on TradingView and set timeframe to <strong>15 minutes (15m)</strong>.</li>
@@ -496,9 +539,9 @@
     </section>
   </main>
 
-  <script src="engine.js?v=20261220_strict1700"></script>
-  <script src="data/backtest_results.js?v=20261220_strict1700"></script>
-  <script src="data/breakout_account.js?v=20261220_strict1700"></script>
-  <script src="app.js?v=20261220_strict1700"></script>
+  <script src="engine.js?v=20261220_v3"></script>
+  <script src="data/backtest_results.js?v=20261220_v3"></script>
+  <script src="data/breakout_account.js?v=20261220_v3"></script>
+  <script src="app.js?v=20261220_v3"></script>
 </body>
 </html>
