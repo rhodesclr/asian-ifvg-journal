@@ -4,6 +4,7 @@
   const Engine = window.IFVGEngine;
   const API_URL = "https://api.hyperliquid.xyz/info";
   const STORAGE_KEY = "asian_ifvg_journal_v1";
+  const AUTO_ACTIVE_START_DATEKEY = 20261220;
 
   const MARKET_LIMITS = {
     INTC:   { coin: "xyz:INTC",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P",   useStretch: true,  minStopAtr: 0.0, cutoff: null, ruleLabel: "Stretch 2.0-3.5R · Hold" },
@@ -23,9 +24,18 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed.trades)) {
+          const needPreTodayFix = !parsed.migratedPreTodaySkipped;
           parsed.trades.forEach((t) => {
             if (!t.decision) t.decision = t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED";
+            if (needPreTodayFix && t.decision === "PENDING") {
+              const dk = Number(t.dateKey);
+              const tDate = String(t.timePt || "").slice(0, 10);
+              if ((Number.isFinite(dk) && dk > 0 && dk < AUTO_ACTIVE_START_DATEKEY) || (tDate && tDate < "2026-12-20")) {
+                t.decision = "SKIPPED";
+              }
+            }
           });
+          parsed.migratedPreTodaySkipped = true;
           return parsed;
         }
       }
@@ -327,7 +337,7 @@
         state.trades.push({
           id: autoId,
           auto: true,
-          decision: "PENDING",
+          decision: Number(s.dateKey) < AUTO_ACTIVE_START_DATEKEY ? "SKIPPED" : "PENDING",
           mode: state.mode,
           market: marketKey,
           direction: s.direction,
