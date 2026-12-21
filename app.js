@@ -329,6 +329,9 @@
     const baseRiskUsd = Math.max(0, liveBalance * (riskPct / 100));
     const maxSafeUsd = Math.min(dailyRoomLeft / 2, maxDdRoomLeft / 3);
     const safeRiskUsd = Math.max(0, Math.min(baseRiskUsd, maxSafeUsd));
+    const effectiveRoomLeft = Math.min(dailyRoomLeft, maxDdRoomLeft);
+    const limitingFloorLbl = maxDdRoomLeft <= dailyRoomLeft ? "max DD left" : "daily left";
+    const safeStopsLeft = safeRiskUsd > 0 ? effectiveRoomLeft / safeRiskUsd : 0;
     const lossesLeftToday = baseRiskUsd > 0 ? dailyRoomLeft / baseRiskUsd : 0;
 
     return {
@@ -351,6 +354,9 @@
       toTargetUsd,
       baseRiskUsd,
       safeRiskUsd,
+      effectiveRoomLeft,
+      limitingFloorLbl,
+      safeStopsLeft,
       lossesLeftToday,
       resetCountdown,
     };
@@ -365,6 +371,11 @@
     const dailyBarCls = st.dailyUsedPct >= 75 ? "danger" : st.dailyUsedPct >= 45 ? "warn" : "ok";
     const ddBarCls = st.maxDdUsedPct >= 75 ? "danger" : st.maxDdUsedPct >= 45 ? "warn" : "ok";
     const riskWarn = st.safeRiskUsd < st.baseRiskUsd - 0.01;
+    const riskSubHtml = st.baseRiskUsd > st.effectiveRoomLeft
+      ? `1/3 of $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl} · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops left (${Number(state.riskPct || 0.45).toFixed(2)}% = $${st.baseRiskUsd.toFixed(2)} exceeds buffer)`
+      : (riskWarn
+        ? `Capped from <span class="copy-px mono" data-copy="${st.baseRiskUsd.toFixed(2)}" title="Click to copy $${st.baseRiskUsd.toFixed(2)}">$${st.baseRiskUsd.toFixed(2)}</span> · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}`
+        : `${Number(state.riskPct || 0.45).toFixed(2)}% of live balance · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> stops left in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}`);
 
     grid.innerHTML = `
       <div class="dd-card">
@@ -387,7 +398,7 @@
       <div class="dd-card">
         <div class="dd-lbl">Suggested Risk Per Trade</div>
         <div><button type="button" class="risk-pill ${riskWarn ? "warn" : "ok"} mono" data-copy="${st.safeRiskUsd.toFixed(2)}" title="Click to copy $${st.safeRiskUsd.toFixed(2)} suggested risk">${riskWarn ? "Safe " : ""}$${st.safeRiskUsd.toFixed(2)} <span class="copy-ico">⧉</span></button></div>
-        <div class="dd-sub">${riskWarn ? `Capped from <span class="copy-px mono" data-copy="${st.baseRiskUsd.toFixed(2)}" title="Click to copy $${st.baseRiskUsd.toFixed(2)}">$${st.baseRiskUsd.toFixed(2)}</span> to protect buffer` : `${Number(state.riskPct || 0.45).toFixed(2)}% of live balance`} · <strong>${st.lossesLeftToday.toFixed(1)}x</strong> 1R stops left today</div>
+        <div class="dd-sub">${riskSubHtml}</div>
       </div>
     `;
   }
@@ -573,7 +584,7 @@
     if (!Number.isFinite(qty) || qty <= 0) return "0";
     const dec = market === "SILVER" ? 1 : market === "GOLD" ? 4 : 2;
     const factor = 10 ** dec;
-    const floored = Math.floor(qty * factor) / factor;
+    const floored = Math.floor(qty * factor + 1e-9) / factor;
     return floored.toFixed(dec);
   }
 
@@ -1261,14 +1272,19 @@
           : sug.suggestedUsd;
         const sz = calcBreakoutSize(t, dispRiskUsd);
         const qtyStr = t.boQty > 0
-          ? formatBreakoutQty(t.market, Number(t.boQty))
+          ? (t.userCustomQty ? String(Number(Number(t.boQty).toFixed(4))) : formatBreakoutQty(t.market, Number(t.boQty)))
           : (isFrozen && t.lockedQty ? t.lockedQty : (sz ? formatBreakoutQty(t.market, sz.qty) : null));
         const notionalDisp = t.boQty > 0
           ? Math.round(Number(t.boQty) * Number(t.fill || t.entry || 0))
           : (isFrozen && t.lockedNotional != null ? t.lockedNotional : (sz ? Math.round(sz.notional) : 0));
-        const levDisp = isFrozen && t.lockedLev != null ? t.lockedLev : (sz ? sz.lev : 0);
-        const szStr = qtyStr
-          ? `<button type="button" class="copy-qty-btn mono" data-copy="${esc(qtyStr)}" title="Click to copy ${esc(qtyStr)} ${esc(t.market)} for Breakout">${esc(qtyStr)} <span class="copy-ico">⧉</span></button><span class="sub-1r">$${Number(notionalDisp).toLocaleString()} · ${Number(levDisp).toFixed(1)}x</span>`
+        const levDisp = t.boQty > 0 && boStatus.liveBalance > 0
+          ? ((Number(t.boQty) * Number(t.fill || t.entry || 0)) / boStatus.liveBalance)
+          : (isFrozen && t.lockedLev != null ? t.lockedLev : (sz ? sz.lev : 0));
+        const qtyRiskUsd = (Number(qtyStr) > 0 && Number(t.stop) > 0 && Number(t.fill || t.entry) > 0 && Math.abs(Number(t.fill || t.entry) - Number(t.stop)) > 0)
+          ? Number((Math.abs(Number(t.fill || t.entry) - Number(t.stop)) * Number(qtyStr)).toFixed(2))
+          : (dec === "ENTERED" ? res.riskDollars : dispRiskUsd);
+        const szStr = (qtyStr || dec === "ENTERED")
+          ? `<div class="px-cell"><input type="text" inputmode="decimal" class="qty-inline mono" data-act="edit-qty" data-id="${esc(t.id)}" value="${esc(qtyStr || "")}" placeholder="Qty" title="Position size (units/shares) — type your actual size"><button type="button" class="mini-copy" data-copy="${esc(qtyStr || "")}" title="Click to copy ${esc(qtyStr || "")} ${esc(t.market)}" ${qtyStr ? "" : "hidden"}>⧉</button></div><span class="sub-1r">${qtyRiskUsd > 0 ? `Risk $${qtyRiskUsd.toFixed(2)}` : ""}${notionalDisp > 0 ? ` · $${Number(notionalDisp).toLocaleString()} (${Number(levDisp).toFixed(1)}x)` : ""}</span>`
           : "-";
         const entryClean = fmtPrice(t.fill != null ? t.fill : t.entry);
         const stopClean = t.stop ? fmtPrice(t.stop) : null;
@@ -1419,13 +1435,43 @@
   });
 
     tbodyEl.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.target.matches('input[data-act="actual-usd"]') || e.target.matches('input[data-act="fee-usd"]') || e.target.matches('input[data-act="risk-usd"]') || e.target.matches('input[data-act="edit-entry"]') || e.target.matches('input[data-act="edit-stop"]') || e.target.matches('input[data-act="edit-target"]'))) {
+    if (e.key === "Enter" && (e.target.matches('input[data-act="actual-usd"]') || e.target.matches('input[data-act="fee-usd"]') || e.target.matches('input[data-act="risk-usd"]') || e.target.matches('input[data-act="edit-entry"]') || e.target.matches('input[data-act="edit-stop"]') || e.target.matches('input[data-act="edit-target"]') || e.target.matches('input[data-act="edit-qty"]'))) {
       e.preventDefault();
       e.target.blur();
     }
   });
 
     tbodyEl.addEventListener("change", (e) => {
+    const qtyInp = e.target.closest('input[data-act="edit-qty"]');
+    if (qtyInp) {
+      const t = state.trades.find((x) => x.id === qtyInp.dataset.id);
+      if (!t) return;
+      const cleaned = qtyInp.value.trim().replace(/[$,\s]/g, "");
+      if (!cleaned) {
+        delete t.userCustomQty;
+        t.boQty = null;
+        t.boActualRiskUsd = null;
+        if (!t.userCustomRisk) clearTradeLock(t);
+        if (t.decision === "ENTERED") freezeTradeOnEnter(t, null, true);
+        saveState();
+        renderAll();
+        return;
+      }
+      const num = Number(cleaned);
+      if (!Number.isFinite(num) || num <= 0) {
+        renderTradeTable();
+        return;
+      }
+      t.boQty = num;
+      t.userCustomQty = true;
+      delete t.userCustomRisk;
+      t.customRiskDollars = null;
+      recalcActualRiskFromBoQty(t);
+      t.lockedQty = String(Number(num.toFixed(4)));
+      saveState();
+      renderAll();
+      return;
+    }
     const pxInp = e.target.closest('input[data-act="edit-entry"], input[data-act="edit-stop"], input[data-act="edit-target"]');
     if (pxInp) {
       const t = state.trades.find((x) => x.id === pxInp.dataset.id);
@@ -2111,7 +2157,7 @@
           existingBo.timePt = st.timePt || existingBo.timePt;
           existingBo.dateKey = dk;
           existingBo.closedTs = st.closedTs || existingBo.closedTs;
-          if (Number(st.qty) > 0) existingBo.boQty = Number(st.qty);
+          if (!existingBo.userCustomQty && Number(st.qty) > 0) existingBo.boQty = Number(st.qty);
           if (!existingBo.userEditedPrices && Number(st.entry) > 0) {
             existingBo.entry = Number(st.entry);
             existingBo.fill = Number(st.entry);
@@ -2212,7 +2258,7 @@
       const boId = t.boMergedId || (t.id.startsWith("bo_live_") ? t.id.replace("bo_live_", "") : null);
       if (boId && snapTradeById.has(boId)) {
         const st = snapTradeById.get(boId);
-        if (Number(st.qty) > 0 && t.boQty !== Number(st.qty)) { t.boQty = Number(st.qty); changed = true; }
+        if (!t.userCustomQty && Number(st.qty) > 0 && t.boQty !== Number(st.qty)) { t.boQty = Number(st.qty); changed = true; }
         if (!t.userEditedPrices && Number(st.entry) > 0 && t.entry !== Number(st.entry)) { t.entry = Number(st.entry); t.fill = Number(st.entry); changed = true; }
         if (!t.userEditedPrices && Number(st.stop) > 0 && !t.stop) { t.stop = Number(st.stop); changed = true; }
         if (!t.userEditedPrices && Number(st.target) > 0 && !t.target) { t.target = Number(st.target); changed = true; }
