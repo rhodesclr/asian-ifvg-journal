@@ -32,7 +32,8 @@
   </header>
 
   <nav class="tabs" aria-label="Views">
-    <button data-tab="journal" class="on">Trade Journal &amp; Size Calc</button>
+    <button data-tab="journal" class="on">Today's Trades</button>
+    <button data-tab="history">Past Trades</button>
     <button data-tab="calendar">P&amp;L Calendar</button>
     <button data-tab="scanner">Live Breakout Scanner</button>
     <button data-tab="audit">Backtest Audit (xyz:)</button>
@@ -79,8 +80,8 @@
       <div class="card">
         <div class="card-h">
           <div>
-            <h2>Auto-Synced Alerts &amp; Trades</h2>
-            <p class="small muted">Sorted newest first · Click <strong>✓ Entered</strong> or <strong>✕ Skip</strong> · Click <strong>Risk Qty</strong> (or Entry/Stop/Target) to copy · Enter <strong>Net $ (After Fees)</strong> &amp; <strong>Fee $</strong></p>
+            <h2>Today's Alerts &amp; Trades</h2>
+            <p class="small muted">Showing today's Vancouver date &amp; open trades · Past days are on the <strong>Past Trades</strong> tab · Click <strong>Risk $</strong> or <strong>Risk Qty</strong> to copy</p>
           </div>
           <div class="toolbar">
             <div class="seg" id="decisionFilter">
@@ -313,6 +314,55 @@
           </div>
         </form>
       </details>
+    </section>
+
+    <!-- ==================== TAB 1B: PAST TRADES ==================== -->
+    <section id="tab-history" class="tab-panel">
+      <div class="card">
+        <div class="card-h">
+          <div>
+            <h2>Past Trades &amp; Alerts</h2>
+            <p class="small muted">Previous Vancouver days · Click <strong>✓ Entered</strong> or <strong>✕ Skip</strong> · Enter <strong>Net $ (After Fees)</strong> &amp; <strong>Fee $</strong></p>
+          </div>
+          <div class="toolbar">
+            <div class="seg" id="historyDecisionFilter">
+              <button data-d="ALL" class="on">All</button>
+              <button data-d="PENDING">Needs Click</button>
+              <button data-d="ENTERED">Entered</button>
+              <button data-d="SKIPPED">Skipped</button>
+            </div>
+            <select id="historyFilterMarket">
+              <option value="ALL">All Markets</option>
+              <option value="INTC">INTC</option>
+              <option value="CRWV">CRWV</option>
+              <option value="SILVER">SILVER</option>
+              <option value="GOLD">GOLD</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="log-tbl">
+            <thead>
+              <tr>
+                <th>Action / Mode</th>
+                <th>Time (PT)</th>
+                <th>Market</th>
+                <th>Entry / Fill</th>
+                <th>Stop</th>
+                <th>Target (R)</th>
+                <th>Risk $ (Acct)</th>
+                <th>Risk Qty (Copy)</th>
+                <th>Status</th>
+                <th>Net $ (After Fees)</th>
+                <th>Fee $</th>
+                <th>Actual R</th>
+                <th>Edit</th>
+              </tr>
+            </thead>
+            <tbody id="historyLogBody"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
 
     <!-- ==================== TAB 2: P&L CALENDAR ==================== -->

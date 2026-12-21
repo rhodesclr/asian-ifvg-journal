@@ -24,6 +24,7 @@
   let statsFilter = "ALL";
   let scopeFilter = "ENTERED";
   let decisionFilter = "ALL";
+  let historyDecisionFilter = "ALL";
   const nowVpInit = Engine.vancouverParts(Date.now());
   let calYear = nowVpInit.year;
   let calMonth = nowVpInit.month - 1;
@@ -794,6 +795,15 @@
     });
   });
   $("filterMarket").addEventListener("change", renderAll);
+  document.querySelectorAll("#historyDecisionFilter button").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("#historyDecisionFilter button").forEach((x) => x.classList.remove("on"));
+      b.classList.add("on");
+      historyDecisionFilter = b.dataset.d;
+      renderTradeTable();
+    });
+  });
+  if ($("historyFilterMarket")) $("historyFilterMarket").addEventListener("change", renderTradeTable);
 
   function renderAll() {
     const filteredForStats = state.trades.filter((t) => {
@@ -1055,6 +1065,8 @@
 
   function renderTradeTable() {
     const mktFilter = $("filterMarket").value;
+    const historyMktFilter = $("historyFilterMarket") ? $("historyFilterMarket").value : "ALL";
+    const todayIso = Engine.vancouverParts(Date.now()).label.slice(0, 10);
     const calBar = $("calFilterBar");
     if (calBar) {
       if (selectedCalDate) {
@@ -1064,22 +1076,32 @@
         calBar.hidden = true;
       }
     }
-    const rows = state.trades.filter((t) => {
+    const todayRows = state.trades.filter((t) => {
+      const isTodayOrOpen = getTradeDateIso(t) === todayIso || t.outcome === "OPEN";
+      if (!isTodayOrOpen) return false;
       const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
       const decOk = decisionFilter === "ALL" || dec === decisionFilter;
       const modeOk = statsFilter === "ALL" || t.mode === statsFilter;
       const mktOk = mktFilter === "ALL" || t.market === mktFilter;
       return decOk && modeOk && mktOk;
     });
-    const tbody = $("tradeLogBody");
-    if (rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="13" class="muted" style="text-align:center;padding:18px">No alerts match this filter yet. Click Sync Now above or switch filters.</td></tr>`;
-      return;
-    }
+    const historyRows = state.trades.filter((t) => {
+      const isTodayOrOpen = getTradeDateIso(t) === todayIso || t.outcome === "OPEN";
+      if (isTodayOrOpen) return false;
+      const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
+      const decOk = historyDecisionFilter === "ALL" || dec === historyDecisionFilter;
+      const modeOk = statsFilter === "ALL" || t.mode === statsFilter;
+      const mktOk = historyMktFilter === "ALL" || t.market === historyMktFilter;
+      return decOk && modeOk && mktOk;
+    });
 
     const boStatus = computeBreakoutStatus();
     const acctRiskPct = Number(state.riskPct || 0.45);
-    tbody.innerHTML = rows
+    const renderRowsHtml = (rows, emptyMsg) => {
+      if (rows.length === 0) {
+        return `<tr><td colspan="13" class="muted" style="text-align:center;padding:18px">${emptyMsg}</td></tr>`;
+      }
+      return rows
       .map((t) => {
         const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
         const res = computeTradeResult(t);
@@ -1136,9 +1158,16 @@
         </tr>`;
       })
       .join("");
+    };
+    $("tradeLogBody").innerHTML = renderRowsHtml(todayRows, "No alerts or open trades for today yet. Past days are on the Past Trades tab.");
+    if ($("historyLogBody")) {
+      $("historyLogBody").innerHTML = renderRowsHtml(historyRows, "No past trades match this filter.");
+    }
   }
 
-  $("tradeLogBody").addEventListener("click", (e) => {
+  function bindTradeTableEvents(tbodyEl) {
+    if (!tbodyEl) return;
+    tbodyEl.addEventListener("click", (e) => {
     const copyEl = e.target.closest("[data-copy]");
     if (copyEl) {
       const val = copyEl.dataset.copy;
@@ -1218,14 +1247,14 @@
     }
   });
 
-  $("tradeLogBody").addEventListener("keydown", (e) => {
+    tbodyEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.target.matches('input[data-act="actual-usd"]') || e.target.matches('input[data-act="fee-usd"]') || e.target.matches('input[data-act="risk-usd"]'))) {
       e.preventDefault();
       e.target.blur();
     }
   });
 
-  $("tradeLogBody").addEventListener("change", (e) => {
+    tbodyEl.addEventListener("change", (e) => {
     const feeInp = e.target.closest('input[data-act="fee-usd"]');
     if (feeInp) {
       const t = state.trades.find((x) => x.id === feeInp.dataset.id);
@@ -1315,6 +1344,9 @@
     saveState();
     renderAll();
   });
+  }
+  bindTradeTableEvents($("tradeLogBody"));
+  bindTradeTableEvents($("historyLogBody"));
 
   // -------------------- Export / Import --------------------
   $("exportCsvBtn").addEventListener("click", () => {
