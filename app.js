@@ -1090,8 +1090,8 @@
           ? `<button type="button" class="copy-qty-btn mono" data-copy="${esc(qtyStr)}" title="Click to copy ${esc(qtyStr)} ${esc(t.market)} for Breakout">${esc(qtyStr)} <span class="copy-ico">⧉</span></button><span class="sub-1r">$${Math.round(sz.notional).toLocaleString()} · ${sz.lev.toFixed(1)}x</span>`
           : "-";
         const riskCellHtml = sug.reason
-          ? `<span class="risk-pill warn">Safe $${sug.suggestedUsd.toFixed(2)}</span><span class="sub-1r">${acctRiskPct}% = $${sug.baseUsd.toFixed(2)} (${esc(sug.reason)})</span>`
-          : `<span class="risk-pill ok">$${sug.suggestedUsd.toFixed(2)}</span><span class="sub-1r">${acctRiskPct}% of $${Math.round(boStatus.liveBalance).toLocaleString()}</span>`;
+          ? `<button type="button" class="risk-pill warn mono" data-copy="${sug.suggestedUsd.toFixed(2)}" title="Click to copy $${sug.suggestedUsd.toFixed(2)} safe risk">Safe $${sug.suggestedUsd.toFixed(2)} <span class="copy-ico">⧉</span></button><span class="sub-1r">${acctRiskPct}% = <span class="copy-px" data-copy="${sug.baseUsd.toFixed(2)}" title="Click to copy $${sug.baseUsd.toFixed(2)}">$${sug.baseUsd.toFixed(2)}</span> (${esc(sug.reason)})</span>`
+          : `<button type="button" class="risk-pill ok mono" data-copy="${sug.suggestedUsd.toFixed(2)}" title="Click to copy $${sug.suggestedUsd.toFixed(2)} risk">$${sug.suggestedUsd.toFixed(2)} <span class="copy-ico">⧉</span></button><span class="sub-1r">${acctRiskPct}% of $${Math.round(boStatus.liveBalance).toLocaleString()}</span>`;
         const entryClean = fmtPrice(t.entry);
         const stopClean = t.stop ? fmtPrice(t.stop) : null;
         const tgtClean = t.target ? fmtPrice(t.target) : null;
@@ -1146,12 +1146,12 @@
         if (!ok) return;
         const origHtml = copyEl.innerHTML;
         copyEl.classList.add("copied");
-        if (copyEl.classList.contains("copy-qty-btn")) {
+        if (copyEl.classList.contains("copy-qty-btn") || copyEl.classList.contains("risk-pill")) {
           copyEl.innerHTML = `✓ Copied ${esc(val)}`;
         }
         setTimeout(() => {
           copyEl.classList.remove("copied");
-          if (copyEl.classList.contains("copy-qty-btn")) copyEl.innerHTML = origHtml;
+          if (copyEl.classList.contains("copy-qty-btn") || copyEl.classList.contains("risk-pill")) copyEl.innerHTML = origHtml;
         }, 1200);
       });
       return;
