@@ -13,6 +13,13 @@
     GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   useStretch: true,  minStopAtr: 0.0, cutoff: 6,    ruleLabel: "Stretch 2.0-3.5R · 6:00 a.m. Exit" },
   };
 
+  const BREAKOUT_PLANS = {
+    classic1: { name: "1-Step Classic", dailyPct: 3, maxDdPct: 6, targetPct: 10 },
+    pro1:     { name: "1-Step Pro",     dailyPct: 3, maxDdPct: 5, targetPct: 12 },
+    turbo1:   { name: "1-Step Turbo",   dailyPct: 3, maxDdPct: 3, targetPct: 9 },
+    step2:    { name: "2-Step",         dailyPct: 4, maxDdPct: 6, targetPct: 10 },
+  };
+
   let state = loadState();
   let statsFilter = "ALL";
   let scopeFilter = "ENTERED";
@@ -28,6 +35,9 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed.trades)) {
+          if (!parsed.boPlan) parsed.boPlan = "classic1";
+          if (!Number.isFinite(Number(parsed.boBalanceOffset))) parsed.boBalanceOffset = 0;
+          if (!Array.isArray(parsed.importedTradeIds)) parsed.importedTradeIds = [];
           const needPreTodayFix = !parsed.migratedPreTodaySkipped;
           parsed.trades.forEach((t) => {
             if (!t.decision) t.decision = t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED";
@@ -46,6 +56,9 @@
     } catch (_) {}
     return {
       mode: "PAPER",
+      boPlan: "classic1",
+      boBalanceOffset: 0,
+      importedTradeIds: [],
       acctSize: 2500,
       riskPct: 0.45,
       feePct: 0.02,
@@ -242,11 +255,147 @@
   });
 
   // -------------------- Trade CRUD & Metrics --------------------
+  function getBreakoutWindowInfo(nowMs = Date.now()) {
+    const d = new Date(nowMs);
+    let winStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 30, 0, 0);
+    if (nowMs < winStart) winStart -= 86400_000;
+    const nextReset = winStart + 86400_000;
+    const minsLeft = Math.max(0, Math.round((nextReset - nowMs) / 60_000));
+    return {
+      winStart,
+      nextReset,
+      resetCountdown: `${Math.floor(minsLeft / 60)}h ${minsLeft % 60}m`,
+    };
+  }
+
+  function getTradeTimestampMs(t) {
+    if (t.closedTs && Number.isFinite(Number(t.closedTs))) return Number(t.closedTs);
+    if (t.timePt && /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(t.timePt)) {
+      return Date.parse(t.timePt.slice(0, 16).replace(" ", "T") + ":00-07:00") + 15 * 60_000;
+    }
+    const dk = String(t.dateKey || "");
+    if (dk.length === 8) {
+      return Date.parse(`${dk.slice(0, 4)}-${dk.slice(4, 6)}-${dk.slice(6, 8)}T18:00:00-07:00`);
+    }
+    return 0;
+  }
+
+  function computeBreakoutStatus() {
+    const plan = BREAKOUT_PLANS[state.boPlan] || BREAKOUT_PLANS.classic1;
+    const startAcct = Number(state.acctSize || 2500);
+    const { winStart, resetCountdown } = getBreakoutWindowInfo(Date.now());
+    let totalEnteredPnl = 0;
+    let todayPnl = 0;
+
+    for (const t of state.trades) {
+      const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
+      if (dec !== "ENTERED") continue;
+      if (statsFilter !== "ALL" && t.mode !== statsFilter) continue;
+      const res = computeTradeResult(t);
+      if (res.netDollars == null || !Number.isFinite(res.netDollars)) continue;
+      totalEnteredPnl += res.netDollars;
+      if (getTradeTimestampMs(t) >= winStart) {
+        todayPnl += res.netDollars;
+      }
+    }
+
+    const offset = Number(state.boBalanceOffset || 0);
+    const liveBalance = startAcct + offset + totalEnteredPnl;
+    const dayResetBalance = liveBalance - todayPnl;
+    const dailyLimitUsd = Math.max(0, dayResetBalance * (plan.dailyPct / 100));
+    const hasFloorOverrides = state.boFloorWindowStart === winStart;
+    const dailyFloor = hasFloorOverrides && Number.isFinite(Number(state.boDailyFloorOverride))
+      ? Number(state.boDailyFloorOverride)
+      : dayResetBalance - dailyLimitUsd;
+    const dailyRoomLeft = Math.max(0, liveBalance - dailyFloor);
+    const dailyUsedUsd = Math.max(0, (dailyFloor + dailyLimitUsd) - liveBalance);
+    const dailyUsedPct = dailyLimitUsd > 0 ? Math.min(100, (100 * dailyUsedUsd) / dailyLimitUsd) : 0;
+
+    const maxDdUsd = Math.max(0, startAcct * (plan.maxDdPct / 100));
+    const staticFloor = Number.isFinite(Number(state.boStaticFloorOverride))
+      ? Number(state.boStaticFloorOverride)
+      : startAcct - maxDdUsd;
+    const maxDdRoomLeft = Math.max(0, liveBalance - staticFloor);
+    const maxDdUsedUsd = Math.max(0, startAcct - liveBalance);
+    const maxDdUsedPct = maxDdUsd > 0 ? Math.min(100, (100 * maxDdUsedUsd) / maxDdUsd) : 0;
+
+    const targetUsd = startAcct * (1 + plan.targetPct / 100);
+    const toTargetUsd = Math.max(0, targetUsd - liveBalance);
+
+    const riskPct = Number(state.riskPct || 0.45);
+    const baseRiskUsd = Math.max(0, liveBalance * (riskPct / 100));
+    const maxSafeUsd = Math.min(dailyRoomLeft / 2, maxDdRoomLeft / 3);
+    const safeRiskUsd = Math.max(0, Math.min(baseRiskUsd, maxSafeUsd));
+    const lossesLeftToday = baseRiskUsd > 0 ? dailyRoomLeft / baseRiskUsd : 0;
+
+    return {
+      plan,
+      startAcct,
+      totalEnteredPnl,
+      offset,
+      liveBalance,
+      todayPnl,
+      dayResetBalance,
+      dailyLimitUsd,
+      dailyFloor,
+      dailyRoomLeft,
+      dailyUsedPct,
+      maxDdUsd,
+      staticFloor,
+      maxDdRoomLeft,
+      maxDdUsedPct,
+      targetUsd,
+      toTargetUsd,
+      baseRiskUsd,
+      safeRiskUsd,
+      lossesLeftToday,
+      resetCountdown,
+    };
+  }
+
+  function renderBreakoutGuard() {
+    const grid = $("boDrawdownGrid");
+    if (!grid) return;
+    const st = computeBreakoutStatus();
+    const pnlSign = st.liveBalance - st.startAcct >= 0 ? "+" : "-";
+    const pnlAbs = Math.abs(st.liveBalance - st.startAcct).toFixed(2);
+    const dailyBarCls = st.dailyUsedPct >= 75 ? "danger" : st.dailyUsedPct >= 45 ? "warn" : "ok";
+    const ddBarCls = st.maxDdUsedPct >= 75 ? "danger" : st.maxDdUsedPct >= 45 ? "warn" : "ok";
+    const riskWarn = st.safeRiskUsd < st.baseRiskUsd - 0.01;
+
+    grid.innerHTML = `
+      <div class="dd-card">
+        <div class="dd-lbl">Live Balance (${esc(st.plan.name)})</div>
+        <div class="dd-val ${st.liveBalance >= st.startAcct ? "good" : "bad"}">$${st.liveBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+        <div class="dd-sub">Net: <strong class="${st.liveBalance >= st.startAcct ? "good" : "bad"}">${pnlSign}$${pnlAbs}</strong> · Target ($${st.targetUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}): <strong>$${st.toTargetUsd.toFixed(2)} left</strong></div>
+      </div>
+      <div class="dd-card">
+        <div class="dd-lbl">Daily Loss Buffer (${st.plan.dailyPct}% · resets 17:30 PT)</div>
+        <div class="dd-val ${st.dailyRoomLeft > st.baseRiskUsd * 2 ? "good" : "bad"}">$${st.dailyRoomLeft.toFixed(2)} left</div>
+        <div class="dd-meter"><div class="dd-bar ${dailyBarCls}" style="width:${st.dailyUsedPct.toFixed(1)}%"></div></div>
+        <div class="dd-sub">Floor: $${st.dailyFloor.toFixed(2)} · Today: ${st.todayPnl >= 0 ? "+" : "-"}$${Math.abs(st.todayPnl).toFixed(2)} · Reset in ${st.resetCountdown}</div>
+      </div>
+      <div class="dd-card">
+        <div class="dd-lbl">Max Static Drawdown (${st.plan.maxDdPct}%)</div>
+        <div class="dd-val ${st.maxDdRoomLeft > st.baseRiskUsd * 3 ? "good" : "bad"}">$${st.maxDdRoomLeft.toFixed(2)} left</div>
+        <div class="dd-meter"><div class="dd-bar ${ddBarCls}" style="width:${st.maxDdUsedPct.toFixed(1)}%"></div></div>
+        <div class="dd-sub">Permanent floor: $${st.staticFloor.toFixed(2)} (${st.maxDdUsedPct.toFixed(1)}% used)</div>
+      </div>
+      <div class="dd-card">
+        <div class="dd-lbl">Money To Risk Next Trade</div>
+        <div class="dd-val ${riskWarn ? "warn-txt" : "good"}">$${st.safeRiskUsd.toFixed(2)}</div>
+        <div class="dd-sub">${riskWarn ? `Capped from $${st.baseRiskUsd.toFixed(2)} to protect buffer` : `${Number(state.riskPct || 0.45).toFixed(2)}% of live balance`} · <strong>${st.lossesLeftToday.toFixed(1)}x</strong> 1R stops left today</div>
+      </div>
+    `;
+  }
+
   function getTradeRiskDollars(t) {
     if (t.customRiskDollars != null && t.customRiskDollars !== "" && Number.isFinite(Number(t.customRiskDollars)) && Number(t.customRiskDollars) > 0) {
       return Number(t.customRiskDollars);
     }
-    return Number(t.acctSize || state.acctSize || 2500) * (Number(t.riskPct || state.riskPct || 0.45) / 100);
+    const baseAcct = Number(t.acctSize || state.acctSize || 2500);
+    const liveBal = t.acctSize ? baseAcct : Math.max(100, baseAcct + Number(state.boBalanceOffset || 0));
+    return liveBal * (Number(t.riskPct || state.riskPct || 0.45) / 100);
   }
 
   function computeTradeResult(t) {
@@ -638,6 +787,7 @@
     }, ["<=0.40", ">0.40"]);
 
     renderCalendar(filteredForStats);
+    renderBreakoutGuard();
     renderTradeTable();
   }
 
@@ -1359,9 +1509,155 @@
     }
   });
 
-  $("acctSize").addEventListener("input", () => { updateSizeCalc(); renderTradeTable(); });
-  $("riskPct").addEventListener("input", () => { updateSizeCalc(); renderTradeTable(); });
-  $("feePct").addEventListener("input", () => { updateSizeCalc(); renderTradeTable(); });
+  function parseCsvRows(text) {
+    const rows = [];
+    let row = [], cell = "", inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') inQuotes = false;
+        else cell += ch;
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === ",") { row.push(cell.trim()); cell = ""; }
+        else if (ch === "\n" || ch === "\r") {
+          if (ch === "\r" && text[i + 1] === "\n") i++;
+          row.push(cell.trim());
+          if (row.some((c) => c !== "")) rows.push(row);
+          row = []; cell = "";
+        } else cell += ch;
+      }
+    }
+    row.push(cell.trim());
+    if (row.some((c) => c !== "")) rows.push(row);
+    return rows;
+  }
+
+  function normBreakoutSym(raw) {
+    return String(raw || "").toUpperCase().replace(/^HIP3XYZ:/, "").replace(/^XYZ:/, "").replace(/USDC\.P$|USDT\.P$|USD$|USDC$|USDT$/, "").replace(/-PERP$|-USD$/, "").trim();
+  }
+
+  $("importBreakoutCsv")?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const rows = parseCsvRows(String(reader.result || ""));
+        if (rows.length < 2) throw new Error("Empty CSV file");
+        const hdr = rows[0].map((h) => h.toLowerCase());
+        const col = (...names) => hdr.findIndex((h) => names.some((n) => h.includes(n)));
+        const iMkt = col("market", "symbol");
+        const iSide = col("side");
+        const iPx = col("price");
+        const iTime = col("date", "time");
+        const iPnl = col("settled p&l", "realized", "pnl");
+        const iFee = col("fee");
+        const iTid = col("trade id", "id");
+        if (iMkt < 0 || iPnl < 0) throw new Error("Not a Breakout trades.csv file");
+
+        const seenIds = new Set(state.importedTradeIds || []);
+        const grouped = new Map();
+        let newFills = 0;
+
+        for (let r = 1; r < rows.length; r++) {
+          const cols = rows[r];
+          const tid = iTid >= 0 ? cols[iTid] : `${r}_${cols[iTime]}_${cols[iMkt]}`;
+          if (tid && seenIds.has(tid)) continue;
+          const mkt = normBreakoutSym(cols[iMkt]);
+          const tsMs = iTime >= 0 ? Date.parse(cols[iTime]) : Date.now();
+          const vp = Engine.vancouverParts(Number.isFinite(tsMs) ? tsMs : Date.now());
+          const pnl = Number(String(cols[iPnl] || "0").replace(/[$,\s]/g, "")) || 0;
+          const fee = Math.abs(Number(String(iFee >= 0 ? cols[iFee] : "0").replace(/[$,\s]/g, "")) || 0);
+          const px = iPx >= 0 ? Number(String(cols[iPx] || "0").replace(/[$,\s]/g, "")) : 0;
+          const side = iSide >= 0 ? String(cols[iSide] || "").toUpperCase() : "";
+          const gKey = `${mkt}_${vp.dateKey}`;
+          if (!grouped.has(gKey)) grouped.set(gKey, { mkt, vp, pnl: 0, fee: 0, px, side, tsMs: Number.isFinite(tsMs) ? tsMs : Date.now() });
+          const g = grouped.get(gKey);
+          g.pnl += pnl;
+          g.fee += fee;
+          if (px > 0) g.px = px;
+          if (tid) seenIds.add(tid);
+          newFills++;
+        }
+
+        let syncedTrades = 0;
+        for (const g of grouped.values()) {
+          if (Math.abs(g.pnl) < 1e-6 && g.fee === 0) continue;
+          const netAfterFees = Number((g.pnl - g.fee).toFixed(2));
+          const feeRounded = Number(g.fee.toFixed(2));
+          const autoMatch = state.trades.find((t) => t.id === `auto_${g.mkt}_${g.vp.dateKey}`);
+          if (autoMatch) {
+            autoMatch.decision = "ENTERED";
+            autoMatch.mode = "LIVE";
+            autoMatch.actualNetDollars = netAfterFees;
+            autoMatch.actualFeeDollars = feeRounded;
+            autoMatch.outcome = netAfterFees >= 0 ? "WIN" : "LOSS";
+            autoMatch.userLockedOutcome = true;
+            autoMatch.closedTs = g.tsMs;
+          } else {
+            state.trades.unshift({
+              id: `bo_${g.mkt}_${g.vp.dateKey}_${Date.now()}`,
+              auto: false,
+              decision: "ENTERED",
+              mode: "LIVE",
+              market: g.mkt,
+              direction: g.side.includes("SELL") || g.side.includes("SHORT") ? "SHORT" : "LONG",
+              timePt: g.vp.label,
+              dateKey: g.vp.dateKey,
+              closedTs: g.tsMs,
+              entry: g.px || 0,
+              fill: g.px || 0,
+              stop: 0,
+              target: 0,
+              emaAgree: 0,
+              outcome: netAfterFees >= 0 ? "WIN" : "LOSS",
+              actualNetDollars: netAfterFees,
+              actualFeeDollars: feeRounded,
+              notes: "Imported from Breakout trades.csv",
+            });
+          }
+          syncedTrades++;
+        }
+
+        state.importedTradeIds = [...seenIds];
+        saveState();
+        renderAll();
+        if ($("autoSyncStatus")) {
+          $("autoSyncStatus").textContent = `Breakout CSV imported: ${newFills} fills -> ${syncedTrades} trade(s) synced`;
+        }
+      } catch (err) {
+        alert(`Breakout CSV import failed: ${err.message}`);
+      }
+      e.target.value = "";
+    };
+    reader.readAsText(file);
+  });
+
+  $("boPlan")?.addEventListener("change", () => {
+    state.boPlan = $("boPlan").value;
+    saveState();
+    renderAll();
+  });
+  $("boExactBal")?.addEventListener("change", () => {
+    const raw = $("boExactBal").value.trim();
+    if (!raw) {
+      state.boBalanceOffset = 0;
+    } else {
+      const targetBal = Number(raw);
+      if (Number.isFinite(targetBal)) {
+        const cur = computeBreakoutStatus();
+        state.boBalanceOffset = Number((targetBal - cur.startAcct - cur.totalEnteredPnl).toFixed(2));
+      }
+    }
+    saveState();
+    renderAll();
+  });
+
+  $("acctSize").addEventListener("input", () => { updateSizeCalc(); renderBreakoutGuard(); renderTradeTable(); });
+  $("riskPct").addEventListener("input", () => { updateSizeCalc(); renderBreakoutGuard(); renderTradeTable(); });
+  $("feePct").addEventListener("input", () => { updateSizeCalc(); renderBreakoutGuard(); renderTradeTable(); });
 
   $("calPrevBtn")?.addEventListener("click", () => {
     calMonth--;
@@ -1393,12 +1689,80 @@
     }
   });
 
+  function applyBreakoutLiveSnapshot() {
+    const snap = window.BREAKOUT_LIVE_ACCOUNT;
+    if (!snap || !snap.syncedAt || snap.syncedAt === state.lastBreakoutAccountSync) return;
+    if (snap.plan && BREAKOUT_PLANS[snap.plan]) state.boPlan = snap.plan;
+    if (snap.startAcct && Number(snap.startAcct) > 0) state.acctSize = Number(snap.startAcct);
+
+    if (Array.isArray(snap.trades)) {
+      for (const st of snap.trades) {
+        const mkt = normBreakoutSym(st.market);
+        const dk = Number(st.dateKey);
+        const autoMatch = state.trades.find((t) => t.id === `auto_${mkt}_${dk}`);
+        const netUsd = Number(st.actualNetDollars);
+        const feeUsd = st.actualFeeDollars != null ? Math.abs(Number(st.actualFeeDollars)) : null;
+        if (autoMatch) {
+          autoMatch.decision = "ENTERED";
+          autoMatch.mode = "LIVE";
+          if (Number.isFinite(netUsd)) {
+            autoMatch.actualNetDollars = netUsd;
+            autoMatch.outcome = netUsd >= 0 ? "WIN" : "LOSS";
+            autoMatch.userLockedOutcome = true;
+          }
+          if (feeUsd != null && Number.isFinite(feeUsd)) autoMatch.actualFeeDollars = feeUsd;
+          if (st.closedTs) autoMatch.closedTs = st.closedTs;
+        } else {
+          const bid = `bo_live_${mkt}_${dk}_${st.id || ""}`;
+          if (!state.trades.some((t) => t.id === bid)) {
+            state.trades.unshift({
+              id: bid,
+              auto: false,
+              decision: "ENTERED",
+              mode: "LIVE",
+              market: mkt,
+              direction: st.direction || "LONG",
+              timePt: st.timePt || Engine.vancouverParts(st.closedTs || Date.now()).label,
+              dateKey: dk,
+              closedTs: st.closedTs || Date.now(),
+              entry: Number(st.entry || 0),
+              fill: Number(st.entry || 0),
+              stop: Number(st.stop || 0),
+              target: Number(st.target || 0),
+              emaAgree: 0,
+              outcome: Number.isFinite(netUsd) ? (netUsd >= 0 ? "WIN" : "LOSS") : "OPEN",
+              actualNetDollars: Number.isFinite(netUsd) ? netUsd : null,
+              actualFeeDollars: feeUsd,
+              notes: "Synced from Breakout account",
+            });
+          }
+        }
+      }
+    }
+
+    if (snap.liveBalance != null && Number.isFinite(Number(snap.liveBalance))) {
+      const cur = computeBreakoutStatus();
+      state.boBalanceOffset = Number((Number(snap.liveBalance) - cur.startAcct - cur.totalEnteredPnl).toFixed(2));
+    }
+    if (snap.dailyFloor != null && Number.isFinite(Number(snap.dailyFloor))) {
+      state.boFloorWindowStart = getBreakoutWindowInfo(Date.parse(snap.syncedAt) || Date.now()).winStart;
+      state.boDailyFloorOverride = Number(snap.dailyFloor);
+    }
+    if (snap.staticFloor != null && Number.isFinite(Number(snap.staticFloor))) {
+      state.boStaticFloorOverride = Number(snap.staticFloor);
+    }
+    state.lastBreakoutAccountSync = snap.syncedAt;
+    saveState();
+  }
+
   // Init
   syncModeUI();
+  seedFromEmbeddedAudit();
+  applyBreakoutLiveSnapshot();
+  if ($("boPlan")) $("boPlan").value = state.boPlan || "classic1";
   $("acctSize").value = state.acctSize;
   $("riskPct").value = state.riskPct;
   $("feePct").value = state.feePct;
-  seedFromEmbeddedAudit();
   updateClock();
   setInterval(updateClock, 1000);
   updateSizeCalc();

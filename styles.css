@@ -289,3 +289,22 @@ input.usd-inline.bad { color: var(--bad); border-color: rgba(240, 96, 91, 0.4); 
 .cal-open-dot { font-size: 9px; padding: 1px 5px; border-radius: 999px; background: rgba(246, 193, 119, 0.2); color: var(--warn); }
 .cal-usd { font-size: 14px; font-weight: 700; line-height: 1.15; }
 .cal-meta { font-size: 11px; color: var(--muted); line-height: 1.25; }
+
+.sync-bar-wrap { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.sync-bar-wrap .sync-bar { padding: 0; }
+.bo-controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.bo-dd-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 960px) { .bo-dd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .bo-dd-grid { grid-template-columns: 1fr; } }
+.dd-card {
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 9px 11px; display: flex; flex-direction: column; gap: 4px;
+}
+.dd-lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+.dd-val { font-size: 16px; font-weight: 700; font-family: var(--mono); }
+.dd-sub { font-size: 11px; color: var(--muted); line-height: 1.3; }
+.dd-meter { height: 5px; border-radius: 999px; background: var(--surface-3); overflow: hidden; margin-top: 2px; }
+.dd-bar { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+.dd-bar.ok { background: var(--good); }
+.dd-bar.warn { background: var(--warn); }
+.dd-bar.danger { background: var(--bad); }
