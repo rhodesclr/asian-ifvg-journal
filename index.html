@@ -41,192 +41,39 @@
   <main>
     <!-- ==================== TAB 1: JOURNAL ==================== -->
     <section id="tab-journal" class="tab-panel active">
+      <div class="card sync-bar">
+        <div class="sync-left">
+          <span class="badge in" id="autoSyncDot">AUTO-SYNC</span>
+          <span id="autoSyncStatus" class="small mono">Syncing Breakout live (every 60s)…</span>
+          <button id="syncNowBtn" class="btn sm primary" type="button">Sync Now</button>
+        </div>
+        <div class="calc-inputs">
+          <label class="inline-lbl">Acct $<input id="acctSize" type="number" value="2500" min="100" step="500" class="mono"></label>
+          <label class="inline-lbl">Risk %<input id="riskPct" type="number" value="0.45" min="0.05" max="5" step="0.05" class="mono"></label>
+          <label class="inline-lbl">Fee/side %<input id="feePct" type="number" value="0.02" min="0" max="0.2" step="0.005" class="mono"></label>
+        </div>
+      </div>
+
+      <div id="earlyWarnBanner" class="banner early-banner" hidden></div>
+
       <div class="banner warn">
-        <strong>Paper-log first:</strong> Full-year Breakout audit (net after 0.02%/side fees): Intel +75.6R (Tight-Stop Stretch), Silver +42.0R (Tight-Stop Stretch + min 1.2x stop), CoreWeave +25.1R (2R + 6:00 a.m. exit). Log at least 20 paper trades before live capital.
+        <strong>Paper-log first:</strong> Alerts &amp; trade outcomes sync automatically from Breakout for <strong>INTC</strong>, <strong>CRWV</strong>, and <strong>SILVER</strong>. Just click <strong>Entered</strong> or <strong>Didn't Enter</strong> on each row.
       </div>
 
-      <div class="grid-main">
-        <!-- Left column: Alert Paste + Entry Form + Size Guard -->
-        <div class="card">
-          <div class="card-h">
-            <h2>Log Signal / Trade</h2>
-            <span id="formModePill" class="badge paper">PAPER</span>
-          </div>
-
-          <div class="paste-box">
-            <label class="lbl" for="alertPaste">Paste TradingView Alert (auto-fills form)</label>
-            <div class="paste-row">
-              <textarea id="alertPaste" rows="3" placeholder="Paste CONFIRMED or EARLY WARNING Asian IFVG alert text here…"></textarea>
-              <button id="parseAlertBtn" class="btn primary" type="button">Parse Alert</button>
-            </div>
-            <div id="parseStatus" class="small muted"></div>
-          </div>
-
-          <form id="tradeForm" class="trade-form">
-            <input type="hidden" id="editId" value="">
-            <div class="form-grid">
-              <label>
-                <span class="lbl">Mode</span>
-                <select id="fMode">
-                  <option value="PAPER">Paper</option>
-                  <option value="LIVE">Live Funded</option>
-                </select>
-              </label>
-              <label>
-                <span class="lbl">Market (Breakout)</span>
-                <select id="fMarket">
-                  <option value="INTC">INTC (10x / $100k max)</option>
-                  <option value="CRWV">CRWV (5x / $100k max)</option>
-                  <option value="SILVER">SILVER (5x / $200k max)</option>
-                  <option value="GOLD">GOLD (5x / $500k max)</option>
-                </select>
-              </label>
-              <label>
-                <span class="lbl">Direction</span>
-                <select id="fDir">
-                  <option value="LONG">LONG</option>
-                  <option value="SHORT">SHORT</option>
-                </select>
-              </label>
-              <label>
-                <span class="lbl">Signal Time (PT)</span>
-                <input id="fTime" type="text" class="mono" placeholder="2026-12-20 18:15">
-              </label>
-
-              <label>
-                <span class="lbl">Signal Entry</span>
-                <input id="fEntry" type="number" step="any" class="mono" required>
-              </label>
-              <label>
-                <span class="lbl">Actual Fill</span>
-                <input id="fFill" type="number" step="any" class="mono" placeholder="Same as entry">
-              </label>
-              <label>
-                <span class="lbl">Stop (17:00 Open)</span>
-                <input id="fStop" type="number" step="any" class="mono" required>
-              </label>
-              <label>
-                <span class="lbl">Target (2R–3.5R)</span>
-                <input id="fTarget" type="number" step="any" class="mono" required>
-              </label>
-
-              <label>
-                <span class="lbl">EMA50 Agree (log)</span>
-                <select id="fAgree">
-                  <option value="0">0/3</option>
-                  <option value="1">1/3</option>
-                  <option value="2">2/3</option>
-                  <option value="3">3/3</option>
-                </select>
-              </label>
-              <label>
-                <span class="lbl">Gap Size (ATR14)</span>
-                <input id="fBeyond" type="number" step="0.01" class="mono" placeholder="e.g. 0.42">
-              </label>
-              <label>
-                <span class="lbl">Gap Age (bars)</span>
-                <input id="fGapAge" type="number" min="1" step="1" class="mono" placeholder="e.g. 7">
-              </label>
-              <label>
-                <span class="lbl">Outcome</span>
-                <select id="fOutcome">
-                  <option value="OPEN">Open</option>
-                  <option value="WIN">Win (Hit Target)</option>
-                  <option value="LOSS">Loss (-1R)</option>
-                  <option value="TIME_6AM">6:00 a.m. Time Exit</option>
-                  <option value="TIME_48H">48h Time Exit</option>
-                  <option value="CUSTOM">Custom Exit</option>
-                  <option value="SKIPPED">Skipped</option>
-                </select>
-              </label>
-              <label>
-                <span class="lbl">Actual Exit Price</span>
-                <input id="fExit" type="number" step="any" class="mono" placeholder="Auto on Win/Loss">
-              </label>
-            </div>
-
-            <!-- Breakout Size & Risk Guard -->
-            <div class="calc-box">
-              <div class="calc-head">
-                <span class="lbl">Breakout Position Size &amp; Fee Guard</span>
-                <div class="calc-inputs">
-                  <label class="inline-lbl">Acct $<input id="acctSize" type="number" value="2500" min="100" step="500" class="mono"></label>
-                  <label class="inline-lbl">Risk %<input id="riskPct" type="number" value="0.45" min="0.05" max="5" step="0.05" class="mono"></label>
-                  <label class="inline-lbl">Fee/side %<input id="feePct" type="number" value="0.02" min="0" max="0.2" step="0.005" class="mono"></label>
-                </div>
-              </div>
-              <div id="calcStats" class="calc-stats mono">Enter entry &amp; stop to compute Breakout size, leverage, and fee drag.</div>
-              <div id="calcWarn" class="calc-warn" hidden></div>
-            </div>
-
-            <div class="checklist">
-              <span class="lbl">Rule Compliance (do not break rules)</span>
-              <div class="chk-row">
-                <label><input type="checkbox" id="cFirst" checked> 1st 3-candle FVG in session</label>
-                <label><input type="checkbox" id="cMarket" checked> Market entry (Candle 3 close)</label>
-                <label><input type="checkbox" id="cWick" checked> 17:00 opening candle stop</label>
-                <label><input type="checkbox" id="cNoBe" checked> No BE / no partials</label>
-              </div>
-            </div>
-
-            <label class="notes-lbl">
-              <span class="lbl">Notes</span>
-              <input id="fNotes" type="text" placeholder="Optional context, slippage, or execution notes…">
-            </label>
-
-            <div class="form-actions">
-              <button type="submit" class="btn primary" id="saveTradeBtn">Save Trade</button>
-              <button type="button" class="btn" id="resetFormBtn">Clear</button>
-            </div>
-          </form>
-        </div>
-
-        <!-- Right column: KPIs, Equity Curve, Log-Only Validation -->
-        <div class="col-stack">
-          <div class="card">
-            <div class="card-h">
-              <h2>Journal Performance</h2>
-              <div class="seg" id="statsFilter">
-                <button data-f="ALL" class="on">All</button>
-                <button data-f="PAPER">Paper</button>
-                <button data-f="LIVE">Live</button>
-              </div>
-            </div>
-            <div class="kpis" id="kpiGrid"></div>
-            <div class="chart-wrap">
-              <div class="small muted">Cumulative Net R (after Breakout fees)</div>
-              <svg id="equitySvg" viewBox="0 0 600 170" preserveAspectRatio="none"></svg>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-h">
-              <h2>Log-Only Factor Validation</h2>
-              <span class="small muted">Out-of-sample check (never filter live)</span>
-            </div>
-            <div class="tables-3">
-              <div>
-                <div class="lbl">By Market</div>
-                <table class="mini-tbl" id="tblByMarket"></table>
-              </div>
-              <div>
-                <div class="lbl">By EMA50 Agree</div>
-                <table class="mini-tbl" id="tblByAgree"></table>
-              </div>
-              <div>
-                <div class="lbl">Gap Size Split (&le;0.40 ATR)</div>
-                <table class="mini-tbl" id="tblByAtr"></table>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Trade Log Table -->
+      <!-- Auto-Synced Alerts & Trades Table -->
       <div class="card">
         <div class="card-h">
-          <h2>Trade Log</h2>
+          <div>
+            <h2>Auto-Synced Alerts &amp; Trades</h2>
+            <p class="small muted">Sorted newest first · Click <strong>✓ Entered</strong> or <strong>✕ Didn't Enter</strong> · Click <strong>PAPER / LIVE</strong> badge to switch mode</p>
+          </div>
           <div class="toolbar">
+            <div class="seg" id="decisionFilter">
+              <button data-d="ALL" class="on">All</button>
+              <button data-d="PENDING">Needs Click</button>
+              <button data-d="ENTERED">Entered</button>
+              <button data-d="SKIPPED">Skipped</button>
+            </div>
             <select id="filterMarket">
               <option value="ALL">All Markets</option>
               <option value="INTC">INTC</option>
@@ -234,10 +81,9 @@
               <option value="SILVER">SILVER</option>
               <option value="GOLD">GOLD</option>
             </select>
-            <button id="checkOpenBtn" class="btn" type="button">Auto-Check Open Trades (Live)</button>
-            <button id="exportCsvBtn" class="btn" type="button">Export CSV</button>
-            <button id="exportJsonBtn" class="btn" type="button">Backup JSON</button>
-            <label class="btn file-btn">Restore JSON<input id="importJsonInput" type="file" accept=".json" hidden></label>
+            <button id="exportCsvBtn" class="btn sm" type="button">Export CSV</button>
+            <button id="exportJsonBtn" class="btn sm" type="button">Backup JSON</button>
+            <label class="btn sm file-btn">Restore JSON<input id="importJsonInput" type="file" accept=".json" hidden></label>
           </div>
         </div>
         <div id="openCheckMsg" class="small muted" style="margin-bottom:8px"></div>
@@ -245,25 +91,201 @@
           <table class="log-tbl">
             <thead>
               <tr>
+                <th>Your Action</th>
                 <th>Mode</th>
                 <th>Time (PT)</th>
                 <th>Market</th>
                 <th>Dir</th>
                 <th>Entry / Fill</th>
                 <th>Stop</th>
-                <th>Target</th>
-                <th>Agree</th>
-                <th>Beyond</th>
-                <th>Outcome</th>
+                <th>Target (R)</th>
+                <th>Breakout Size</th>
+                <th>Status (Auto)</th>
                 <th>Net R</th>
                 <th>Net $</th>
-                <th>Actions</th>
+                <th>Edit / Del</th>
               </tr>
             </thead>
             <tbody id="tradeLogBody"></tbody>
           </table>
         </div>
       </div>
+
+      <!-- Performance & Log-Only Factors -->
+      <div class="grid2">
+        <div class="card">
+          <div class="card-h">
+            <h2>Journal Performance</h2>
+            <div class="toolbar">
+              <div class="seg" id="scopeFilter" title="Choose whether stats count only trades you clicked Entered on, or every alert">
+                <button data-s="ENTERED" class="on">My Entered</button>
+                <button data-s="ALL">All Alerts</button>
+              </div>
+              <div class="seg" id="statsFilter">
+                <button data-f="ALL" class="on">All</button>
+                <button data-f="PAPER">Paper</button>
+                <button data-f="LIVE">Live</button>
+              </div>
+            </div>
+          </div>
+          <div class="kpis" id="kpiGrid"></div>
+          <div class="chart-wrap">
+            <div class="small muted">Cumulative Net R (after Breakout fees)</div>
+            <svg id="equitySvg" viewBox="0 0 600 170" preserveAspectRatio="none"></svg>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <h2>Log-Only Factor Validation</h2>
+            <span class="small muted">Out-of-sample check (never filter live)</span>
+          </div>
+          <div class="tables-3">
+            <div>
+              <div class="lbl">By Market</div>
+              <table class="mini-tbl" id="tblByMarket"></table>
+            </div>
+            <div>
+              <div class="lbl">By EMA50 Agree</div>
+              <table class="mini-tbl" id="tblByAgree"></table>
+            </div>
+            <div>
+              <div class="lbl">Gap Size Split (&le;0.40 ATR)</div>
+              <table class="mini-tbl" id="tblByAtr"></table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Collapsible Manual Override Drawer -->
+      <details class="card manual-drawer" id="manualDrawer">
+        <summary>Manual Trade / Paste Alert Override (optional — alerts &amp; outcomes sync automatically)</summary>
+        <div class="card-h" style="margin-top:12px">
+          <h2>Log or Edit Signal / Trade</h2>
+          <span id="formModePill" class="badge paper">PAPER</span>
+        </div>
+
+        <div class="paste-box">
+          <label class="lbl" for="alertPaste">Paste TradingView Alert (auto-fills form)</label>
+          <div class="paste-row">
+            <textarea id="alertPaste" rows="3" placeholder="Paste CONFIRMED or EARLY WARNING Asian FVG alert text here…"></textarea>
+            <button id="parseAlertBtn" class="btn primary" type="button">Parse Alert</button>
+          </div>
+          <div id="parseStatus" class="small muted"></div>
+        </div>
+
+        <form id="tradeForm" class="trade-form">
+          <input type="hidden" id="editId" value="">
+          <div class="form-grid">
+            <label>
+              <span class="lbl">Mode</span>
+              <select id="fMode">
+                <option value="PAPER">Paper</option>
+                <option value="LIVE">Live Funded</option>
+              </select>
+            </label>
+            <label>
+              <span class="lbl">Market (Breakout)</span>
+              <select id="fMarket">
+                <option value="INTC">INTC (10x / $100k max)</option>
+                <option value="CRWV">CRWV (5x / $100k max)</option>
+                <option value="SILVER">SILVER (5x / $200k max)</option>
+                <option value="GOLD">GOLD (5x / $500k max)</option>
+              </select>
+            </label>
+            <label>
+              <span class="lbl">Direction</span>
+              <select id="fDir">
+                <option value="LONG">LONG</option>
+                <option value="SHORT">SHORT</option>
+              </select>
+            </label>
+            <label>
+              <span class="lbl">Signal Time (PT)</span>
+              <input id="fTime" type="text" class="mono" placeholder="2026-12-20 18:15">
+            </label>
+
+            <label>
+              <span class="lbl">Signal Entry</span>
+              <input id="fEntry" type="number" step="any" class="mono" required>
+            </label>
+            <label>
+              <span class="lbl">Actual Fill</span>
+              <input id="fFill" type="number" step="any" class="mono" placeholder="Same as entry">
+            </label>
+            <label>
+              <span class="lbl">Stop (17:00 Open)</span>
+              <input id="fStop" type="number" step="any" class="mono" required>
+            </label>
+            <label>
+              <span class="lbl">Target (2R–3.5R)</span>
+              <input id="fTarget" type="number" step="any" class="mono" required>
+            </label>
+
+            <label>
+              <span class="lbl">EMA50 Agree (log)</span>
+              <select id="fAgree">
+                <option value="0">0/3</option>
+                <option value="1">1/3</option>
+                <option value="2">2/3</option>
+                <option value="3">3/3</option>
+              </select>
+            </label>
+            <label>
+              <span class="lbl">Gap Size (ATR14)</span>
+              <input id="fBeyond" type="number" step="0.01" class="mono" placeholder="e.g. 0.42">
+            </label>
+            <label>
+              <span class="lbl">Gap Age (bars)</span>
+              <input id="fGapAge" type="number" min="1" step="1" class="mono" placeholder="e.g. 7">
+            </label>
+            <label>
+              <span class="lbl">Outcome</span>
+              <select id="fOutcome">
+                <option value="OPEN">Open</option>
+                <option value="WIN">Win (Hit Target)</option>
+                <option value="LOSS">Loss (-1R)</option>
+                <option value="TIME_6AM">6:00 a.m. Time Exit</option>
+                <option value="TIME_48H">48h Time Exit</option>
+                <option value="CUSTOM">Custom Exit</option>
+                <option value="SKIPPED">Skipped</option>
+              </select>
+            </label>
+            <label>
+              <span class="lbl">Actual Exit Price</span>
+              <input id="fExit" type="number" step="any" class="mono" placeholder="Auto on Win/Loss">
+            </label>
+          </div>
+
+          <div class="calc-box">
+            <div class="calc-head">
+              <span class="lbl">Breakout Position Size &amp; Fee Guard</span>
+            </div>
+            <div id="calcStats" class="calc-stats mono">Enter entry &amp; stop to compute Breakout size, leverage, and fee drag.</div>
+            <div id="calcWarn" class="calc-warn" hidden></div>
+          </div>
+
+          <div class="checklist">
+            <span class="lbl">Rule Compliance (do not break rules)</span>
+            <div class="chk-row">
+              <label><input type="checkbox" id="cFirst" checked> 1st 3-candle FVG in session</label>
+              <label><input type="checkbox" id="cMarket" checked> Market entry (Candle 3 close)</label>
+              <label><input type="checkbox" id="cWick" checked> 17:00 opening candle stop</label>
+              <label><input type="checkbox" id="cNoBe" checked> No BE / no partials</label>
+            </div>
+          </div>
+
+          <label class="notes-lbl">
+            <span class="lbl">Notes</span>
+            <input id="fNotes" type="text" placeholder="Optional context, slippage, or execution notes…">
+          </label>
+
+          <div class="form-actions">
+            <button type="submit" class="btn primary" id="saveTradeBtn">Save Trade</button>
+            <button type="button" class="btn" id="resetFormBtn">Clear</button>
+          </div>
+        </form>
+      </details>
     </section>
 
     <!-- ==================== TAB 2: LIVE SCANNER ==================== -->

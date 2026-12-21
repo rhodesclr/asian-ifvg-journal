@@ -14,13 +14,20 @@
 
   let state = loadState();
   let statsFilter = "ALL";
+  let scopeFilter = "ENTERED";
+  let decisionFilter = "ALL";
 
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.trades)) return parsed;
+        if (Array.isArray(parsed.trades)) {
+          parsed.trades.forEach((t) => {
+            if (!t.decision) t.decision = t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED";
+          });
+          return parsed;
+        }
       }
     } catch (_) {}
     return {
@@ -294,6 +301,167 @@
     renderAll();
   });
 
+  function calcBreakoutSize(t) {
+    const dir = t.direction === "LONG" ? 1 : -1;
+    const entry = Number(t.fill || t.entry);
+    const stop = Number(t.stop);
+    const riskPts = dir * (entry - stop);
+    if (!Number.isFinite(entry) || !Number.isFinite(stop) || entry <= 0 || riskPts <= 0) return null;
+    const acct = Number(t.acctSize || state.acctSize || 2500);
+    const riskPct = Number(t.riskPct || state.riskPct || 0.45);
+    const riskDollars = acct * (riskPct / 100);
+    const qty = riskDollars / riskPts;
+    const notional = qty * entry;
+    const lev = notional / acct;
+    return { qty, notional, lev, riskDollars };
+  }
+
+  function upsertAutoSignals(marketKey, signals, cutoffMs) {
+    let added = 0;
+    let updated = 0;
+    for (const s of signals) {
+      if (s.t < cutoffMs) continue;
+      const autoId = `auto_${marketKey}_${s.dateKey}`;
+      const existing = state.trades.find((x) => x.id === autoId);
+      if (!existing) {
+        state.trades.push({
+          id: autoId,
+          auto: true,
+          decision: "PENDING",
+          mode: state.mode,
+          market: marketKey,
+          direction: s.direction,
+          timePt: s.timePt,
+          dateKey: s.dateKey,
+          entry: s.entry,
+          fill: s.entry,
+          stop: s.stop,
+          target: s.target,
+          tpR: s.tpR ?? 2.0,
+          emaAgree: s.emaAgree ?? 0,
+          beyondAtr: s.beyondAtr ?? null,
+          gapAge: 0,
+          outcome: s.status || "OPEN",
+          exitPrice: s.exitPrice ?? null,
+          acctSize: state.acctSize,
+          riskPct: state.riskPct,
+          feePct: state.feePct,
+          rules: { first: true, market: true, wick: true, noBe: true },
+          notes: "",
+        });
+        added++;
+      } else {
+        const nextOutcome = s.status || "OPEN";
+        const nextExit = s.exitPrice ?? null;
+        if (
+          existing.outcome !== nextOutcome ||
+          existing.exitPrice !== nextExit ||
+          existing.target !== s.target
+        ) {
+          existing.outcome = nextOutcome;
+          existing.exitPrice = nextExit;
+          existing.target = s.target;
+          existing.tpR = s.tpR ?? existing.tpR;
+          updated++;
+        }
+      }
+    }
+    state.trades.sort((a, b) => String(b.timePt || "").localeCompare(String(a.timePt || "")));
+    return { added, updated };
+  }
+
+  function seedFromEmbeddedAudit() {
+    const audit = window.BACKTEST_AUDIT;
+    if (!audit || !audit.markets) return;
+    const cutoffMs = Date.now() - 30 * 86400_000;
+    for (const key of ["INTC", "CRWV", "SILVER"]) {
+      const m = audit.markets[key];
+      if (m && Array.isArray(m.signals)) {
+        upsertAutoSignals(key, m.signals, cutoffMs);
+      }
+    }
+    saveState();
+  }
+
+  function detectFormingSignal(key, lim, c15) {
+    if (!Array.isArray(c15) || c15.length < 20) return null;
+    const bars = c15.map(Engine.normalizeCandle).filter(Boolean).sort((a, b) => a.t - b.t);
+    const i = bars.length - 1;
+    const b = bars[i], b1 = bars[i - 1], b2 = bars[i - 2];
+    if (!Engine.isInAsianSession(b.t) || !Engine.isInAsianSession(b1.t) || !Engine.isInAsianSession(b2.t)) return null;
+    const atr = Engine.computeAtrSeries(bars, 14)[i];
+    if (!Number.isFinite(atr) || atr <= 0) return null;
+    const minReq = 0.30 * atr;
+    let dir = 0;
+    if (b.l > b2.h && b.l - b2.h >= minReq) dir = 1;
+    else if (b.h < b2.l && b2.l - b.h >= minReq) dir = -1;
+    if (!dir) return null;
+    const vp = Engine.vancouverParts(b.t);
+    if (state.trades.some((t) => t.market === key && t.dateKey === vp.dateKey)) return null;
+    return `${key} ${dir > 0 ? "LONG" : "SHORT"} forming now (${vp.label} PT)`;
+  }
+
+  let syncBusy = false;
+  async function autoSyncLive() {
+    if (syncBusy) return;
+    syncBusy = true;
+    const statusEl = $("autoSyncStatus");
+    if (statusEl) statusEl.textContent = "Checking live Breakout candles…";
+    try {
+      const cutoffMs = Date.now() - 30 * 86400_000;
+      let totalAdded = 0, totalUpdated = 0;
+      const formingList = [];
+
+      await Promise.all(
+        ["INTC", "CRWV", "SILVER"].map(async (key) => {
+          const lim = MARKET_LIMITS[key];
+          const [c15, c1h, c4h] = await Promise.all([
+            fetchCandles(lim.coin, "15m", 600),
+            fetchCandles(lim.coin, "1h", 200),
+            fetchCandles(lim.coin, "4h", 120),
+          ]);
+          const sim = Engine.runAsianFvgSimulation(c15, c1h, c4h, {
+            tpR: 2.0,
+            minGapAtr: 0.30,
+            maxStopAtr: 4.0,
+            minStopAtr: lim.minStopAtr,
+            useTightStretch: lim.useStretch,
+            morningCutoffHour: lim.cutoff,
+          });
+          const r = upsertAutoSignals(key, sim.signals, cutoffMs);
+          totalAdded += r.added;
+          totalUpdated += r.updated;
+          const forming = detectFormingSignal(key, lim, c15);
+          if (forming) formingList.push(forming);
+        })
+      );
+
+      saveState();
+      renderAll();
+
+      const eb = $("earlyWarnBanner");
+      if (eb) {
+        if (formingList.length) {
+          eb.innerHTML = `<strong>EARLY WARNING (forming now):</strong> ${formingList.join(" · ")} — wait for the 15-minute candle close before entering.`;
+          eb.hidden = false;
+        } else {
+          eb.hidden = true;
+        }
+      }
+
+      const nowPt = Engine.vancouverParts(Date.now()).label;
+      if (statusEl) {
+        statusEl.textContent = `Live synced ${nowPt} PT` + (totalAdded || totalUpdated ? ` (+${totalAdded} new, ${totalUpdated} updated)` : " (auto every 60s)");
+      }
+    } catch (err) {
+      if (statusEl) statusEl.textContent = `Offline/Sync paused (${err.message}) — showing cached alerts`;
+    } finally {
+      syncBusy = false;
+    }
+  }
+
+  $("syncNowBtn")?.addEventListener("click", autoSyncLive);
+
   function resetForm() {
     $("editId").value = "";
     $("tradeForm").reset();
@@ -315,10 +483,31 @@
       renderAll();
     });
   });
+  document.querySelectorAll("#scopeFilter button").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("#scopeFilter button").forEach((x) => x.classList.remove("on"));
+      b.classList.add("on");
+      scopeFilter = b.dataset.s;
+      renderAll();
+    });
+  });
+  document.querySelectorAll("#decisionFilter button").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("#decisionFilter button").forEach((x) => x.classList.remove("on"));
+      b.classList.add("on");
+      decisionFilter = b.dataset.d;
+      renderTradeTable();
+    });
+  });
   $("filterMarket").addEventListener("change", renderAll);
 
   function renderAll() {
-    const filteredForStats = state.trades.filter((t) => statsFilter === "ALL" || t.mode === statsFilter);
+    const filteredForStats = state.trades.filter((t) => {
+      const modeOk = statsFilter === "ALL" || t.mode === statsFilter;
+      const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
+      const scopeOk = scopeFilter === "ALL" ? dec !== "SKIPPED" : dec === "ENTERED";
+      return modeOk && scopeOk;
+    });
     const closed = filteredForStats
       .map((t) => ({ t, res: computeTradeResult(t) }))
       .filter((x) => x.res.netR != null);
@@ -411,28 +600,44 @@
 
   function renderTradeTable() {
     const mktFilter = $("filterMarket").value;
-    const rows = state.trades.filter((t) => (statsFilter === "ALL" || t.mode === statsFilter) && (mktFilter === "ALL" || t.market === mktFilter));
+    const rows = state.trades.filter((t) => {
+      const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
+      const decOk = decisionFilter === "ALL" || dec === decisionFilter;
+      const modeOk = statsFilter === "ALL" || t.mode === statsFilter;
+      const mktOk = mktFilter === "ALL" || t.market === mktFilter;
+      return decOk && modeOk && mktOk;
+    });
     const tbody = $("tradeLogBody");
     if (rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="13" class="muted" style="text-align:center;padding:18px">No trades logged yet. Paste a TradingView alert or click "Send to Journal" from the Live Scanner.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="13" class="muted" style="text-align:center;padding:18px">No alerts match this filter yet. Click Sync Now above or switch filters.</td></tr>`;
       return;
     }
 
     tbody.innerHTML = rows
       .map((t) => {
+        const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
         const res = computeTradeResult(t);
+        const sz = calcBreakoutSize(t);
+        const szStr = sz ? `${sz.qty.toFixed(2)} ($${Math.round(sz.notional).toLocaleString()} · ${sz.lev.toFixed(1)}x)` : "-";
         const rCls = res.netR == null ? "muted" : res.netR >= 0 ? "good" : "bad";
         const usdStr = res.netDollars == null ? "-" : `${res.netDollars >= 0 ? "+$" : "-$"}${Math.abs(res.netDollars).toFixed(2)}`;
-        return `<tr>
-          <td><span class="badge ${t.mode === "LIVE" ? "live" : "paper"}">${esc(t.mode)}</span></td>
+        const rowCls = dec === "PENDING" ? "pending-row" : dec === "SKIPPED" ? "skipped-row" : "";
+        const tpLabel = t.tpR ? ` (${Number(t.tpR).toFixed(2).replace(/\.?0+$/, "")}R)` : "";
+        return `<tr class="${rowCls}">
+          <td>
+            <div class="act-pills">
+              <button class="btn-enter ${dec === "ENTERED" ? "on" : ""}" data-act="enter" data-id="${esc(t.id)}" title="Mark that you took this trade">✓ Entered</button>
+              <button class="btn-skip ${dec === "SKIPPED" ? "on" : ""}" data-act="skip" data-id="${esc(t.id)}" title="Mark that you skipped this alert">✕ Skip</button>
+            </div>
+          </td>
+          <td><span class="badge mode-clickable ${t.mode === "LIVE" ? "live" : "paper"}" data-act="toggle-mode" data-id="${esc(t.id)}" title="Click to toggle Paper / Live">${esc(t.mode)}</span></td>
           <td class="mono">${esc(t.timePt)}</td>
           <td class="mono"><strong>${esc(t.market)}</strong></td>
           <td class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></td>
-          <td class="mono">${fmtPrice(t.entry)} / ${fmtPrice(t.fill)}</td>
+          <td class="mono">${fmtPrice(t.entry)}${t.fill !== t.entry ? " / " + fmtPrice(t.fill) : ""}</td>
           <td class="mono">${fmtPrice(t.stop)}</td>
-          <td class="mono">${fmtPrice(t.target)}</td>
-          <td class="mono">${t.emaAgree}/3</td>
-          <td class="mono">${t.beyondAtr != null ? t.beyondAtr.toFixed(2) + " ATR" : "-"}</td>
+          <td class="mono">${fmtPrice(t.target)}<span class="muted small">${tpLabel}</span></td>
+          <td class="mono small">${szStr}</td>
           <td class="mono">${esc(t.outcome)}</td>
           <td class="mono ${rCls}">${fmtSignedR(res.netR)}</td>
           <td class="mono ${rCls}">${usdStr}</td>
@@ -446,16 +651,34 @@
   }
 
   $("tradeLogBody").addEventListener("click", (e) => {
-    const btn = e.target.closest("button[data-act]");
+    const btn = e.target.closest("[data-act]");
     if (!btn) return;
     const id = btn.dataset.id;
     const t = state.trades.find((x) => x.id === id);
     if (!t) return;
-    if (btn.dataset.act === "del") {
+    const act = btn.dataset.act;
+    if (act === "enter") {
+      t.decision = t.decision === "ENTERED" ? "PENDING" : "ENTERED";
+      t.acctSize = state.acctSize;
+      t.riskPct = state.riskPct;
+      t.feePct = state.feePct;
+      saveState();
+      renderAll();
+    } else if (act === "skip") {
+      t.decision = t.decision === "SKIPPED" ? "PENDING" : "SKIPPED";
+      saveState();
+      renderAll();
+    } else if (act === "toggle-mode") {
+      t.mode = t.mode === "LIVE" ? "PAPER" : "LIVE";
+      saveState();
+      renderAll();
+    } else if (act === "del") {
       state.trades = state.trades.filter((x) => x.id !== id);
       saveState();
       renderAll();
-    } else if (btn.dataset.act === "edit") {
+    } else if (act === "edit") {
+      const drawer = $("manualDrawer");
+      if (drawer) drawer.open = true;
       $("editId").value = t.id;
       $("fMode").value = t.mode;
       $("fMarket").value = t.market;
@@ -465,7 +688,7 @@
       $("fFill").value = t.fill;
       $("fStop").value = t.stop;
       $("fTarget").value = t.target;
-      $("fAgree").value = String(t.emaAgree);
+      $("fAgree").value = String(t.emaAgree ?? 0);
       $("fBeyond").value = t.beyondAtr != null ? t.beyondAtr : "";
       $("fGapAge").value = t.gapAge != null ? t.gapAge : "";
       $("fOutcome").value = t.outcome;
@@ -473,7 +696,7 @@
       $("fNotes").value = t.notes || "";
       $("saveTradeBtn").textContent = "Update Trade";
       updateSizeCalc();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      drawer?.scrollIntoView({ behavior: "smooth" });
     }
   });
 
@@ -538,7 +761,7 @@
     return res.json();
   }
 
-  $("checkOpenBtn").addEventListener("click", async () => {
+  $("checkOpenBtn")?.addEventListener("click", async () => {
     const openTrades = state.trades.filter((t) => t.outcome === "OPEN");
     if (!openTrades.length) {
       $("openCheckMsg").textContent = "No OPEN trades to check.";
@@ -794,14 +1017,21 @@
     }
   });
 
+  $("acctSize").addEventListener("input", () => { updateSizeCalc(); renderTradeTable(); });
+  $("riskPct").addEventListener("input", () => { updateSizeCalc(); renderTradeTable(); });
+  $("feePct").addEventListener("input", () => { updateSizeCalc(); renderTradeTable(); });
+
   // Init
   syncModeUI();
   $("acctSize").value = state.acctSize;
   $("riskPct").value = state.riskPct;
   $("feePct").value = state.feePct;
+  seedFromEmbeddedAudit();
   updateClock();
   setInterval(updateClock, 1000);
   updateSizeCalc();
   renderAll();
   renderAudit();
+  autoSyncLive();
+  setInterval(autoSyncLive, 60_000);
 })();
