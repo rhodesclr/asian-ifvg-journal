@@ -291,10 +291,9 @@
 
     for (const t of state.trades) {
       const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
-      if (dec !== "ENTERED") continue;
-      if (statsFilter !== "ALL" && t.mode !== statsFilter) continue;
+      if (dec !== "ENTERED" || t.mode !== "LIVE") continue;
       const res = computeTradeResult(t);
-      if (res.netDollars == null || !Number.isFinite(res.netDollars)) continue;
+      if (!res.isActualUsd || res.netDollars == null || !Number.isFinite(res.netDollars)) continue;
       totalEnteredPnl += res.netDollars;
       if (getTradeTimestampMs(t) >= winStart) {
         todayPnl += res.netDollars;
@@ -394,8 +393,14 @@
   }
 
   function getTradeRiskDollars(t) {
-    if (t.customRiskDollars != null && t.customRiskDollars !== "" && Number.isFinite(Number(t.customRiskDollars)) && Number(t.customRiskDollars) > 0) {
+    if (t.userCustomRisk && t.customRiskDollars != null && t.customRiskDollars !== "" && Number.isFinite(Number(t.customRiskDollars)) && Number(t.customRiskDollars) > 0) {
       return Number(t.customRiskDollars);
+    }
+    if (Number(t.boActualRiskUsd) > 0) {
+      return Number(t.boActualRiskUsd);
+    }
+    if (t.lockedAtEnter && Number(t.lockedRiskUsd) > 0) {
+      return Number(t.lockedRiskUsd);
     }
     const baseAcct = Number(t.acctSize || state.acctSize || 2500);
     const liveBal = t.acctSize ? baseAcct : Math.max(100, baseAcct + Number(state.boBalanceOffset || 0));
@@ -408,9 +413,9 @@
     const fill = Number(t.fill || t.entry);
     const stop = Number(t.stop);
     const target = Number(t.target);
-    const riskPts = dir * (sigEntry - stop);
+    const riskPts = dir * (fill - stop);
     const defaultRiskDollars = getTradeRiskDollars(t);
-    const hasCustomRisk = t.customRiskDollars != null && t.customRiskDollars !== "" && Number(t.customRiskDollars) > 0;
+    const hasCustomRisk = Boolean(t.userCustomRisk && t.customRiskDollars != null && t.customRiskDollars !== "" && Number(t.customRiskDollars) > 0);
     const hasActualUsd = t.actualNetDollars != null && t.actualNetDollars !== "" && Number.isFinite(Number(t.actualNetDollars));
     const hasActualFee = t.actualFeeDollars != null && t.actualFeeDollars !== "" && Number.isFinite(Number(t.actualFeeDollars));
 
@@ -455,6 +460,8 @@
       let effectiveRisk1R = defaultRiskDollars;
       if (hasCustomRisk) {
         effectiveRisk1R = Number(t.customRiskDollars);
+      } else if (Number(t.boActualRiskUsd) > 0) {
+        effectiveRisk1R = Number(t.boActualRiskUsd);
       } else if (chartRawR != null && grossDollars / chartRawR > 0) {
         effectiveRisk1R = grossDollars / chartRawR;
       }
@@ -626,18 +633,39 @@
     if (!t.userCustomRisk) t.customRiskDollars = null;
   }
 
+  function recalcActualRiskFromBoQty(t) {
+    if (!t || !(Number(t.boQty) > 0)) return false;
+    const qty = Number(t.boQty);
+    const entry = Number(t.fill || t.entry || 0);
+    const stop = Number(t.stop || 0);
+    t.lockedQty = formatBreakoutQty(t.market, qty);
+    if (entry > 0) t.lockedNotional = Math.round(qty * entry);
+    if (entry > 0 && stop > 0) {
+      const dist = Math.abs(entry - stop);
+      if (dist > 0) {
+        t.boActualRiskUsd = Number((dist * qty).toFixed(2));
+        if (!t.userCustomRisk) {
+          t.lockedRiskUsd = t.boActualRiskUsd;
+          t.lockedAtEnter = true;
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
   function freezeTradeOnEnter(t, boStatus = null, force = false) {
     if (!t) return;
     if (t.lockedAtEnter && !force) return;
+    if (!t.userCustomRisk && Number(t.boQty) > 0 && recalcActualRiskFromBoQty(t)) return;
     const st = boStatus || computeBreakoutStatus();
-    const hasCustom = t.customRiskDollars != null && t.customRiskDollars !== "" && Number(t.customRiskDollars) > 0;
+    const hasCustom = Boolean(t.userCustomRisk && t.customRiskDollars != null && t.customRiskDollars !== "" && Number(t.customRiskDollars) > 0);
     const sug = calcSuggestedTradeRisk(t, st);
     const riskUsd = hasCustom ? Number(t.customRiskDollars) : Number(sug.suggestedUsd.toFixed(2));
     const sz = calcBreakoutSize(t, riskUsd);
     t.lockedAtEnter = true;
     t.lockedRiskUsd = Number(riskUsd.toFixed(2));
-    if (!hasCustom && riskUsd > 0) t.customRiskDollars = t.lockedRiskUsd;
-    if (sz) {
+    if (sz && !(Number(t.boQty) > 0)) {
       t.lockedQty = formatBreakoutQty(t.market, sz.qty);
       t.lockedNotional = Math.round(sz.notional);
       t.lockedLev = Number(sz.lev.toFixed(1));
@@ -916,10 +944,11 @@
     const totalNetUsd = closed.reduce((a, b) => a + b.res.netDollars, 0);
     const avgSlip = closed.length ? closed.reduce((a, b) => a + b.res.slippageR, 0) / closed.length : 0;
 
-    // Max DD
+    // Max DD (chronological order)
     let eq = 0, peak = 0, maxDd = 0;
     const eqPoints = [0];
-    for (const x of [...closed].reverse()) {
+    const chronoClosed = [...closed].sort((a, b) => getTradeTimestampMs(a.t) - getTradeTimestampMs(b.t));
+    for (const x of chronoClosed) {
       eq += x.res.netR;
       eqPoints.push(eq);
       if (eq > peak) peak = eq;
@@ -1211,16 +1240,22 @@
         const isFrozen = dec === "ENTERED" && t.lockedAtEnter && t.lockedRiskUsd != null;
         const res = computeTradeResult(t);
         const sug = calcSuggestedTradeRisk(t, boStatus);
-        const dispRiskUsd = isFrozen ? Number(t.lockedRiskUsd) : sug.suggestedUsd;
+        const dispRiskUsd = dec === "ENTERED"
+          ? Number(res.isActualUsd || t.boActualRiskUsd || isFrozen ? res.riskDollars : (isFrozen ? t.lockedRiskUsd : sug.suggestedUsd))
+          : sug.suggestedUsd;
         const sz = calcBreakoutSize(t, dispRiskUsd);
-        const qtyStr = isFrozen && t.lockedQty ? t.lockedQty : (sz ? formatBreakoutQty(t.market, sz.qty) : null);
-        const notionalDisp = isFrozen && t.lockedNotional != null ? t.lockedNotional : (sz ? Math.round(sz.notional) : 0);
+        const qtyStr = t.boQty > 0
+          ? formatBreakoutQty(t.market, Number(t.boQty))
+          : (isFrozen && t.lockedQty ? t.lockedQty : (sz ? formatBreakoutQty(t.market, sz.qty) : null));
+        const notionalDisp = t.boQty > 0
+          ? Math.round(Number(t.boQty) * Number(t.fill || t.entry || 0))
+          : (isFrozen && t.lockedNotional != null ? t.lockedNotional : (sz ? Math.round(sz.notional) : 0));
         const levDisp = isFrozen && t.lockedLev != null ? t.lockedLev : (sz ? sz.lev : 0);
         const szStr = qtyStr
           ? `<button type="button" class="copy-qty-btn mono" data-copy="${esc(qtyStr)}" title="Click to copy ${esc(qtyStr)} ${esc(t.market)} for Breakout">${esc(qtyStr)} <span class="copy-ico">⧉</span></button><span class="sub-1r">$${Number(notionalDisp).toLocaleString()} · ${Number(levDisp).toFixed(1)}x</span>`
           : "-";
-        const riskCellHtml = isFrozen
-          ? `<button type="button" class="risk-pill ok mono" data-copy="${dispRiskUsd.toFixed(2)}" title="Locked when position went live — click to copy">$${dispRiskUsd.toFixed(2)} <span class="copy-ico">⧉</span></button><span class="sub-1r">Locked at entry</span>`
+        const riskCellHtml = dec === "ENTERED"
+          ? `<div class="px-cell"><input type="text" inputmode="decimal" class="risk-inline mono" data-act="risk-usd" data-id="${esc(t.id)}" value="${dispRiskUsd.toFixed(2)}" title="Actual $ risked before fees — type to update"><button type="button" class="mini-copy" data-copy="${dispRiskUsd.toFixed(2)}" title="Click to copy risk $">⧉</button></div><span class="sub-1r">${t.boQty && !t.userCustomRisk ? `${t.boQty} qty × stop` : "Locked · editable"}</span>`
           : (sug.reason
             ? `<button type="button" class="risk-pill warn mono" data-copy="${sug.suggestedUsd.toFixed(2)}" title="Click to copy $${sug.suggestedUsd.toFixed(2)} safe risk">Safe $${sug.suggestedUsd.toFixed(2)} <span class="copy-ico">⧉</span></button><span class="sub-1r">${acctRiskPct}% = <span class="copy-px" data-copy="${sug.baseUsd.toFixed(2)}" title="Click to copy $${sug.baseUsd.toFixed(2)}">$${sug.baseUsd.toFixed(2)}</span> (${esc(sug.reason)})</span>`
             : `<button type="button" class="risk-pill ok mono" data-copy="${sug.suggestedUsd.toFixed(2)}" title="Click to copy $${sug.suggestedUsd.toFixed(2)} risk">$${sug.suggestedUsd.toFixed(2)} <span class="copy-ico">⧉</span></button><span class="sub-1r">${acctRiskPct}% of $${Math.round(boStatus.liveBalance).toLocaleString()}</span>`);
@@ -1401,6 +1436,7 @@
         t.target = num;
       }
       t.userEditedPrices = true;
+      if (Number(t.boQty) > 0 && !t.userCustomRisk) recalcActualRiskFromBoQty(t);
       const dir = t.direction === "LONG" ? 1 : -1;
       const riskPts = dir * (Number(t.fill || t.entry) - Number(t.stop));
       if (riskPts > 0 && Number(t.target) > 0) {
@@ -2037,10 +2073,14 @@
           autoMatch.mode = "LIVE";
           autoMatch.boMergedId = st.id;
           autoMatch.closedTs = st.closedTs || autoMatch.closedTs;
+          if (st.timePt) autoMatch.timePt = st.timePt;
+          if (Number(st.qty) > 0) autoMatch.boQty = Number(st.qty);
           if (!autoMatch.userEditedPrices && Number(st.entry) > 0) {
             autoMatch.entry = Number(st.entry);
             autoMatch.fill = Number(st.entry);
           }
+          if (!autoMatch.userEditedPrices && !autoMatch.stop && Number(st.stop) > 0) autoMatch.stop = Number(st.stop);
+          if (!autoMatch.userEditedPrices && !autoMatch.target && Number(st.target) > 0) autoMatch.target = Number(st.target);
           if (!autoMatch.userEditedPnl && Number.isFinite(netUsd)) {
             autoMatch.actualNetDollars = netUsd;
             autoMatch.outcome = netUsd >= 0 ? "WIN" : "LOSS";
@@ -2049,7 +2089,6 @@
           if (!autoMatch.userEditedFee && feeUsd != null && Number.isFinite(feeUsd)) {
             autoMatch.actualFeeDollars = feeUsd;
           }
-          freezeTradeOnEnter(autoMatch);
           state.trades = state.trades.filter((t) => t.id !== bid);
           continue;
         }
@@ -2062,19 +2101,21 @@
           existingBo.timePt = st.timePt || existingBo.timePt;
           existingBo.dateKey = dk;
           existingBo.closedTs = st.closedTs || existingBo.closedTs;
+          if (Number(st.qty) > 0) existingBo.boQty = Number(st.qty);
           if (!existingBo.userEditedPrices && Number(st.entry) > 0) {
             existingBo.entry = Number(st.entry);
             existingBo.fill = Number(st.entry);
           }
+          if (!existingBo.userEditedPrices && !existingBo.stop && Number(st.stop) > 0) existingBo.stop = Number(st.stop);
+          if (!existingBo.userEditedPrices && !existingBo.target && Number(st.target) > 0) existingBo.target = Number(st.target);
           if (!existingBo.userEditedPnl && Number.isFinite(netUsd)) {
             existingBo.actualNetDollars = netUsd;
             existingBo.outcome = netUsd >= 0 ? "WIN" : "LOSS";
             existingBo.userLockedOutcome = true;
           }
           if (!existingBo.userEditedFee && feeUsd != null && Number.isFinite(feeUsd)) existingBo.actualFeeDollars = feeUsd;
-          freezeTradeOnEnter(existingBo);
         } else {
-          const newBo = {
+          state.trades.unshift({
             id: bid,
             auto: false,
             decision: "ENTERED",
@@ -2088,14 +2129,13 @@
             fill: Number(st.entry || 0),
             stop: Number(st.stop || 0),
             target: Number(st.target || 0),
+            boQty: Number(st.qty || 0) || null,
             emaAgree: 0,
             outcome: Number.isFinite(netUsd) ? (netUsd >= 0 ? "WIN" : "LOSS") : "OPEN",
             actualNetDollars: Number.isFinite(netUsd) ? netUsd : null,
             actualFeeDollars: feeUsd,
             notes: "Synced from Breakout account",
-          };
-          freezeTradeOnEnter(newBo);
-          state.trades.unshift(newBo);
+          });
         }
       }
       state.trades.sort((a, b) => String(b.timePt || "").localeCompare(String(a.timePt || "")));
@@ -2146,6 +2186,30 @@
 
   function reconcileBreakoutAutoDuplicates() {
     let changed = false;
+    const snap = window.BREAKOUT_LIVE_ACCOUNT;
+    const snapTradeById = new Map(Array.isArray(snap?.trades) ? snap.trades.map((st) => [st.id, st]) : []);
+
+    for (const t of state.trades) {
+      if (!t.userCustomRisk && t.customRiskDollars != null) {
+        t.customRiskDollars = null;
+        changed = true;
+      }
+      if (!t.userCustomRisk && t.lockedRiskUsd === 36.55) {
+        delete t.lockedAtEnter;
+        delete t.lockedRiskUsd;
+        changed = true;
+      }
+      const boId = t.boMergedId || (t.id.startsWith("bo_live_") ? t.id.replace("bo_live_", "") : null);
+      if (boId && snapTradeById.has(boId)) {
+        const st = snapTradeById.get(boId);
+        if (Number(st.qty) > 0 && t.boQty !== Number(st.qty)) { t.boQty = Number(st.qty); changed = true; }
+        if (!t.userEditedPrices && Number(st.entry) > 0 && t.entry !== Number(st.entry)) { t.entry = Number(st.entry); t.fill = Number(st.entry); changed = true; }
+        if (!t.userEditedPrices && Number(st.stop) > 0 && !t.stop) { t.stop = Number(st.stop); changed = true; }
+        if (!t.userEditedPrices && Number(st.target) > 0 && !t.target) { t.target = Number(st.target); changed = true; }
+        if (st.timePt && t.timePt !== st.timePt) { t.timePt = st.timePt; changed = true; }
+      }
+    }
+
     const boRows = state.trades.filter((t) => t.id.startsWith("bo_live_") && Number(t.dateKey) >= AUTO_ACTIVE_START_DATEKEY);
     for (const bo of boRows) {
       const autoRow = state.trades.find((t) =>
@@ -2159,6 +2223,8 @@
       autoRow.mode = "LIVE";
       autoRow.boMergedId = bo.id.replace("bo_live_", "");
       autoRow.closedTs = bo.closedTs || autoRow.closedTs;
+      if (bo.boQty > 0) autoRow.boQty = bo.boQty;
+      if (bo.timePt) autoRow.timePt = bo.timePt;
       if (bo.userEditedPrices) {
         if (bo.entry > 0) { autoRow.entry = bo.entry; autoRow.fill = bo.fill || bo.entry; }
         if (bo.stop > 0) autoRow.stop = bo.stop;
@@ -2176,18 +2242,32 @@
       if (!autoRow.userEditedFee && bo.actualFeeDollars != null) {
         autoRow.actualFeeDollars = bo.actualFeeDollars;
       }
-      freezeTradeOnEnter(autoRow);
       state.trades = state.trades.filter((t) => t.id !== bo.id);
       changed = true;
     }
-    if (changed) {
-      const snap = window.BREAKOUT_LIVE_ACCOUNT;
-      if (snap && snap.liveBalance != null && Number.isFinite(Number(snap.liveBalance))) {
-        const cur = computeBreakoutStatus();
-        state.boBalanceOffset = Number((Number(snap.liveBalance) - cur.startAcct - cur.totalEnteredPnl).toFixed(2));
+
+    // Recompute live balance offset cleanly (only LIVE realized trades count)
+    if (snap && snap.liveBalance != null && Number.isFinite(Number(snap.liveBalance))) {
+      const cur = computeBreakoutStatus();
+      const nextOffset = Number((Number(snap.liveBalance) - cur.startAcct - cur.totalEnteredPnl).toFixed(2));
+      if (state.boBalanceOffset !== nextOffset) {
+        state.boBalanceOffset = nextOffset;
+        changed = true;
       }
-      saveState();
     }
+
+    const cleanBoStatus = computeBreakoutStatus();
+    for (const t of state.trades) {
+      if ((t.decision || "ENTERED") === "ENTERED") {
+        if (Number(t.boQty) > 0 && !t.userCustomRisk) {
+          if (recalcActualRiskFromBoQty(t)) changed = true;
+        } else if (!t.lockedAtEnter) {
+          freezeTradeOnEnter(t, cleanBoStatus);
+          changed = true;
+        }
+      }
+    }
+    if (changed) saveState();
   }
 
   // Init

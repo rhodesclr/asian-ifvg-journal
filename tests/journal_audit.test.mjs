@@ -1,0 +1,265 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "..");
+
+function makeEl(id = "") {
+  const listeners = new Map();
+  const children = [];
+  const el = {
+    id,
+    value: "",
+    innerHTML: "",
+    textContent: "",
+    hidden: false,
+    open: false,
+    dataset: {},
+    style: {},
+    classList: {
+      _set: new Set(),
+      add(c) { this._set.add(c); },
+      remove(c) { this._set.delete(c); },
+      contains(c) { return this._set.has(c); },
+    },
+    addEventListener(ev, fn) {
+      if (!listeners.has(ev)) listeners.set(ev, []);
+      listeners.get(ev).push(fn);
+    },
+    dispatch(ev, evtObj) {
+      for (const fn of listeners.get(ev) || []) fn(evtObj);
+    },
+    querySelectorAll() { return []; },
+    querySelector() { return null; },
+    closest() { return null; },
+    reset() {},
+    scrollIntoView() {},
+    focus() {},
+    blur() {},
+    select() {},
+    click() {},
+    appendChild(c) { children.push(c); },
+    removeChild() {},
+  };
+  return el;
+}
+
+function loadAppWithPreState(preStateObj) {
+  const storageMap = new Map();
+  if (preStateObj) {
+    storageMap.set("asian_ifvg_journal_v1", JSON.stringify(preStateObj));
+  }
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      const el = makeEl(id);
+      if (id === "filterMarket" || id === "historyFilterMarket" || id === "skippedFilterMarket") el.value = "ALL";
+      if (id === "auditMarketSelect") el.value = "INTC";
+      elements.set(id, el);
+    }
+    return elements.get(id);
+  };
+  const doc = {
+    getElementById: getEl,
+    querySelectorAll: () => [],
+    querySelector: () => null,
+    createElement: () => makeEl(),
+    execCommand: () => true,
+    body: makeEl("body"),
+  };
+  const ctx = {
+    console,
+    Date,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    Map,
+    Set,
+    JSON,
+    Intl,
+    RegExp,
+    Error,
+    Promise,
+    setTimeout: () => 1,
+    setInterval: () => 1,
+    clearTimeout: () => {},
+    document: doc,
+    localStorage: {
+      getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+      setItem: (k, v) => storageMap.set(k, String(v)),
+    },
+    navigator: { clipboard: { writeText: async () => {} } },
+    fetch: async () => ({ ok: false, status: 503, json: async () => [] }),
+  };
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+
+  vm.createContext(ctx);
+  for (const rel of ["engine.js", "data/backtest_results.js", "data/breakout_account.js", "app.js"]) {
+    const code = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    vm.runInContext(code, ctx, { filename: rel });
+  }
+  return { ctx, elements, storageMap, getState: () => JSON.parse(storageMap.get("asian_ifvg_journal_v1")) };
+}
+
+test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, merges CRWV, and computes exact Actual R", () => {
+  const pollutedState = {
+    mode: "PAPER",
+    boPlan: "turbo1",
+    acctSize: 10000,
+    riskPct: 0.45,
+    feePct: 0.02,
+    boBalanceOffset: 0,
+    lastBreakoutAccountSync: "2026-12-21T04:52:00Z", // even when sync timestamp already matches!
+    trades: [
+      {
+        id: "auto_INTC_20261220",
+        auto: true,
+        decision: "ENTERED",
+        mode: "PAPER",
+        market: "INTC",
+        direction: "LONG",
+        timePt: "2026-12-20 19:00",
+        dateKey: 20261220,
+        entry: 58.231,
+        fill: 58.231,
+        stop: 58.027,
+        target: 58.8578,
+        tpR: 3.07,
+        outcome: "WIN",
+        exitPrice: 58.8578,
+        customRiskDollars: 36.55,
+        lockedRiskUsd: 36.55,
+        lockedAtEnter: true,
+      },
+      {
+        id: "auto_CRWV_20261220",
+        auto: true,
+        decision: "ENTERED",
+        mode: "LIVE",
+        market: "CRWV",
+        direction: "LONG",
+        timePt: "2026-12-20 19:15",
+        dateKey: 20261220,
+        entry: 56.275,
+        fill: 56.275,
+        stop: 55.862,
+        target: 57.101,
+        tpR: 2.0,
+        outcome: "WIN",
+        customRiskDollars: 36.55,
+        lockedRiskUsd: 36.55,
+        lockedAtEnter: true,
+      },
+      {
+        id: "bo_live_XTNT7WO",
+        auto: false,
+        decision: "ENTERED",
+        mode: "LIVE",
+        market: "CRWV",
+        direction: "LONG",
+        timePt: "2026-12-20 19:12",
+        dateKey: 20261220,
+        closedTs: Date.parse("2026-12-21T03:12:00Z"),
+        entry: 56.281,
+        fill: 56.281,
+        stop: 0,
+        target: 0,
+        outcome: "WIN",
+        actualNetDollars: 13.78,
+        actualFeeDollars: 0.38,
+        customRiskDollars: 36.55,
+        lockedRiskUsd: 36.55,
+        lockedAtEnter: true,
+      },
+      {
+        id: "bo_live_XT5RF6Q",
+        auto: false,
+        decision: "ENTERED",
+        mode: "LIVE",
+        market: "SILVER",
+        direction: "LONG",
+        timePt: "2026-12-20 17:42",
+        dateKey: 20261220,
+        closedTs: Date.parse("2026-12-21T01:42:00Z"),
+        entry: 43.470,
+        fill: 43.470,
+        stop: 0,
+        target: 0,
+        outcome: "LOSS",
+        actualNetDollars: -23.62,
+        actualFeeDollars: 1.35,
+        customRiskDollars: 36.55,
+        lockedRiskUsd: 36.55,
+        lockedAtEnter: true,
+      },
+      {
+        id: "bo_live_XTW44OS",
+        auto: false,
+        decision: "ENTERED",
+        mode: "LIVE",
+        market: "GOLD",
+        direction: "LONG",
+        timePt: "2026-12-18 02:16",
+        dateKey: 20261218,
+        closedTs: Date.parse("2026-12-18T10:16:00Z"),
+        entry: 3678.2,
+        fill: 3678.2,
+        stop: 0,
+        target: 0,
+        outcome: "LOSS",
+        actualNetDollars: -37.22,
+        actualFeeDollars: 1.54,
+        customRiskDollars: 7.38,
+        lockedRiskUsd: 7.38,
+        lockedAtEnter: true,
+      },
+    ],
+  };
+
+  const { elements, getState } = loadAppWithPreState(pollutedState);
+  const st = getState();
+
+  // 1) Zero $36.55 anywhere in state
+  assert.equal(st.trades.some((t) => t.lockedRiskUsd === 36.55 || t.customRiskDollars === 36.55), false);
+
+  // 2) Only ONE CRWV row (merged!)
+  const crwvRows = st.trades.filter((t) => t.market === "CRWV" && t.dateKey === 20261220);
+  assert.equal(crwvRows.length, 1);
+  assert.equal(crwvRows[0].id, "auto_CRWV_20261220");
+  assert.equal(crwvRows[0].boQty, 17.18);
+  assert.equal(crwvRows[0].boActualRiskUsd, 7.2); // |56.281 - 55.862| * 17.18 = 7.198 -> 7.20
+  assert.equal(crwvRows[0].actualNetDollars, 13.78);
+  assert.equal(crwvRows[0].actualFeeDollars, 0.38);
+
+  // 3) Top Breakout Guard shows exact $9,735.91, $282.53 daily, $35.91 static, $11.97 safe risk
+  const guardHtml = elements.get("boDrawdownGrid").innerHTML;
+  assert.match(guardHtml, /\$9,735\.91/);
+  assert.match(guardHtml, /\$1,?164\.09 left/);
+  assert.match(guardHtml, /\$282\.53 left/);
+  assert.match(guardHtml, /\$35\.91 left/);
+  assert.match(guardHtml, /\$11\.97/);
+
+  // 4) Rendered CRWV row shows Risk $ = 7.20, Qty = 17.18, Actual R = +1.91R
+  const todayHtml = elements.get("tradeLogBody").innerHTML;
+  assert.match(todayHtml, /17\.18/);
+  assert.match(todayHtml, /value="7\.20"/);
+  assert.match(todayHtml, /\+1\.91R/);
+
+  // 5) Rendered SILVER XT5RF6Q shows Risk $ = 22.26, Qty = 78.0, Actual R = -1.06R
+  assert.match(todayHtml, /78\.0/);
+  assert.match(todayHtml, /value="22\.26"/);
+  assert.match(todayHtml, /-1\.06R/);
+
+  // 6) Historical GOLD XTW44OS (-$37.22, fee $1.54 -> gross -$35.68 -> 1R = $35.68, Actual R = -1.04R)
+  const histHtml = elements.get("historyLogBody").innerHTML;
+  assert.match(histHtml, /1R: \$35\.68/);
+  assert.match(histHtml, /-1\.04R/);
+});

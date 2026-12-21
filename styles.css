@@ -242,7 +242,7 @@ input.usd-inline, input.risk-inline, input.fee-inline {
   width: 90px; padding: 3px 7px; font-size: 12px; text-align: right;
   border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border);
 }
-input.risk-inline { width: 88px; color: var(--text); }
+input.risk-inline { width: 68px; padding: 2px 5px; color: var(--text); }
 input.fee-inline { width: 68px; color: var(--muted); }
 input.usd-inline.good { color: var(--good); border-color: rgba(62, 207, 142, 0.4); }
 input.usd-inline.bad { color: var(--bad); border-color: rgba(240, 96, 91, 0.4); }
