@@ -239,23 +239,26 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
   assert.equal(crwvRows[0].actualNetDollars, 13.78);
   assert.equal(crwvRows[0].actualFeeDollars, 0.38);
 
-  // 3) Top Breakout Guard shows exact $9,735.91, $282.53 daily, $35.91 static, $11.97 safe risk
+  // 3) Top Breakout Guard shows exact $9,735.91, $282.53 daily, $35.91 static, Suggested Risk Per Trade $11.97
   const guardHtml = elements.get("boDrawdownGrid").innerHTML;
   assert.match(guardHtml, /\$9,735\.91/);
   assert.match(guardHtml, /\$1,?164\.09 left/);
   assert.match(guardHtml, /\$282\.53 left/);
   assert.match(guardHtml, /\$35\.91 left/);
-  assert.match(guardHtml, /\$11\.97/);
+  assert.match(guardHtml, /Suggested Risk Per Trade/);
+  assert.match(guardHtml, /data-copy="11\.97"/);
+  assert.match(guardHtml, /Safe \$11\.97/);
 
-  // 4) Rendered CRWV row shows Risk $ = 7.20, Qty = 17.18, Actual R = +1.91R
+  // 4) Rendered CRWV row has no risk-usd row box, shows Qty = 17.18, Actual R = +1.91R, 1R: $7.20
   const todayHtml = elements.get("tradeLogBody").innerHTML;
+  assert.equal(/data-act="risk-usd"/.test(todayHtml), false);
   assert.match(todayHtml, /17\.18/);
-  assert.match(todayHtml, /value="7\.20"/);
+  assert.match(todayHtml, /1R: \$7\.20/);
   assert.match(todayHtml, /\+1\.91R/);
 
-  // 5) Rendered SILVER XT5RF6Q shows Risk $ = 22.26, Qty = 78.0, Actual R = -1.06R
+  // 5) Rendered SILVER XT5RF6Q shows Qty = 78.0, 1R: $22.26, Actual R = -1.06R
   assert.match(todayHtml, /78\.0/);
-  assert.match(todayHtml, /value="22\.26"/);
+  assert.match(todayHtml, /1R: \$22\.26/);
   assert.match(todayHtml, /-1\.06R/);
 
   // 6) Historical GOLD XTW44OS (-$37.22, fee $1.54 -> gross -$35.68 -> 1R = $35.68, Actual R = -1.04R)

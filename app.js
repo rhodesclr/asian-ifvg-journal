@@ -385,12 +385,28 @@
         <div class="dd-sub">Permanent floor: $${st.staticFloor.toFixed(2)} (${st.maxDdUsedPct.toFixed(1)}% used)</div>
       </div>
       <div class="dd-card">
-        <div class="dd-lbl">Money To Risk Next Trade</div>
-        <div class="dd-val ${riskWarn ? "warn-txt" : "good"}">$${st.safeRiskUsd.toFixed(2)}</div>
-        <div class="dd-sub">${riskWarn ? `Capped from $${st.baseRiskUsd.toFixed(2)} to protect buffer` : `${Number(state.riskPct || 0.45).toFixed(2)}% of live balance`} · <strong>${st.lossesLeftToday.toFixed(1)}x</strong> 1R stops left today</div>
+        <div class="dd-lbl">Suggested Risk Per Trade</div>
+        <div><button type="button" class="risk-pill ${riskWarn ? "warn" : "ok"} mono" data-copy="${st.safeRiskUsd.toFixed(2)}" title="Click to copy $${st.safeRiskUsd.toFixed(2)} suggested risk">${riskWarn ? "Safe " : ""}$${st.safeRiskUsd.toFixed(2)} <span class="copy-ico">⧉</span></button></div>
+        <div class="dd-sub">${riskWarn ? `Capped from <span class="copy-px mono" data-copy="${st.baseRiskUsd.toFixed(2)}" title="Click to copy $${st.baseRiskUsd.toFixed(2)}">$${st.baseRiskUsd.toFixed(2)}</span> to protect buffer` : `${Number(state.riskPct || 0.45).toFixed(2)}% of live balance`} · <strong>${st.lossesLeftToday.toFixed(1)}x</strong> 1R stops left today</div>
       </div>
     `;
   }
+
+  $("boDrawdownGrid")?.addEventListener("click", (e) => {
+    const copyEl = e.target.closest("[data-copy]");
+    if (!copyEl) return;
+    const val = copyEl.dataset.copy;
+    copyTextReliable(val).then((ok) => {
+      if (!ok) return;
+      const origHtml = copyEl.innerHTML;
+      copyEl.classList.add("copied");
+      if (copyEl.classList.contains("risk-pill")) copyEl.innerHTML = `✓ Copied $${esc(val)}`;
+      setTimeout(() => {
+        copyEl.classList.remove("copied");
+        if (copyEl.classList.contains("risk-pill")) copyEl.innerHTML = origHtml;
+      }, 1200);
+    });
+  });
 
   function getTradeRiskDollars(t) {
     if (t.userCustomRisk && t.customRiskDollars != null && t.customRiskDollars !== "" && Number.isFinite(Number(t.customRiskDollars)) && Number(t.customRiskDollars) > 0) {
@@ -1232,7 +1248,7 @@
     const acctRiskPct = Number(state.riskPct || 0.45);
     const renderRowsHtml = (rows, emptyMsg) => {
       if (rows.length === 0) {
-        return `<tr><td colspan="13" class="muted" style="text-align:center;padding:18px">${emptyMsg}</td></tr>`;
+        return `<tr><td colspan="12" class="muted" style="text-align:center;padding:18px">${emptyMsg}</td></tr>`;
       }
       return rows
       .map((t) => {
@@ -1254,11 +1270,6 @@
         const szStr = qtyStr
           ? `<button type="button" class="copy-qty-btn mono" data-copy="${esc(qtyStr)}" title="Click to copy ${esc(qtyStr)} ${esc(t.market)} for Breakout">${esc(qtyStr)} <span class="copy-ico">⧉</span></button><span class="sub-1r">$${Number(notionalDisp).toLocaleString()} · ${Number(levDisp).toFixed(1)}x</span>`
           : "-";
-        const riskCellHtml = dec === "ENTERED"
-          ? `<div class="px-cell"><input type="text" inputmode="decimal" class="risk-inline mono" data-act="risk-usd" data-id="${esc(t.id)}" value="${dispRiskUsd.toFixed(2)}" title="Actual $ risked before fees — type to update"><button type="button" class="mini-copy" data-copy="${dispRiskUsd.toFixed(2)}" title="Click to copy risk $">⧉</button></div><span class="sub-1r">${t.boQty && !t.userCustomRisk ? `${t.boQty} qty × stop` : "Locked · editable"}</span>`
-          : (sug.reason
-            ? `<button type="button" class="risk-pill warn mono" data-copy="${sug.suggestedUsd.toFixed(2)}" title="Click to copy $${sug.suggestedUsd.toFixed(2)} safe risk">Safe $${sug.suggestedUsd.toFixed(2)} <span class="copy-ico">⧉</span></button><span class="sub-1r">${acctRiskPct}% = <span class="copy-px" data-copy="${sug.baseUsd.toFixed(2)}" title="Click to copy $${sug.baseUsd.toFixed(2)}">$${sug.baseUsd.toFixed(2)}</span> (${esc(sug.reason)})</span>`
-            : `<button type="button" class="risk-pill ok mono" data-copy="${sug.suggestedUsd.toFixed(2)}" title="Click to copy $${sug.suggestedUsd.toFixed(2)} risk">$${sug.suggestedUsd.toFixed(2)} <span class="copy-ico">⧉</span></button><span class="sub-1r">${acctRiskPct}% of $${Math.round(boStatus.liveBalance).toLocaleString()}</span>`);
         const entryClean = fmtPrice(t.fill != null ? t.fill : t.entry);
         const stopClean = t.stop ? fmtPrice(t.stop) : null;
         const tgtClean = t.target ? fmtPrice(t.target) : null;
@@ -1285,7 +1296,6 @@
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-entry" data-id="${esc(t.id)}" value="${esc(entryClean)}" title="Type to update entry/fill price"><button type="button" class="mini-copy" data-copy="${esc(entryClean)}" title="Click to copy entry">⧉</button></div></td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-stop" data-id="${esc(t.id)}" value="${esc(stopClean || "")}" placeholder="-" title="Type to update stop price">${stopClean ? `<button type="button" class="mini-copy" data-copy="${esc(stopClean)}" title="Click to copy stop">⧉</button>` : ""}</div></td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-target" data-id="${esc(t.id)}" value="${esc(tgtClean || "")}" placeholder="-" title="Type to update target price">${tgtClean ? `<button type="button" class="mini-copy" data-copy="${esc(tgtClean)}" title="Click to copy target">⧉</button>` : ""}<span class="muted small">${tpLabel}</span></div></td>
-          <td class="mono">${riskCellHtml}</td>
           <td class="mono small">${szStr}</td>
           <td class="mono small">${esc(t.outcome)}</td>
           <td>
