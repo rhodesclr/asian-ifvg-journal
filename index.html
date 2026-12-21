@@ -65,7 +65,7 @@
         <div class="card-h">
           <div>
             <h2>Auto-Synced Alerts &amp; Trades</h2>
-            <p class="small muted">Sorted newest first · Click <strong>✓ Entered</strong> or <strong>✕ Didn't Enter</strong> · Click <strong>PAPER / LIVE</strong> badge to switch mode</p>
+            <p class="small muted">Sorted newest first · Click <strong>✓ Entered</strong> or <strong>✕ Skip</strong> · Type exact $ made or lost after fees in <strong>Net $</strong></p>
           </div>
           <div class="toolbar">
             <div class="seg" id="decisionFilter">
@@ -102,7 +102,7 @@
                 <th>Breakout Size</th>
                 <th>Status (Auto)</th>
                 <th>Net R</th>
-                <th>Net $</th>
+                <th>Net $ (After Fees)</th>
                 <th>Edit / Del</th>
               </tr>
             </thead>
@@ -254,6 +254,10 @@
             <label>
               <span class="lbl">Actual Exit Price</span>
               <input id="fExit" type="number" step="any" class="mono" placeholder="Auto on Win/Loss">
+            </label>
+            <label>
+              <span class="lbl">Actual Net $ (after fees)</span>
+              <input id="fActualUsd" type="number" step="0.01" class="mono" placeholder="e.g. 28.50 or -12.40">
             </label>
           </div>
 

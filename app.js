@@ -245,26 +245,38 @@
     const stop = Number(t.stop);
     const target = Number(t.target);
     const riskPts = dir * (sigEntry - stop);
-    if (riskPts <= 0) return { rawR: null, netR: null, netDollars: null, slippageR: 0 };
+    const riskDollars = (t.acctSize || state.acctSize || 2500) * ((t.riskPct || state.riskPct || 0.45) / 100);
+    const hasActualUsd = t.actualNetDollars != null && t.actualNetDollars !== "" && Number.isFinite(Number(t.actualNetDollars));
 
-    const slippageR = (dir * (sigEntry - fill)) / riskPts;
-    if (t.outcome === "OPEN" || t.outcome === "SKIPPED") {
-      return { rawR: null, netR: null, netDollars: null, slippageR };
+    if (t.outcome === "SKIPPED") {
+      return { rawR: null, netR: null, netDollars: null, estNetDollars: null, slippageR: 0, isActualUsd: false };
     }
 
-    let exitPrice = Number(t.exitPrice);
-    if (t.outcome === "WIN") exitPrice = target;
-    else if (t.outcome === "LOSS") exitPrice = stop;
+    let estNetR = null;
+    let estNetDollars = null;
+    let estRawR = null;
+    let slippageR = riskPts > 0 ? (dir * (sigEntry - fill)) / riskPts : 0;
 
-    if (!Number.isFinite(exitPrice)) return { rawR: null, netR: null, netDollars: null, slippageR };
+    if (riskPts > 0 && t.outcome !== "OPEN") {
+      let exitPrice = Number(t.exitPrice);
+      if (t.outcome === "WIN") exitPrice = target;
+      else if (t.outcome === "LOSS") exitPrice = stop;
+      if (Number.isFinite(exitPrice)) {
+        estRawR = (dir * (exitPrice - fill)) / riskPts;
+        const feeRate = (t.feePct != null ? t.feePct : state.feePct) / 100;
+        const feeR = ((fill + exitPrice) * feeRate) / riskPts;
+        estNetR = estRawR - feeR;
+        estNetDollars = estNetR * riskDollars;
+      }
+    }
 
-    const rawR = (dir * (exitPrice - fill)) / riskPts;
-    const feeRate = (t.feePct != null ? t.feePct : state.feePct) / 100;
-    const feeR = ((fill + exitPrice) * feeRate) / riskPts;
-    const netR = rawR - feeR;
-    const riskDollars = (t.acctSize || state.acctSize) * ((t.riskPct || state.riskPct) / 100);
-    const netDollars = netR * riskDollars;
-    return { rawR, netR, netDollars, slippageR };
+    if (hasActualUsd) {
+      const netDollars = Number(t.actualNetDollars);
+      const netR = riskDollars > 0 ? netDollars / riskDollars : 0;
+      return { rawR: netR, netR, netDollars, estNetDollars, slippageR: 0, isActualUsd: true };
+    }
+
+    return { rawR: estRawR, netR: estNetR, netDollars: estNetDollars, estNetDollars, slippageR, isActualUsd: false };
   }
 
   $("tradeForm").addEventListener("submit", (e) => {
@@ -290,6 +302,7 @@
       gapAge: $("fGapAge").value !== "" ? Number($("fGapAge").value) : null,
       outcome: $("fOutcome").value,
       exitPrice: $("fExit").value !== "" ? Number($("fExit").value) : null,
+      actualNetDollars: $("fActualUsd") && $("fActualUsd").value !== "" ? Number($("fActualUsd").value) : null,
       acctSize: Number($("acctSize").value || 25000),
       riskPct: Number($("riskPct").value || 0.5),
       feePct: Number($("feePct").value || 0.02),
@@ -363,6 +376,9 @@
       } else {
         const nextOutcome = s.status || "OPEN";
         const nextExit = s.exitPrice ?? null;
+        if (existing.userLockedOutcome && nextOutcome === "OPEN") {
+          continue;
+        }
         if (
           existing.outcome !== nextOutcome ||
           existing.exitPrice !== nextExit ||
@@ -372,6 +388,7 @@
           existing.exitPrice = nextExit;
           existing.target = s.target;
           existing.tpR = s.tpR ?? existing.tpR;
+          if (nextOutcome !== "OPEN") existing.userLockedOutcome = false;
           updated++;
         }
       }
@@ -630,7 +647,10 @@
         const sz = calcBreakoutSize(t);
         const szStr = sz ? `${sz.qty.toFixed(2)} ($${Math.round(sz.notional).toLocaleString()} · ${sz.lev.toFixed(1)}x)` : "-";
         const rCls = res.netR == null ? "muted" : res.netR >= 0 ? "good" : "bad";
-        const usdStr = res.netDollars == null ? "-" : `${res.netDollars >= 0 ? "+$" : "-$"}${Math.abs(res.netDollars).toFixed(2)}`;
+        const estPlaceholder = res.estNetDollars == null ? "+$ / -$" : `${res.estNetDollars >= 0 ? "+" : "-"}$${Math.abs(res.estNetDollars).toFixed(2)}`;
+        const actualValStr = res.isActualUsd
+          ? `${res.netDollars >= 0 ? "+" : "-"}$${Math.abs(res.netDollars).toFixed(2)}`
+          : "";
         const rowCls = dec === "PENDING" ? "pending-row" : dec === "SKIPPED" ? "skipped-row" : "";
         const tpLabel = t.tpR ? ` (${Number(t.tpR).toFixed(2).replace(/\.?0+$/, "")}R)` : "";
         return `<tr class="${rowCls}">
@@ -650,7 +670,7 @@
           <td class="mono small">${szStr}</td>
           <td class="mono">${esc(t.outcome)}</td>
           <td class="mono ${rCls}">${fmtSignedR(res.netR)}</td>
-          <td class="mono ${rCls}">${usdStr}</td>
+          <td><input type="text" inputmode="decimal" class="usd-inline mono ${res.isActualUsd ? (res.netDollars >= 0 ? "good" : "bad") : ""}" data-act="actual-usd" data-id="${esc(t.id)}" value="${esc(actualValStr)}" placeholder="${esc(estPlaceholder)}" title="Type exact $ made (e.g. 28.50) or lost (e.g. -12.40) after fees"></td>
           <td>
             <button class="btn sm" data-act="edit" data-id="${esc(t.id)}">Edit</button>
             <button class="btn sm" data-act="del" data-id="${esc(t.id)}">Del</button>
@@ -703,6 +723,7 @@
       $("fGapAge").value = t.gapAge != null ? t.gapAge : "";
       $("fOutcome").value = t.outcome;
       $("fExit").value = t.exitPrice != null ? t.exitPrice : "";
+      if ($("fActualUsd")) $("fActualUsd").value = t.actualNetDollars != null ? t.actualNetDollars : "";
       $("fNotes").value = t.notes || "";
       $("saveTradeBtn").textContent = "Update Trade";
       updateSizeCalc();
@@ -710,15 +731,58 @@
     }
   });
 
+  $("tradeLogBody").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.matches('input[data-act="actual-usd"]')) {
+      e.preventDefault();
+      e.target.blur();
+    }
+  });
+
+  $("tradeLogBody").addEventListener("change", (e) => {
+    const inp = e.target.closest('input[data-act="actual-usd"]');
+    if (!inp) return;
+    const t = state.trades.find((x) => x.id === inp.dataset.id);
+    if (!t) return;
+    const raw = inp.value.trim();
+    const cleaned = raw.replace(/[$,\s]/g, "");
+    if (!cleaned) {
+      t.actualNetDollars = null;
+      saveState();
+      renderAll();
+      return;
+    }
+    let num = Number(cleaned);
+    if (!Number.isFinite(num)) {
+      renderTradeTable();
+      return;
+    }
+    if (t.outcome === "LOSS" && num > 0 && !raw.startsWith("+")) {
+      num = -Math.abs(num);
+    }
+    if (t.outcome === "OPEN" && num !== 0) {
+      t.outcome = num >= 0 ? "WIN" : "LOSS";
+      t.userLockedOutcome = true;
+    }
+    t.actualNetDollars = Number(num.toFixed(2));
+    if (t.decision !== "ENTERED") {
+      t.decision = "ENTERED";
+      t.acctSize = state.acctSize;
+      t.riskPct = state.riskPct;
+      t.feePct = state.feePct;
+    }
+    saveState();
+    renderAll();
+  });
+
   // -------------------- Export / Import --------------------
   $("exportCsvBtn").addEventListener("click", () => {
-    const cols = ["mode", "timePt", "market", "direction", "entry", "fill", "stop", "target", "emaAgree", "beyondAtr", "gapAge", "outcome", "exitPrice", "netR", "netDollars", "notes"];
+    const cols = ["decision", "mode", "timePt", "market", "direction", "entry", "fill", "stop", "target", "emaAgree", "beyondAtr", "gapAge", "outcome", "exitPrice", "actualNetDollars", "netR", "netDollars", "notes"];
     const lines = [cols.join(",")];
     for (const t of state.trades) {
       const res = computeTradeResult(t);
       const row = [
-        t.mode, t.timePt, t.market, t.direction, t.entry, t.fill, t.stop, t.target, t.emaAgree,
-        t.beyondAtr ?? "", t.gapAge ?? "", t.outcome, t.exitPrice ?? "", res.netR != null ? res.netR.toFixed(4) : "",
+        t.decision || "ENTERED", t.mode, t.timePt, t.market, t.direction, t.entry, t.fill, t.stop, t.target, t.emaAgree,
+        t.beyondAtr ?? "", t.gapAge ?? "", t.outcome, t.exitPrice ?? "", t.actualNetDollars ?? "", res.netR != null ? res.netR.toFixed(4) : "",
         res.netDollars != null ? res.netDollars.toFixed(2) : "", `"${(t.notes || "").replace(/"/g, '""')}"`
       ];
       lines.push(row.join(","));

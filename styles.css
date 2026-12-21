@@ -238,3 +238,9 @@ tr.skipped-row { opacity: 0.62; }
 .mode-clickable { cursor: pointer; user-select: none; }
 .manual-drawer summary { cursor: pointer; font-weight: 600; color: var(--muted); }
 .manual-drawer[open] summary { color: var(--text); margin-bottom: 4px; }
+input.usd-inline {
+  width: 96px; padding: 3px 7px; font-size: 12px; text-align: right;
+  border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border);
+}
+input.usd-inline.good { color: var(--good); border-color: rgba(62, 207, 142, 0.4); }
+input.usd-inline.bad { color: var(--bad); border-color: rgba(240, 96, 91, 0.4); }
