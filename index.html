@@ -158,6 +158,24 @@
         </div>
       </div>
 
+      <!-- P&L Calendar -->
+      <div class="card">
+        <div class="card-h">
+          <div>
+            <h2>P&amp;L Calendar (Vancouver Days)</h2>
+            <div id="calSummary" class="small muted mono" style="margin-top:2px"></div>
+          </div>
+          <div class="toolbar">
+            <button id="calPrevBtn" class="btn sm" type="button" title="Previous month">◀</button>
+            <span id="calMonthLbl" class="mono" style="min-width:128px;text-align:center;font-weight:700"></span>
+            <button id="calNextBtn" class="btn sm" type="button" title="Next month">▶</button>
+            <button id="calTodayBtn" class="btn sm" type="button">Today</button>
+          </div>
+        </div>
+        <div id="calFilterBar" class="cal-filter-bar small" hidden></div>
+        <div id="pnlCalendar" class="cal-wrap"></div>
+      </div>
+
       <!-- Collapsible Manual Override Drawer -->
       <details class="card manual-drawer" id="manualDrawer">
         <summary>Manual Trade / Paste Alert Override (optional — alerts &amp; outcomes sync automatically)</summary>

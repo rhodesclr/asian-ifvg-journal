@@ -17,6 +17,10 @@
   let statsFilter = "ALL";
   let scopeFilter = "ENTERED";
   let decisionFilter = "ALL";
+  const nowVpInit = Engine.vancouverParts(Date.now());
+  let calYear = nowVpInit.year;
+  let calMonth = nowVpInit.month - 1;
+  let selectedCalDate = null;
 
   function loadState() {
     try {
@@ -633,7 +637,130 @@
       return v <= 0.4 ? "<=0.40" : ">0.40";
     }, ["<=0.40", ">0.40"]);
 
+    renderCalendar(filteredForStats);
     renderTradeTable();
+  }
+
+  function getTradeDateIso(t) {
+    if (t.timePt && /^\d{4}-\d{2}-\d{2}/.test(t.timePt)) return t.timePt.slice(0, 10);
+    const dk = String(t.dateKey || "");
+    if (dk.length === 8) return `${dk.slice(0, 4)}-${dk.slice(4, 6)}-${dk.slice(6, 8)}`;
+    return "";
+  }
+
+  function renderCalendar(filteredTrades) {
+    const calEl = $("pnlCalendar");
+    const lblEl = $("calMonthLbl");
+    const sumEl = $("calSummary");
+    if (!calEl || !lblEl) return;
+
+    const monthName = new Date(Date.UTC(calYear, calMonth, 1)).toLocaleString("en-US", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+    lblEl.textContent = monthName;
+
+    const dayMap = new Map();
+    for (const t of filteredTrades) {
+      const iso = getTradeDateIso(t);
+      if (!iso) continue;
+      if (!dayMap.has(iso)) dayMap.set(iso, { usd: 0, r: 0, wins: 0, losses: 0, closed: 0, open: 0 });
+      const d = dayMap.get(iso);
+      const res = computeTradeResult(t);
+      if (res.netR != null) {
+        d.usd += res.netDollars || 0;
+        d.r += res.netR;
+        d.closed++;
+        if (res.netR >= 0) d.wins++;
+        else d.losses++;
+      } else if (t.outcome === "OPEN") {
+        d.open++;
+      }
+    }
+
+    const monthPrefix = `${calYear}-${String(calMonth + 1).padStart(2, "0")}`;
+    let mUsd = 0, mR = 0, mTrades = 0, greenDays = 0, redDays = 0;
+    for (const [iso, d] of dayMap.entries()) {
+      if (iso.startsWith(monthPrefix) && d.closed > 0) {
+        mUsd += d.usd;
+        mR += d.r;
+        mTrades += d.closed;
+        if (d.usd > 0) greenDays++;
+        else if (d.usd < 0) redDays++;
+      }
+    }
+    if (sumEl) {
+      const mSign = mUsd >= 0 ? "+" : "-";
+      sumEl.innerHTML =
+        `Month Net: <strong class="${mUsd >= 0 ? "good" : "bad"}">${mSign}$${Math.abs(mUsd).toFixed(2)}</strong> ` +
+        `(${fmtSignedR(mR)}) · Green days: <strong class="good">${greenDays}</strong> · Red days: <strong class="bad">${redDays}</strong> · Closed: ${mTrades}`;
+    }
+
+    const firstDow = new Date(Date.UTC(calYear, calMonth, 1)).getUTCDay();
+    const daysInMonth = new Date(Date.UTC(calYear, calMonth + 1, 0)).getUTCDate();
+    const totalCells = Math.ceil((firstDow + daysInMonth) / 7) * 7;
+    const todayIso = Engine.vancouverParts(Date.now()).label.slice(0, 10);
+
+    let html = `<div class="cal-grid">`;
+    for (const dow of ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Week"]) {
+      html += `<div class="cal-dow">${dow}</div>`;
+    }
+
+    for (let idx = 0; idx < totalCells; idx += 7) {
+      let wkUsd = 0, wkR = 0, wkClosed = 0;
+      for (let c = 0; c < 7; c++) {
+        const dt = new Date(Date.UTC(calYear, calMonth, 1 - firstDow + idx + c));
+        const y = dt.getUTCFullYear();
+        const m = dt.getUTCMonth();
+        const dayNum = dt.getUTCDate();
+        const iso = `${y}-${String(m + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
+        const inCurMonth = m === calMonth;
+        const d = dayMap.get(iso);
+
+        if (d && d.closed > 0) {
+          wkUsd += d.usd;
+          wkR += d.r;
+          wkClosed += d.closed;
+        }
+
+        const cls = ["cal-day"];
+        if (!inCurMonth) cls.push("muted-month");
+        if (iso === todayIso) cls.push("today");
+        if (selectedCalDate === iso) cls.push("selected-day");
+        if (d && d.closed > 0) {
+          cls.push(d.usd > 0 ? "win-day" : d.usd < 0 ? "loss-day" : "flat-day");
+        }
+
+        const openBadge = d && d.open > 0 ? `<span class="cal-open-dot">${d.open} OPEN</span>` : "";
+        let bodyHtml = `<div class="cal-usd muted">—</div><div class="cal-meta"></div>`;
+        if (d && d.closed > 0) {
+          const uCls = d.usd >= 0 ? "good" : "bad";
+          const uStr = `${d.usd >= 0 ? "+" : "-"}$${Math.abs(d.usd).toFixed(2)}`;
+          bodyHtml = `<div class="cal-usd mono ${uCls}">${uStr}</div>
+            <div class="cal-meta mono">${fmtSignedR(d.r)} · ${d.wins}W ${d.losses}L</div>`;
+        } else if (d && d.open > 0) {
+          bodyHtml = `<div class="cal-usd warn-txt mono">LIVE</div><div class="cal-meta">${d.open} open trade</div>`;
+        }
+
+        html += `<div class="${cls.join(" ")}" data-date="${iso}" title="Click to filter trade log to ${iso}">
+          <div class="cal-day-top"><span class="cal-day-num mono">${dayNum}</span>${openBadge}</div>
+          ${bodyHtml}
+        </div>`;
+      }
+
+      const wkCls = ["cal-week-col"];
+      if (wkClosed > 0) wkCls.push(wkUsd > 0 ? "win-day" : wkUsd < 0 ? "loss-day" : "flat-day");
+      const wkUsdStr = wkClosed > 0 ? `${wkUsd >= 0 ? "+" : "-"}$${Math.abs(wkUsd).toFixed(2)}` : "—";
+      const wkMetaStr = wkClosed > 0 ? `${fmtSignedR(wkR)} · ${wkClosed}t` : "0 trades";
+      html += `<div class="${wkCls.join(" ")}">
+        <div class="cal-day-top"><span class="cal-day-num">WK ${Math.floor(idx / 7) + 1}</span></div>
+        <div class="cal-usd mono ${wkClosed > 0 ? (wkUsd >= 0 ? "good" : "bad") : "muted"}">${wkUsdStr}</div>
+        <div class="cal-meta mono">${wkMetaStr}</div>
+      </div>`;
+    }
+    html += `</div>`;
+    calEl.innerHTML = html;
   }
 
   function renderEquitySvg(points) {
@@ -683,12 +810,22 @@
 
   function renderTradeTable() {
     const mktFilter = $("filterMarket").value;
+    const calBar = $("calFilterBar");
+    if (calBar) {
+      if (selectedCalDate) {
+        calBar.innerHTML = `<span>Showing trades for <strong>${esc(selectedCalDate)}</strong> (Vancouver day)</span><button id="clearCalFilterBtn" class="btn sm" type="button">Show All Days</button>`;
+        calBar.hidden = false;
+      } else {
+        calBar.hidden = true;
+      }
+    }
     const rows = state.trades.filter((t) => {
       const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
       const decOk = decisionFilter === "ALL" || dec === decisionFilter;
       const modeOk = statsFilter === "ALL" || t.mode === statsFilter;
       const mktOk = mktFilter === "ALL" || t.market === mktFilter;
-      return decOk && modeOk && mktOk;
+      const dateOk = !selectedCalDate || getTradeDateIso(t) === selectedCalDate;
+      return decOk && modeOk && mktOk && dateOk;
     });
     const tbody = $("tradeLogBody");
     if (rows.length === 0) {
@@ -1225,6 +1362,36 @@
   $("acctSize").addEventListener("input", () => { updateSizeCalc(); renderTradeTable(); });
   $("riskPct").addEventListener("input", () => { updateSizeCalc(); renderTradeTable(); });
   $("feePct").addEventListener("input", () => { updateSizeCalc(); renderTradeTable(); });
+
+  $("calPrevBtn")?.addEventListener("click", () => {
+    calMonth--;
+    if (calMonth < 0) { calMonth = 11; calYear--; }
+    renderAll();
+  });
+  $("calNextBtn")?.addEventListener("click", () => {
+    calMonth++;
+    if (calMonth > 11) { calMonth = 0; calYear++; }
+    renderAll();
+  });
+  $("calTodayBtn")?.addEventListener("click", () => {
+    const vp = Engine.vancouverParts(Date.now());
+    calYear = vp.year;
+    calMonth = vp.month - 1;
+    selectedCalDate = null;
+    renderAll();
+  });
+  $("pnlCalendar")?.addEventListener("click", (e) => {
+    const cell = e.target.closest(".cal-day[data-date]");
+    if (!cell) return;
+    selectedCalDate = selectedCalDate === cell.dataset.date ? null : cell.dataset.date;
+    renderAll();
+  });
+  $("calFilterBar")?.addEventListener("click", (e) => {
+    if (e.target.closest("#clearCalFilterBtn")) {
+      selectedCalDate = null;
+      renderAll();
+    }
+  });
 
   // Init
   syncModeUI();
