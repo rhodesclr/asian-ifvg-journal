@@ -721,6 +721,10 @@
   }
 
   $("syncNowBtn")?.addEventListener("click", autoSyncLive);
+  $("restoreBoBtn")?.addEventListener("click", () => {
+    applyBreakoutLiveSnapshot(true);
+    renderAll();
+  });
 
   function resetForm() {
     $("editId").value = "";
@@ -1753,55 +1757,69 @@
     }
   });
 
-  function applyBreakoutLiveSnapshot() {
+  function applyBreakoutLiveSnapshot(forceRestore = false) {
     const snap = window.BREAKOUT_LIVE_ACCOUNT;
-    if (!snap || !snap.syncedAt || snap.syncedAt === state.lastBreakoutAccountSync) return;
+    if (!snap || !snap.syncedAt) return;
+    if (!forceRestore && snap.syncedAt === state.lastBreakoutAccountSync) return;
     if (snap.plan && BREAKOUT_PLANS[snap.plan]) state.boPlan = snap.plan;
     if (snap.startAcct && Number(snap.startAcct) > 0) state.acctSize = Number(snap.startAcct);
 
     if (Array.isArray(snap.trades)) {
+      const validBoIds = new Set(snap.trades.map((st) => `bo_live_${st.id}`));
+      state.trades = state.trades.filter((t) => !t.id.startsWith("bo_live_") || validBoIds.has(t.id));
+
       for (const st of snap.trades) {
         const mkt = normBreakoutSym(st.market);
         const dk = Number(st.dateKey);
-        const autoMatch = state.trades.find((t) => t.id === `auto_${mkt}_${dk}`);
         const netUsd = Number(st.actualNetDollars);
         const feeUsd = st.actualFeeDollars != null ? Math.abs(Number(st.actualFeeDollars)) : null;
-        if (autoMatch) {
-          autoMatch.decision = "ENTERED";
-          autoMatch.mode = "LIVE";
+        const bid = `bo_live_${st.id}`;
+        const existingBo = state.trades.find((t) => t.id === bid);
+        if (existingBo) {
+          existingBo.decision = "ENTERED";
+          existingBo.mode = "LIVE";
+          existingBo.market = mkt;
+          existingBo.direction = st.direction || existingBo.direction;
+          existingBo.timePt = st.timePt || existingBo.timePt;
+          existingBo.dateKey = dk;
+          existingBo.closedTs = st.closedTs || existingBo.closedTs;
+          existingBo.entry = Number(st.entry || existingBo.entry || 0);
+          existingBo.fill = Number(st.entry || existingBo.fill || 0);
           if (Number.isFinite(netUsd)) {
-            autoMatch.actualNetDollars = netUsd;
-            autoMatch.outcome = netUsd >= 0 ? "WIN" : "LOSS";
-            autoMatch.userLockedOutcome = true;
+            existingBo.actualNetDollars = netUsd;
+            existingBo.outcome = netUsd >= 0 ? "WIN" : "LOSS";
+            existingBo.userLockedOutcome = true;
           }
-          if (feeUsd != null && Number.isFinite(feeUsd)) autoMatch.actualFeeDollars = feeUsd;
-          if (st.closedTs) autoMatch.closedTs = st.closedTs;
+          if (feeUsd != null && Number.isFinite(feeUsd)) existingBo.actualFeeDollars = feeUsd;
         } else {
-          const bid = `bo_live_${mkt}_${dk}_${st.id || ""}`;
-          if (!state.trades.some((t) => t.id === bid)) {
-            state.trades.unshift({
-              id: bid,
-              auto: false,
-              decision: "ENTERED",
-              mode: "LIVE",
-              market: mkt,
-              direction: st.direction || "LONG",
-              timePt: st.timePt || Engine.vancouverParts(st.closedTs || Date.now()).label,
-              dateKey: dk,
-              closedTs: st.closedTs || Date.now(),
-              entry: Number(st.entry || 0),
-              fill: Number(st.entry || 0),
-              stop: Number(st.stop || 0),
-              target: Number(st.target || 0),
-              emaAgree: 0,
-              outcome: Number.isFinite(netUsd) ? (netUsd >= 0 ? "WIN" : "LOSS") : "OPEN",
-              actualNetDollars: Number.isFinite(netUsd) ? netUsd : null,
-              actualFeeDollars: feeUsd,
-              notes: "Synced from Breakout account",
-            });
-          }
+          state.trades.unshift({
+            id: bid,
+            auto: false,
+            decision: "ENTERED",
+            mode: "LIVE",
+            market: mkt,
+            direction: st.direction || "LONG",
+            timePt: st.timePt || Engine.vancouverParts(st.closedTs || Date.now()).label,
+            dateKey: dk,
+            closedTs: st.closedTs || Date.now(),
+            entry: Number(st.entry || 0),
+            fill: Number(st.entry || 0),
+            stop: Number(st.stop || 0),
+            target: Number(st.target || 0),
+            emaAgree: 0,
+            outcome: Number.isFinite(netUsd) ? (netUsd >= 0 ? "WIN" : "LOSS") : "OPEN",
+            actualNetDollars: Number.isFinite(netUsd) ? netUsd : null,
+            actualFeeDollars: feeUsd,
+            notes: "Synced from Breakout account",
+          });
+        }
+
+        const autoMatch = state.trades.find((t) => t.id === `auto_${mkt}_${dk}`);
+        if (autoMatch && autoMatch.decision === "ENTERED" && autoMatch.actualNetDollars === netUsd) {
+          autoMatch.decision = "SKIPPED";
         }
       }
+      state.trades.sort((a, b) => String(b.timePt || "").localeCompare(String(a.timePt || "")));
     }
 
     if (snap.liveBalance != null && Number.isFinite(Number(snap.liveBalance))) {
