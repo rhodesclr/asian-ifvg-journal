@@ -534,6 +534,36 @@
     renderAll();
   });
 
+  function formatBreakoutQty(market, qty) {
+    if (!Number.isFinite(qty) || qty <= 0) return "0";
+    const dec = market === "SILVER" ? 1 : market === "GOLD" ? 4 : 2;
+    const factor = 10 ** dec;
+    const floored = Math.floor(qty * factor) / factor;
+    return floored.toFixed(dec);
+  }
+
+  async function copyTextReliable(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function calcSuggestedTradeRisk(t, boStatus) {
     const baseUsd = boStatus.baseRiskUsd;
     let suggestedUsd = boStatus.safeRiskUsd;
@@ -1055,10 +1085,16 @@
         const res = computeTradeResult(t);
         const sug = calcSuggestedTradeRisk(t, boStatus);
         const sz = calcBreakoutSize(t, sug.suggestedUsd);
-        const szStr = sz ? `<strong>${sz.qty.toFixed(2)}</strong><span class="sub-1r">$${Math.round(sz.notional).toLocaleString()} · ${sz.lev.toFixed(1)}x</span>` : "-";
+        const qtyStr = sz ? formatBreakoutQty(t.market, sz.qty) : null;
+        const szStr = sz && qtyStr
+          ? `<button type="button" class="copy-qty-btn mono" data-copy="${esc(qtyStr)}" title="Click to copy ${esc(qtyStr)} ${esc(t.market)} for Breakout">${esc(qtyStr)} <span class="copy-ico">⧉</span></button><span class="sub-1r">$${Math.round(sz.notional).toLocaleString()} · ${sz.lev.toFixed(1)}x</span>`
+          : "-";
         const riskCellHtml = sug.reason
           ? `<span class="risk-pill warn">Safe $${sug.suggestedUsd.toFixed(2)}</span><span class="sub-1r">${acctRiskPct}% = $${sug.baseUsd.toFixed(2)} (${esc(sug.reason)})</span>`
           : `<span class="risk-pill ok">$${sug.suggestedUsd.toFixed(2)}</span><span class="sub-1r">${acctRiskPct}% of $${Math.round(boStatus.liveBalance).toLocaleString()}</span>`;
+        const entryClean = fmtPrice(t.entry);
+        const stopClean = t.stop ? fmtPrice(t.stop) : null;
+        const tgtClean = t.target ? fmtPrice(t.target) : null;
         const rCls = res.netR == null ? "muted" : res.netR >= 0 ? "good" : "bad";
         const estPlaceholder = res.estNetDollars == null ? "+$ / -$" : `${res.estNetDollars >= 0 ? "+" : "-"}$${Math.abs(res.estNetDollars).toFixed(2)}`;
         const actualValStr = res.isActualUsd
@@ -1079,9 +1115,9 @@
           </td>
           <td class="mono small">${esc(t.timePt)}</td>
           <td class="mono"><strong>${esc(t.market)}</strong> <span class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></span></td>
-          <td class="mono">${fmtPrice(t.entry)}${t.fill !== t.entry ? " / " + fmtPrice(t.fill) : ""}</td>
-          <td class="mono">${t.stop ? fmtPrice(t.stop) : "-"}</td>
-          <td class="mono">${t.target ? fmtPrice(t.target) : "-"}<span class="muted small">${tpLabel}</span></td>
+          <td class="mono"><span class="copy-px" data-copy="${esc(entryClean)}" title="Click to copy entry">${entryClean}</span>${t.fill !== t.entry ? " / " + fmtPrice(t.fill) : ""}</td>
+          <td class="mono">${stopClean ? `<span class="copy-px" data-copy="${esc(stopClean)}" title="Click to copy stop">${stopClean}</span>` : "-"}</td>
+          <td class="mono">${tgtClean ? `<span class="copy-px" data-copy="${esc(tgtClean)}" title="Click to copy target">${tgtClean}</span>` : "-"}<span class="muted small">${tpLabel}</span></td>
           <td class="mono">${riskCellHtml}</td>
           <td class="mono small">${szStr}</td>
           <td class="mono small">${esc(t.outcome)}</td>
@@ -1103,6 +1139,24 @@
   }
 
   $("tradeLogBody").addEventListener("click", (e) => {
+    const copyEl = e.target.closest("[data-copy]");
+    if (copyEl) {
+      const val = copyEl.dataset.copy;
+      copyTextReliable(val).then((ok) => {
+        if (!ok) return;
+        const origHtml = copyEl.innerHTML;
+        copyEl.classList.add("copied");
+        if (copyEl.classList.contains("copy-qty-btn")) {
+          copyEl.innerHTML = `✓ Copied ${esc(val)}`;
+        }
+        setTimeout(() => {
+          copyEl.classList.remove("copied");
+          if (copyEl.classList.contains("copy-qty-btn")) copyEl.innerHTML = origHtml;
+        }, 1200);
+      });
+      return;
+    }
+
     const btn = e.target.closest("[data-act]");
     if (!btn) return;
     const id = btn.dataset.id;

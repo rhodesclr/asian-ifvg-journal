@@ -314,3 +314,18 @@ input.usd-inline.bad { color: var(--bad); border-color: rgba(240, 96, 91, 0.4); 
 }
 .risk-pill.ok { background: rgba(62, 207, 142, 0.16); color: var(--good); border: 1px solid rgba(62, 207, 142, 0.45); }
 .risk-pill.warn { background: rgba(246, 193, 119, 0.18); color: var(--warn); border: 1px solid rgba(246, 193, 119, 0.45); }
+.copy-qty-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700;
+  background: rgba(91, 140, 255, 0.14); border: 1px solid rgba(91, 140, 255, 0.45);
+  color: var(--text); cursor: pointer; white-space: nowrap;
+}
+.copy-qty-btn:hover { background: rgba(91, 140, 255, 0.26); border-color: var(--accent); }
+.copy-qty-btn.copied, .copy-px.copied {
+  background: rgba(62, 207, 142, 0.2) !important;
+  border-color: var(--good) !important;
+  color: var(--good) !important;
+}
+.copy-ico { font-size: 11px; color: var(--accent); opacity: 0.9; }
+.copy-px { cursor: pointer; border-bottom: 1px dashed rgba(138, 147, 166, 0.35); }
+.copy-px:hover { color: var(--accent); border-bottom-color: var(--accent); }
