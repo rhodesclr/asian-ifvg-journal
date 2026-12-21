@@ -638,23 +638,23 @@
       } else {
         const nextOutcome = s.status || "OPEN";
         const nextExit = s.exitPrice ?? null;
-        if (existing.userLockedOutcome && nextOutcome === "OPEN") {
-          continue;
-        }
-        if (
-          existing.outcome !== nextOutcome ||
-          existing.exitPrice !== nextExit ||
-          existing.stop !== s.stop ||
-          existing.target !== s.target
-        ) {
-          existing.outcome = nextOutcome;
-          existing.exitPrice = nextExit;
+        let rowChanged = false;
+        if (existing.entry !== s.entry || existing.stop !== s.stop || existing.target !== s.target || existing.tpR !== (s.tpR ?? existing.tpR)) {
+          if (existing.fill === existing.entry) existing.fill = s.entry;
+          existing.entry = s.entry;
           existing.stop = s.stop;
           existing.target = s.target;
           existing.tpR = s.tpR ?? existing.tpR;
-          if (nextOutcome !== "OPEN") existing.userLockedOutcome = false;
-          updated++;
+          rowChanged = true;
         }
+        const keepLockedOutcome = existing.userLockedOutcome && (nextOutcome === "OPEN" || existing.actualNetDollars != null);
+        if (!keepLockedOutcome && (existing.outcome !== nextOutcome || existing.exitPrice !== nextExit)) {
+          existing.outcome = nextOutcome;
+          existing.exitPrice = nextExit;
+          if (nextOutcome !== "OPEN") existing.userLockedOutcome = false;
+          rowChanged = true;
+        }
+        if (rowChanged) updated++;
       }
     }
     state.trades.sort((a, b) => String(b.timePt || "").localeCompare(String(a.timePt || "")));

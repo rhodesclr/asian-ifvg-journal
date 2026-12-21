@@ -3,3 +3,4 @@ bundle_stage/
 data/xyz_stocks_15m.json
 data/year_15m_cache.json
 data/breakout_account.js
+data/breakout_strict1700_cache.json

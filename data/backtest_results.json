@@ -1,37 +1,37 @@
 {
-  "generatedAt": "2026-12-21T02:27:19.558Z",
-  "candlesFetchedAt": "2026-12-20T23:17:14.210Z",
+  "generatedAt": "2026-12-21T04:07:17.224Z",
+  "candlesFetchedAt": "2026-12-21T04:03:57.300Z",
   "feeRatePerSide": 0.0002,
   "markets": {
     "INTC": {
       "key": "INTC",
       "coin": "xyz:INTC",
       "role": "Active (Stretch 2-3.5R, Hold)",
-      "bars15m": 30851,
+      "bars15m": 30872,
       "startPt": "2026-02-02 06:15",
-      "endPt": "2026-12-20 15:45",
-      "totalSignals": 130,
-      "closedTrades": 130,
+      "endPt": "2026-12-20 21:00",
+      "totalSignals": 131,
+      "closedTrades": 131,
       "openTrades": 0,
-      "wins": 60,
+      "wins": 61,
       "time6amExits": 0,
-      "winRatePct": 46.15384615384615,
+      "winRatePct": 46.56488549618321,
       "claimedRawR": null,
-      "rawExpectancyR": 0.5503064465397451,
-      "netExpectancyR": 0.47973431743879913,
-      "hold48hNetExpectancyR": 0.47973431743879913,
-      "totalNetR": 62.365461267043884,
-      "delayRawExpectancyR": 0.5568697504849273,
-      "delayNetExpectancyR": 0.48629767823564246,
+      "rawExpectancyR": 0.5695607242292252,
+      "netExpectancyR": 0.498651031573803,
+      "hold48hNetExpectancyR": 0.498651031573803,
+      "totalNetR": 65.3232851361682,
+      "delayRawExpectancyR": 0.5759242484256865,
+      "delayNetExpectancyR": 0.505014582252305,
       "firstHalfNetR": 0.3882646756151985,
-      "secondHalfNetR": 0.5712039592623999,
+      "secondHalfNetR": 0.6073648669875803,
       "maxDrawdownR": 8.173516672476758,
       "ambiguousSameBarCount": 1,
       "byEmaAgree": {
         "1/3": {
-          "trades": 100,
-          "winRate": 47,
-          "expectancyR": 0.514196268634635
+          "trades": 101,
+          "winRate": 47.524752475247524,
+          "expectancyR": 0.5383906013127506
         },
         "0/3": {
           "trades": 30,
@@ -46,9 +46,9 @@
           "expectancyR": 0.5373461282119503
         },
         "0.50-1.00": {
-          "trades": 54,
-          "winRate": 46.2962962962963,
-          "expectancyR": 0.43156165088314496
+          "trades": 55,
+          "winRate": 47.27272727272727,
+          "expectancyR": 0.4774936912148025
         },
         ">1.00": {
           "trades": 15,
@@ -58,55 +58,17 @@
       },
       "driftBaseline": {
         "long": {
-          "trades": 229,
-          "rawR": 0.09015928438259325,
-          "netR": -0.005121932577625228
+          "trades": 230,
+          "rawR": 0.08541946140701676,
+          "netR": -0.010155552322262281
         },
         "short": {
-          "trades": 229,
-          "rawR": -0.1222707423580786,
-          "netR": -0.21755838160989224
+          "trades": 230,
+          "rawR": -0.11304347826086956,
+          "netR": -0.20862401679351944
         }
       },
       "signals": [
-        {
-          "barIdx": 12811,
-          "t": 1781571600000,
-          "timePt": "2026-06-15 18:00",
-          "dateKey": 20260615,
-          "direction": "SHORT",
-          "dir": -1,
-          "entry": 124.85,
-          "stop": 126.86,
-          "target": 120.5890976768327,
-          "tpR": 2.119851902073279,
-          "risk": 2.010000000000005,
-          "riskPct": 1.6099319183019665,
-          "gapLow": 124.93,
-          "gapHigh": 125.54,
-          "gapWidth": 0.6099999999999994,
-          "gapFormBar": 12811,
-          "gapAge": 0,
-          "beyondPts": 0.6099999999999994,
-          "beyondAtr": 0.8377018305823849,
-          "gapAtr": 0.8377018305823849,
-          "atr14": 0.7281827229336681,
-          "emaAgree": 1,
-          "emaKnown": 1,
-          "status": "LOSS",
-          "exitTimePt": "2026-06-16 01:15",
-          "exitPrice": 126.86,
-          "rawR": -1,
-          "netR": -1.0250457711442786,
-          "ambiguousSameBar": false,
-          "delayRawR": -1,
-          "delayNetR": -1.0250457711442786,
-          "delayStatus": "LOSS",
-          "hold48hNetR": -1.0250457711442786,
-          "hold48hStatus": "LOSS",
-          "uncappedRawR": -1,
-          "uncappedStatus": "LOSS"
-        },
         {
           "barIdx": 13101,
           "t": 1781832600000,
@@ -3108,6 +3070,44 @@
           "hold48hStatus": "WIN",
           "uncappedRawR": 2,
           "uncappedStatus": "WIN"
+        },
+        {
+          "barIdx": 30863,
+          "t": 1797818400000,
+          "timePt": "2026-12-20 19:00",
+          "dateKey": 20261220,
+          "direction": "LONG",
+          "dir": 1,
+          "entry": 58.231,
+          "stop": 58.027,
+          "target": 58.85781383206778,
+          "tpR": 3.0726168238616207,
+          "risk": 0.20400000000000063,
+          "riskPct": 0.35032886263330637,
+          "gapLow": 57.694,
+          "gapHigh": 57.904,
+          "gapWidth": 0.21000000000000085,
+          "gapFormBar": 30863,
+          "gapAge": 0,
+          "beyondPts": 0.21000000000000085,
+          "beyondAtr": 0.8799065391084285,
+          "gapAtr": 0.8799065391084285,
+          "atr14": 0.2386617108366814,
+          "emaAgree": 1,
+          "emaKnown": 1,
+          "status": "WIN",
+          "exitTimePt": "2026-12-20 20:15",
+          "exitPrice": 58.85781383206778,
+          "rawR": 3.0726168238616327,
+          "netR": 2.9578238691243115,
+          "ambiguousSameBar": false,
+          "delayRawR": 3.0530089807243885,
+          "delayNetR": 2.93821210441844,
+          "delayStatus": "WIN",
+          "hold48hNetR": 2.9578238691243115,
+          "hold48hStatus": "WIN",
+          "uncappedRawR": 3.0726168238616327,
+          "uncappedStatus": "WIN"
         }
       ]
     },
@@ -3115,24 +3115,24 @@
       "key": "CRWV",
       "coin": "xyz:CRWV",
       "role": "Active (Flat 2R, 6:00 a.m. Exit)",
-      "bars15m": 20774,
+      "bars15m": 20795,
       "startPt": "2026-05-18 06:30",
-      "endPt": "2026-12-20 15:45",
-      "totalSignals": 99,
-      "closedTrades": 99,
+      "endPt": "2026-12-20 21:00",
+      "totalSignals": 100,
+      "closedTrades": 100,
       "openTrades": 0,
-      "wins": 47,
+      "wins": 48,
       "time6amExits": 17,
-      "winRatePct": 47.474747474747474,
+      "winRatePct": 48,
       "claimedRawR": null,
-      "rawExpectancyR": 0.3019280116329063,
-      "netExpectancyR": 0.24564700686016283,
-      "hold48hNetExpectancyR": 0.20115212011385514,
-      "totalNetR": 24.31905367915612,
-      "delayRawExpectancyR": 0.31742291996631733,
-      "delayNetExpectancyR": 0.2611436446369743,
-      "firstHalfNetR": 0.14932284510761346,
-      "secondHalfNetR": 0.3400446853776614,
+      "rawExpectancyR": 0.3189087315165772,
+      "netExpectancyR": 0.2626415004719486,
+      "hold48hNetExpectancyR": 0.218591562593104,
+      "totalNetR": 26.26415004719486,
+      "delayRawExpectancyR": 0.3349508699434095,
+      "delayNetExpectancyR": 0.2786854914835827,
+      "firstHalfNetR": 0.12593874496221794,
+      "secondHalfNetR": 0.39934425598167933,
       "maxDrawdownR": 7.010689438664368,
       "ambiguousSameBarCount": 0,
       "byEmaAgree": {
@@ -3142,9 +3142,9 @@
           "expectancyR": 0.08891702826407462
         },
         "1/3": {
-          "trades": 64,
-          "winRate": 50,
-          "expectancyR": 0.33135871390489857
+          "trades": 65,
+          "winRate": 50.76923076923077,
+          "expectancyR": 0.3561854470454192
         }
       },
       "byBeyondAtr": {
@@ -3159,62 +3159,24 @@
           "expectancyR": 0.37801042620940134
         },
         ">1.00": {
-          "trades": 10,
-          "winRate": 70,
-          "expectancyR": 0.8515651566300855
+          "trades": 11,
+          "winRate": 72.72727272727273,
+          "expectancyR": 0.9509770849399632
         }
       },
       "driftBaseline": {
         "long": {
-          "trades": 154,
-          "rawR": -0.14285714285714285,
-          "netR": -0.22191887427729318
+          "trades": 155,
+          "rawR": -0.14838709677419354,
+          "netR": -0.22784538248230168
         },
         "short": {
-          "trades": 154,
-          "rawR": 0.07142857142857142,
-          "netR": -0.007647445705864589
+          "trades": 155,
+          "rawR": 0.08387096774193549,
+          "netR": 0.004399778808020904
         }
       },
       "signals": [
-        {
-          "barIdx": 3597,
-          "t": 1782348300000,
-          "timePt": "2026-06-24 17:45",
-          "dateKey": 20260624,
-          "direction": "SHORT",
-          "dir": -1,
-          "entry": 104.36,
-          "stop": 106.22,
-          "target": 100.64,
-          "tpR": 2,
-          "risk": 1.8599999999999994,
-          "riskPct": 1.7822920659256414,
-          "gapLow": 104.84,
-          "gapHigh": 105.33,
-          "gapWidth": 0.4899999999999949,
-          "gapFormBar": 3597,
-          "gapAge": 0,
-          "beyondPts": 0.4899999999999949,
-          "beyondAtr": 0.6086343996624981,
-          "gapAtr": 0.6086343996624981,
-          "atr14": 0.8050810145987661,
-          "emaAgree": 0,
-          "emaKnown": 1,
-          "status": "LOSS",
-          "exitTimePt": "2026-06-25 05:30",
-          "exitPrice": 106.22,
-          "rawR": -1,
-          "netR": -1.0226430107526883,
-          "ambiguousSameBar": false,
-          "delayRawR": -0.9731182795698939,
-          "delayNetR": -0.9957666666666681,
-          "delayStatus": "LOSS",
-          "hold48hNetR": -1.0226430107526883,
-          "hold48hStatus": "LOSS",
-          "uncappedRawR": -1,
-          "uncappedStatus": "LOSS"
-        },
         {
           "barIdx": 3696,
           "t": 1782437400000,
@@ -6216,6 +6178,44 @@
           "hold48hStatus": "LOSS",
           "uncappedRawR": -1,
           "uncappedStatus": "LOSS"
+        },
+        {
+          "barIdx": 20787,
+          "t": 1797819300000,
+          "timePt": "2026-12-20 19:15",
+          "dateKey": 20261220,
+          "direction": "LONG",
+          "dir": 1,
+          "entry": 56.275,
+          "stop": 55.862,
+          "target": 57.10099999999999,
+          "tpR": 2,
+          "risk": 0.4129999999999967,
+          "riskPct": 0.7338960462016823,
+          "gapLow": 55.868,
+          "gapHigh": 56.148,
+          "gapWidth": 0.28000000000000114,
+          "gapFormBar": 20787,
+          "gapAge": 0,
+          "beyondPts": 0.28000000000000114,
+          "beyondAtr": 1.041524309148056,
+          "gapAtr": 1.041524309148056,
+          "atr14": 0.268836740093983,
+          "emaAgree": 1,
+          "emaKnown": 1,
+          "status": "WIN",
+          "exitTimePt": "2026-12-20 20:00",
+          "exitPrice": 57.10099999999999,
+          "rawR": 2,
+          "netR": 1.9450963680387405,
+          "ambiguousSameBar": false,
+          "delayRawR": 2.0702179176755364,
+          "delayNetR": 2.015328329297812,
+          "delayStatus": "WIN",
+          "hold48hNetR": 1.9450963680387405,
+          "hold48hStatus": "WIN",
+          "uncappedRawR": 2,
+          "uncappedStatus": "WIN"
         }
       ]
     },
@@ -6223,31 +6223,31 @@
       "key": "SILVER",
       "coin": "xyz:SILVER",
       "role": "Active (Stretch 2-3.5R, Min 1.2 ATR)",
-      "bars15m": 33364,
+      "bars15m": 33385,
       "startPt": "2026-01-07 02:00",
-      "endPt": "2026-12-20 15:45",
-      "totalSignals": 149,
-      "closedTrades": 149,
+      "endPt": "2026-12-20 21:00",
+      "totalSignals": 150,
+      "closedTrades": 150,
       "openTrades": 0,
       "wins": 61,
       "time6amExits": 0,
-      "winRatePct": 40.939597315436245,
+      "winRatePct": 40.666666666666664,
       "claimedRawR": null,
-      "rawExpectancyR": 0.3287827278032391,
-      "netExpectancyR": 0.28342230341150443,
-      "hold48hNetExpectancyR": 0.28342230341150443,
-      "totalNetR": 42.22992320831416,
-      "delayRawExpectancyR": 0.3308696899574861,
-      "delayNetExpectancyR": 0.28550899527199475,
-      "firstHalfNetR": 0.2208672324492477,
-      "secondHalfNetR": 0.34514330676093136,
+      "rawExpectancyR": 0.31992417628455083,
+      "netExpectancyR": 0.2744302553510252,
+      "hold48hNetExpectancyR": 0.2744302553510252,
+      "totalNetR": 41.16453830265378,
+      "delayRawExpectancyR": 0.321896596426952,
+      "delayNetExpectancyR": 0.27640238687584184,
+      "firstHalfNetR": 0.20384385982611486,
+      "secondHalfNetR": 0.34501665087593586,
       "maxDrawdownR": 12.837692468616844,
       "ambiguousSameBarCount": 0,
       "byEmaAgree": {
         "1/3": {
-          "trades": 123,
-          "winRate": 39.02439024390244,
-          "expectancyR": 0.21012505133028875
+          "trades": 124,
+          "winRate": 38.70967741935484,
+          "expectancyR": 0.19983868070939628
         },
         "0/3": {
           "trades": 26,
@@ -6257,9 +6257,9 @@
       },
       "byBeyondAtr": {
         "0.50-1.00": {
-          "trades": 49,
-          "winRate": 42.857142857142854,
-          "expectancyR": 0.3604389158862673
+          "trades": 50,
+          "winRate": 42,
+          "expectancyR": 0.3319224394553344
         },
         ">1.00": {
           "trades": 36,
@@ -6274,55 +6274,17 @@
       },
       "driftBaseline": {
         "long": {
-          "trades": 247,
-          "rawR": 0.08550289385502682,
-          "netR": -0.0451692196529176
+          "trades": 248,
+          "rawR": 0.0811258660572243,
+          "netR": -0.04990354490880728
         },
         "short": {
-          "trades": 247,
-          "rawR": -0.13408588980644384,
-          "netR": -0.2647677199135785
+          "trades": 248,
+          "rawR": -0.1254807047669017,
+          "netR": -0.2565189867006752
         }
       },
       "signals": [
-        {
-          "barIdx": 17339,
-          "t": 1783385100000,
-          "timePt": "2026-07-06 17:45",
-          "dateKey": 20260706,
-          "direction": "SHORT",
-          "dir": -1,
-          "entry": 61.53,
-          "stop": 62.03,
-          "target": 60.525635008969424,
-          "tpR": 2.0087299820611615,
-          "risk": 0.5,
-          "riskPct": 0.8126117341134406,
-          "gapLow": 61.77,
-          "gapHigh": 61.86,
-          "gapWidth": 0.0899999999999963,
-          "gapFormBar": 17339,
-          "gapAge": 0,
-          "beyondPts": 0.0899999999999963,
-          "beyondAtr": 0.5368572064579598,
-          "gapAtr": 0.5368572064579598,
-          "atr14": 0.16764234309862808,
-          "emaAgree": 1,
-          "emaKnown": 1,
-          "status": "WIN",
-          "exitTimePt": "2026-07-06 22:30",
-          "exitPrice": 60.525635008969424,
-          "rawR": 2.008729982061155,
-          "netR": 1.959907728057567,
-          "ambiguousSameBar": false,
-          "delayRawR": 2.008729982061155,
-          "delayNetR": 1.959907728057567,
-          "delayStatus": "WIN",
-          "hold48hNetR": 1.959907728057567,
-          "hold48hStatus": "WIN",
-          "uncappedRawR": 2.008729982061155,
-          "uncappedStatus": "WIN"
-        },
         {
           "barIdx": 17435,
           "t": 1783471500000,
@@ -9324,6 +9286,44 @@
           "hold48hStatus": "WIN",
           "uncappedRawR": 2.375809022179293,
           "uncappedStatus": "WIN"
+        },
+        {
+          "barIdx": 33370,
+          "t": 1797813000000,
+          "timePt": "2026-12-20 17:30",
+          "dateKey": 20261220,
+          "direction": "LONG",
+          "dir": 1,
+          "entry": 43.45,
+          "stop": 43.185,
+          "target": 43.985323326257905,
+          "tpR": 2.0200880236147265,
+          "risk": 0.26500000000000057,
+          "riskPct": 0.609896432681244,
+          "gapLow": 43.389,
+          "gapHigh": 43.443,
+          "gapWidth": 0.05399999999999494,
+          "gapFormBar": 33370,
+          "gapAge": 0,
+          "beyondPts": 0.05399999999999494,
+          "beyondAtr": 0.6031339375456387,
+          "gapAtr": 0.6031339375456387,
+          "atr14": 0.08953235200085023,
+          "emaAgree": 1,
+          "emaKnown": 1,
+          "status": "LOSS",
+          "exitTimePt": "2026-12-20 18:30",
+          "exitPrice": 43.185,
+          "rawR": -1,
+          "netR": -1.0653849056603772,
+          "ambiguousSameBar": false,
+          "delayRawR": -1.015094339622633,
+          "delayNetR": -1.0804822641509348,
+          "delayStatus": "LOSS",
+          "hold48hNetR": -1.0653849056603772,
+          "hold48hStatus": "LOSS",
+          "uncappedRawR": -1,
+          "uncappedStatus": "LOSS"
         }
       ]
     },
@@ -9331,9 +9331,9 @@
       "key": "GOLD",
       "coin": "xyz:GOLD",
       "role": "Benchmarked (Stretch 2-3.5R, 6am Exit)",
-      "bars15m": 36956,
+      "bars15m": 36977,
       "startPt": "2025-11-30 16:00",
-      "endPt": "2026-12-20 15:45",
+      "endPt": "2026-12-20 21:00",
       "totalSignals": 185,
       "closedTrades": 185,
       "openTrades": 0,
@@ -9387,14 +9387,14 @@
       },
       "driftBaseline": {
         "long": {
-          "trades": 274,
-          "rawR": 0.10583941605839416,
-          "netR": -0.18608134260735448
+          "trades": 275,
+          "rawR": 0.10181818181818182,
+          "netR": -0.1914008468692786
         },
         "short": {
-          "trades": 274,
-          "rawR": -0.10218978102189781,
-          "netR": -0.3941098097606393
+          "trades": 275,
+          "rawR": -0.09454545454545454,
+          "netR": -0.3877630286874606
         }
       },
       "signals": [

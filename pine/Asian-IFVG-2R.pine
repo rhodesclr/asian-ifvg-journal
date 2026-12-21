@@ -64,7 +64,9 @@ earlyWarn    = input.bool(true, "Early warning alert (intrabar while Candle 3 fo
 
 grpDisplay = "Display"
 showAgree    = input.bool(true, "Show EMA50 agreement (log only)", group=grpDisplay)
-showEma15    = input.bool(false, "Plot EMA50 (15m)", group=grpDisplay)
+plotEma15    = input.bool(true, "Show EMA50 (15m)", group=grpDisplay)
+plotEma1h    = input.bool(true, "Show EMA50 (1h)",  group=grpDisplay)
+plotEma4h    = input.bool(true, "Show EMA50 (4h)",  group=grpDisplay)
 shadeSession = input.bool(true, "Shade session", group=grpDisplay)
 extendBars   = input.int(48, "Extend FVG box & lines (bars)", minval=1, maxval=500, group=grpDisplay)
 
@@ -86,7 +88,9 @@ float ema1h = request.security(syminfo.tickerid, "60",  htfConfirmedEma(50), loo
 float ema4h = request.security(syminfo.tickerid, "240", htfConfirmedEma(50), lookahead=barmerge.lookahead_off)
 float atr14 = ta.atr(atrLen)
 
-plot(showEma15 ? ema15 : na, "EMA50 15m", color=color.new(color.blue, 0))
+plot(plotEma15 ? ema15 : na, "EMA50 15m", color=color.new(#00E5FF, 15), linewidth=1)
+plot(plotEma1h ? ema1h : na, "EMA50 1h",  color=color.new(#FFD54F, 15), linewidth=2)
+plot(plotEma4h ? ema4h : na, "EMA50 4h",  color=color.new(#E040FB, 15), linewidth=2)
 
 // ----------------------------- Session & Timeframe --------------------------
 bool is15m     = timeframe.in_seconds(timeframe.period) == 900
