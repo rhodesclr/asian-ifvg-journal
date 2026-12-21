@@ -65,7 +65,7 @@
         <div class="card-h">
           <div>
             <h2>Auto-Synced Alerts &amp; Trades</h2>
-            <p class="small muted">Sorted newest first · Click <strong>✓ Entered</strong> or <strong>✕ Skip</strong> · Type exact $ made or lost after fees in <strong>Net $</strong></p>
+            <p class="small muted">Sorted newest first · Click <strong>✓ Entered</strong> or <strong>✕ Skip</strong> · Type exact <strong>Risk $</strong> (before fees) &amp; <strong>Net $</strong> (after fees) on any row</p>
           </div>
           <div class="toolbar">
             <div class="seg" id="decisionFilter">
@@ -101,6 +101,7 @@
                 <th>Target (R)</th>
                 <th>Breakout Size</th>
                 <th>Status (Auto)</th>
+                <th>Risk $ (Before Fees)</th>
                 <th>Net R</th>
                 <th>Net $ (After Fees)</th>
                 <th>Edit / Del</th>
@@ -254,6 +255,10 @@
             <label>
               <span class="lbl">Actual Exit Price</span>
               <input id="fExit" type="number" step="any" class="mono" placeholder="Auto on Win/Loss">
+            </label>
+            <label>
+              <span class="lbl">Risk $ (before fees)</span>
+              <input id="fRiskUsd" type="number" min="0.01" step="0.01" class="mono" placeholder="Auto from Acct $ × Risk %">
             </label>
             <label>
               <span class="lbl">Actual Net $ (after fees)</span>
