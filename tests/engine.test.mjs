@@ -224,3 +224,33 @@ test("runAsianFvgSimulation blocks stops wider than maxStopAtr and closes open t
   assert.equal(res6am.signals[0].rawR, 1.0);
   assert.ok(res6am.signals[0].exitTimePt.endsWith("06:00"));
 });
+
+test("runAsianFvgSimulation supports Tight-Stop Stretch and minStopAtr filter", () => {
+  const t0 = Date.parse("2026-12-21T00:00:00Z"); // Sun 17:00 PT
+  const bars = [
+    makeBar(t0 + 0 * MIN15, 100, 102, 99, 101),  // 17:00 open candle (TR=3, low=99)
+    makeBar(t0 + 1 * MIN15, 101, 105, 101, 104), // 17:15 TR=4, ATR2=3.5
+    makeBar(t0 + 2 * MIN15, 104, 107, 103, 105), // 17:30 bullish FVG [102..103], ATR2=(3.5+4)/2=3.75, entry=105, stop=99, risk=6, sAtr=1.6
+    makeBar(t0 + 3 * MIN15, 105, 125, 105, 124), // 17:45 hits stretched target (2.0 + 0.5*(3.0-1.6) = 2.7R -> 105 + 2.7*6 = 121.2)
+  ];
+  const resStretch = runAsianFvgSimulation(bars, [], [], {
+    atrPeriod: 2,
+    minGapAtr: 0.1,
+    useTightStretch: true,
+    stretchStartAtr: 3.0,
+    stretchSlopeR: 0.5,
+    stretchMaxR: 3.5,
+    feeRatePerSide: 0,
+  });
+  assert.equal(resStretch.signals.length, 1);
+  assert.ok(Math.abs(resStretch.signals[0].tpR - 2.7) < 1e-6);
+  assert.equal(resStretch.signals[0].status, "WIN");
+  assert.ok(Math.abs(resStretch.signals[0].rawR - 2.7) < 1e-6);
+
+  const resMinStop = runAsianFvgSimulation(bars, [], [], {
+    atrPeriod: 2,
+    minGapAtr: 0.1,
+    minStopAtr: 2.0, // sAtr=1.6 < 2.0 -> must be skipped
+  });
+  assert.equal(resMinStop.signals.length, 0);
+});

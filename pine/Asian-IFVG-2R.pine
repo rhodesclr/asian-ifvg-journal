@@ -39,13 +39,21 @@ includeSunday = input.bool(true, "Include Sunday (uncheck for Mon-Thu)", group=g
 tzInput       = input.string("America/Vancouver", "Timezone", group=grpSession)
 
 grpTrade = "Trade"
-tpR          = input.float(2.0, "Target (R)", minval=0.1, step=0.1, group=grpTrade)
-stopMode     = input.string("17:00 opening candle", "Stop placement", options=["17:00 opening candle", "Session swing low/high", "FVG Candle 1 wick"], group=grpTrade)
-stopBuffer   = input.float(0.0, "Stop buffer (price points)", minval=0.0, step=0.01, group=grpTrade)
-minGapAtr    = input.float(0.30, "Minimum gap width (x ATR14)", minval=0.0, step=0.05, group=grpTrade,
+tpR             = input.float(2.0, "Target (R)", minval=0.1, step=0.1, group=grpTrade)
+useTightStretch = input.bool(false, "Tight-Stop Stretch target", group=grpTrade,
+     tooltip="Stretches target above Target (R) when stop distance is below Stretch threshold (x ATR14).")
+stretchStartAtr = input.float(3.0, "Stretch starts below stop (x ATR14)", minval=0.1, step=0.1, group=grpTrade)
+stretchSlopeR   = input.float(0.5, "Extra R added per 1.0 ATR tighter", minval=0.0, step=0.05, group=grpTrade,
+     tooltip="0.5 = +0.25R added per 0.5 ATR tighter below threshold.")
+stretchMaxR     = input.float(3.5, "Maximum stretched target (R)", minval=0.5, step=0.1, group=grpTrade)
+stopMode        = input.string("17:00 opening candle", "Stop placement", options=["17:00 opening candle", "Session swing low/high", "FVG Candle 1 wick"], group=grpTrade)
+stopBuffer      = input.float(0.0, "Stop buffer (price points)", minval=0.0, step=0.01, group=grpTrade)
+minGapAtr       = input.float(0.30, "Minimum gap width (x ATR14)", minval=0.0, step=0.05, group=grpTrade,
      tooltip="Filters out tiny 1-tick micro-gaps. 0.30 = gap must be at least 30% of 15m ATR14.")
-minGapWidth  = input.float(0.0, "Minimum gap width (price points, 0 = off)", minval=0.0, step=0.01, group=grpTrade)
-atrLen       = input.int(14, "ATR length", minval=1, group=grpTrade)
+minGapWidth     = input.float(0.0, "Minimum gap width (price points, 0 = off)", minval=0.0, step=0.01, group=grpTrade)
+atrLen          = input.int(14, "ATR length", minval=1, group=grpTrade)
+minStopAtr      = input.float(0.0, "Minimum stop distance (x ATR14, 0 = off)", minval=0.0, step=0.1, group=grpTrade,
+     tooltip="Skips noisy ultra-tight stops smaller than N x ATR14 (e.g. 1.2 on Silver).")
 maxStopAtr   = input.float(4.0, "Maximum stop distance (x ATR14, 0 = off)", minval=0.0, step=0.1, group=grpTrade,
      tooltip="Skips the session setup and blocks both alerts when stop is further than N x ATR14 from entry (e.g. Nov 22 Gold).")
 maxStopPts   = input.float(0.0, "Maximum stop distance (price points, 0 = off)", minval=0.0, step=0.1, group=grpTrade)
@@ -65,6 +73,14 @@ extendBars   = input.int(48, "Extend FVG box & lines (bars)", minval=1, maxval=5
 htfConfirmedEma(int len) =>
     float e = ta.ema(close, len)
     barstate.isconfirmed ? e : e[1]
+
+calcTargetR(float riskPts, float atrVal) =>
+    float rMult = tpR
+    if useTightStretch and not na(atrVal) and atrVal > 0.0
+        float sAtr = riskPts / atrVal
+        if sAtr < stretchStartAtr
+            rMult := math.min(stretchMaxR, tpR + stretchSlopeR * (stretchStartAtr - sAtr))
+    rMult
 
 float ema15 = ta.ema(close, 50)
 float ema1h = request.security(syminfo.tickerid, "60",  htfConfirmedEma(50), lookahead=barmerge.lookahead_off)
@@ -111,6 +127,7 @@ var int    lastDir         = 0
 var float  lastEntry       = na
 var float  lastStop        = na
 var float  lastTarget      = na
+var float  lastTpR         = na
 var int    lastAgree       = na
 var float  lastGapPts      = na
 var float  lastGapAtr      = na
@@ -211,15 +228,17 @@ if is15m and barstate.isconfirmed
 
             float stop = candDir > 0 ? rawStopBase - stopBuffer : rawStopBase + stopBuffer
             float risk = candDir * (entry - stop)
-            bool stopTooWide = (maxStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and risk > maxStopAtr * atr14) or (maxStopPts > 0.0 and risk > maxStopPts)
+            bool stopTooWide  = (maxStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and risk > maxStopAtr * atr14) or (maxStopPts > 0.0 and risk > maxStopPts)
+            bool stopTooTight = (minStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and risk < minStopAtr * atr14)
             if risk > 0
-                if stopTooWide
+                if stopTooWide or stopTooTight
                     if onlyFirst
                         lastSignalDate  := dateKey
                         lastSkippedDate := dateKey
                 else
                     lastSignalDate := dateKey
-                    float target   = entry + candDir * tpR * risk
+                    float effTpR   = calcTargetR(risk, atr14)
+                    float target   = entry + candDir * effTpR * risk
                     float riskPct  = 100.0 * risk / entry
                     float gapWidth = candGh - candGl
                     float gapAtr   = (not na(atr14) and atr14 > 0) ? gapWidth / atr14 : na
@@ -233,6 +252,7 @@ if is15m and barstate.isconfirmed
                     lastEntry  := entry
                     lastStop   := stop
                     lastTarget := target
+                    lastTpR    := effTpR
                     lastAgree  := agree
                     lastGapPts := gapWidth
                     lastGapAtr := gapAtr
@@ -275,7 +295,7 @@ if is15m and barstate.isconfirmed
                          style=label.style_label_left, color=color.new(color.gray, 20), textcolor=color.white, size=size.small)
                     label lblStp  = label.new(x2, stop,   "Stop "   + str.tostring(stop,   format.mintick),
                          style=label.style_label_left, color=color.new(color.red, 20), textcolor=color.white, size=size.small)
-                    label lblTgt  = label.new(x2, target, "Target " + str.tostring(target, format.mintick) + " (" + str.tostring(tpR, "#.##") + "R)",
+                    label lblTgt  = label.new(x2, target, "Target " + str.tostring(target, format.mintick) + " (" + str.tostring(effTpR, "#.##") + "R)",
                          style=label.style_label_left, color=color.new(color.green, 20), textcolor=color.white, size=size.small)
                     label lblSig  = label.new(bar_index, entry,
                          (candDir > 0 ? "LONG" : "SHORT") + "\n" + str.tostring(entry, format.mintick),
@@ -290,7 +310,7 @@ if is15m and barstate.isconfirmed
                          str.tostring(entry, format.mintick),
                          str.tostring(stop, format.mintick),
                          str.tostring(target, format.mintick),
-                         str.tostring(tpR, "#.##"),
+                         str.tostring(effTpR, "#.##"),
                          str.tostring(risk, format.mintick),
                          str.tostring(riskPct, "#.##"),
                          str.tostring(agree),
@@ -330,10 +350,12 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
 
         float eStop = eDir > 0 ? eStopBase - stopBuffer : eStopBase + stopBuffer
         float eRisk = eDir * (eEntry - eStop)
-        bool eStopTooWide = (maxStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk > maxStopAtr * atr14) or (maxStopPts > 0.0 and eRisk > maxStopPts)
-        if eRisk > 0 and not eStopTooWide
+        bool eStopTooWide  = (maxStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk > maxStopAtr * atr14) or (maxStopPts > 0.0 and eRisk > maxStopPts)
+        bool eStopTooTight = (minStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk < minStopAtr * atr14)
+        if eRisk > 0 and not eStopTooWide and not eStopTooTight
             earlyAlertBar := bar_index
-            float eTarget = eEntry + eDir * tpR * eRisk
+            float eTpR    = calcTargetR(eRisk, atr14)
+            float eTarget = eEntry + eDir * eTpR * eRisk
             float eGapAtr = (not na(atr14) and atr14 > 0) ? (eGh - eGl) / atr14 : na
             int eAgree = 0
             eAgree += (eDir > 0 ? close > ema15 : close < ema15) ? 1 : 0
@@ -346,7 +368,7 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
                  str.tostring(eEntry, format.mintick),
                  str.tostring(eStop, format.mintick),
                  str.tostring(eTarget, format.mintick),
-                 str.tostring(tpR, "#.##"),
+                 str.tostring(eTpR, "#.##"),
                  str.tostring(eRisk, format.mintick),
                  str.tostring(100.0 * eRisk / eEntry, "#.##"),
                  str.tostring(eAgree),
@@ -358,9 +380,10 @@ if barstate.islast
     bool hasEarlyNow = is15m and not na(earlyAlertBar) and earlyAlertBar == bar_index
     string status = not is15m ? "USE 15m CHART" :
          inSession ? (onlyFirst and not na(lastSignalDate) and lastSignalDate == dateKey ?
-             (not na(lastSkippedDate) and lastSkippedDate == dateKey ? "In session - skipped (wide SL)" : "In session - signal taken") : (hasEarlyNow ? "In session - EARLY WARN" : "In session - waiting")) : "Outside session"
+             (not na(lastSkippedDate) and lastSkippedDate == dateKey ? "In session - skipped (SL filter)" : "In session - signal taken") : (hasEarlyNow ? "In session - EARLY WARN" : "In session - waiting")) : "Outside session"
     string openRange = (not na(sessOpenLow) and not na(sessOpenHigh)) ? str.tostring(sessOpenLow, format.mintick) + " - " + str.tostring(sessOpenHigh, format.mintick) : "-"
-    table.cell(tbl, 0, 0,  "Asian FVG " + str.tostring(tpR, "#.#") + "R", text_color=color.white, text_size=size.small)
+    string titleStr  = "Asian FVG " + (useTightStretch ? str.tostring(tpR, "#.#") + "-" + str.tostring(stretchMaxR, "#.#") + "R" : str.tostring(tpR, "#.#") + "R")
+    table.cell(tbl, 0, 0,  titleStr, text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 0,  status, text_color=not is15m ? color.red : (hasEarlyNow ? color.orange : color.yellow), text_size=size.small)
     table.cell(tbl, 0, 1,  "Last signal", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 1,  lastDir == 0 ? "-" : (lastDir > 0 ? "LONG " : "SHORT ") + lastWhen, text_color=color.white, text_size=size.small)
@@ -369,7 +392,7 @@ if barstate.islast
     table.cell(tbl, 0, 3,  "Stop (17:00)", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 3,  na(lastStop) ? "-" : str.tostring(lastStop, format.mintick), text_color=color.red, text_size=size.small)
     table.cell(tbl, 0, 4,  "Target", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 1, 4,  na(lastTarget) ? "-" : str.tostring(lastTarget, format.mintick), text_color=color.green, text_size=size.small)
+    table.cell(tbl, 1, 4,  na(lastTarget) ? "-" : str.tostring(lastTarget, format.mintick) + (na(lastTpR) ? "" : " (" + str.tostring(lastTpR, "#.##") + "R)"), text_color=color.green, text_size=size.small)
     table.cell(tbl, 0, 5,  "Risk pts", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 5,  na(lastEntry) ? "-" : str.tostring(math.abs(lastEntry - lastStop), format.mintick), text_color=color.white, text_size=size.small)
     table.cell(tbl, 0, 6,  "Risk %", text_color=color.white, text_size=size.small)

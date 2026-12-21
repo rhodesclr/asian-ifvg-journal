@@ -410,9 +410,14 @@
 
   function runAsianFvgSimulation(bars15mRaw, bars1hRaw = [], bars4hRaw = [], opts = {}) {
     const tpR = opts.tpR ?? 2.0;
+    const useTightStretch = opts.useTightStretch ?? false;
+    const stretchStartAtr = opts.stretchStartAtr ?? 3.0;
+    const stretchSlopeR = opts.stretchSlopeR ?? 0.5;
+    const stretchMaxR = opts.stretchMaxR ?? 3.5;
     const stopBuffer = opts.stopBuffer ?? 0.0;
     const minGapAtr = opts.minGapAtr ?? 0.30;
     const minGapWidth = opts.minGapWidth ?? 0.0;
+    const minStopAtr = opts.minStopAtr ?? 0.0;
     const maxStopAtr = opts.maxStopAtr ?? 4.0;
     const maxStopPts = opts.maxStopPts ?? 0.0;
     const morningCutoffHour = opts.morningCutoffHour !== undefined ? opts.morningCutoffHour : 6;
@@ -491,13 +496,21 @@
           const risk = candDir * (entry - stop);
           const stopTooWide = (maxStopAtr > 0 && Number.isFinite(atrVal) && atrVal > 0 && risk > maxStopAtr * atrVal)
             || (maxStopPts > 0 && risk > maxStopPts);
+          const stopTooTight = minStopAtr > 0 && Number.isFinite(atrVal) && atrVal > 0 && risk < minStopAtr * atrVal;
 
           if (risk > 0) {
-            if (stopTooWide) {
+            if (stopTooWide || stopTooTight) {
               if (onlyFirst) lastSignalDate = vp.dateKey;
             } else {
               lastSignalDate = vp.dateKey;
-              const target = entry + candDir * tpR * risk;
+              let effTpR = tpR;
+              if (useTightStretch && Number.isFinite(atrVal) && atrVal > 0) {
+                const sAtr = risk / atrVal;
+                if (sAtr < stretchStartAtr) {
+                  effTpR = Math.min(stretchMaxR, tpR + stretchSlopeR * (stretchStartAtr - sAtr));
+                }
+              }
+              const target = entry + candDir * effTpR * risk;
               const riskPct = (100.0 * risk) / entry;
               const gapWidth = candGh - candGl;
               const gapAtr = Number.isFinite(atrVal) && atrVal > 0 ? gapWidth / atrVal : null;
@@ -536,6 +549,7 @@
                 entry,
                 stop,
                 target,
+                tpR: effTpR,
                 risk,
                 riskPct,
                 gapLow: candGl,
