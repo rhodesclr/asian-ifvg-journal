@@ -239,7 +239,7 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
   assert.equal(crwvRows[0].actualNetDollars, 13.78);
   assert.equal(crwvRows[0].actualFeeDollars, 0.38);
 
-  // 3) Top Breakout Guard shows exact $9,735.91, $282.53 daily, $35.91 static, Suggested Risk Per Trade $11.97 & 3.0x safe stops
+  // 3) Top Breakout Guard shows exact $9,735.91, $282.53 daily, $35.91 static, Suggested Risk Per Trade $11.97 & 3.0x safe stops incl. fees
   const guardHtml = elements.get("boDrawdownGrid").innerHTML;
   assert.match(guardHtml, /\$9,735\.91/);
   assert.match(guardHtml, /\$1,?164\.09 left/);
@@ -248,23 +248,28 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
   assert.match(guardHtml, /Suggested Risk Per Trade/);
   assert.match(guardHtml, /data-copy="11\.97"/);
   assert.match(guardHtml, /Safe \$11\.97/);
+  assert.match(guardHtml, /Incl\. 0\.02%\/side fees/);
   assert.match(guardHtml, /3\.0x/);
   assert.match(guardHtml, /\$43\.81 exceeds buffer/);
   assert.equal(/6\.4x/.test(guardHtml), false);
 
-  // 4) Rendered CRWV row has editable Position Qty = 17.18, Risk $7.20, Actual R = +1.91R
+  // 4) Rendered CRWV row has editable Position Qty = 17.18, Risk $7.58 (incl. $0.38 fee), Actual R = +1.91R
   const todayHtml = elements.get("tradeLogBody").innerHTML;
   assert.equal(/data-act="risk-usd"/.test(todayHtml), false);
   assert.match(todayHtml, /data-act="edit-qty" data-id="auto_CRWV_20261220" value="17\.18"/);
-  assert.match(todayHtml, /Risk \$7\.20/);
+  assert.match(todayHtml, /Risk \$7\.58 \(incl\. \$0\.38 fee\)/);
   assert.match(todayHtml, /1R: \$7\.20/);
   assert.match(todayHtml, /\+1\.91R/);
 
-  // 5) Rendered SILVER XT5RF6Q shows editable Position Qty = 78.0, Risk $22.26, Actual R = -1.06R
+  // 5) Rendered SILVER XT5RF6Q shows editable Position Qty = 78.0, Risk $23.61 (incl. $1.35 fee), Actual R = -1.06R
   assert.match(todayHtml, /value="78\.0"/);
-  assert.match(todayHtml, /Risk \$22\.26/);
+  assert.match(todayHtml, /Risk \$23\.61 \(incl\. \$1\.35 fee\)/);
   assert.match(todayHtml, /1R: \$22\.26/);
   assert.match(todayHtml, /-1\.06R/);
+
+  // 6) Pending GOLD ($11.97 cap, Entry 3672.30, Stop 3687.30) sizes to 0.7266 incl. fees (NOT 0.7979)
+  assert.match(todayHtml, /data-act="edit-qty" data-id="auto_GOLD_20261220" value="0\.7266"/);
+  assert.match(todayHtml, /Risk \$11\.97 \(incl\. \$1\.07 fee\)/);
 
   // 6) Historical GOLD XTW44OS (-$37.22, fee $1.54 -> gross -$35.68 -> 1R = $35.68, Actual R = -1.04R)
   const histHtml = elements.get("historyLogBody").innerHTML;
