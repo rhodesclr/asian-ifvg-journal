@@ -486,19 +486,14 @@
 
         if (candDir !== 0) {
           const entry = bar.c;
-          let stopBase = candC1Wick;
-          if (candDir > 0) {
-            stopBase = Number.isFinite(sessOpenLow) && entry > sessOpenLow && sessOpenLow <= candGh ? sessOpenLow : candC1Wick;
-          } else {
-            stopBase = Number.isFinite(sessOpenHigh) && entry < sessOpenHigh && sessOpenHigh >= candGl ? sessOpenHigh : candC1Wick;
-          }
+          const stopBase = candDir > 0 ? sessOpenLow : sessOpenHigh;
           const stop = candDir > 0 ? stopBase - stopBuffer : stopBase + stopBuffer;
           const risk = candDir * (entry - stop);
           const stopTooWide = (maxStopAtr > 0 && Number.isFinite(atrVal) && atrVal > 0 && risk > maxStopAtr * atrVal)
             || (maxStopPts > 0 && risk > maxStopPts);
           const stopTooTight = minStopAtr > 0 && Number.isFinite(atrVal) && atrVal > 0 && risk < minStopAtr * atrVal;
 
-          if (risk > 0) {
+          if (Number.isFinite(risk) && risk > 0) {
             if (stopTooWide || stopTooTight) {
               if (onlyFirst) lastSignalDate = vp.dateKey;
             } else {

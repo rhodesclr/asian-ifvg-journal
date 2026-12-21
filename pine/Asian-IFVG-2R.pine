@@ -10,8 +10,7 @@
 // Method (Full 3-Candle Asian FVG):
 //   * 15-minute chart only.
 //   * Session: Sunday-Thursday 17:00-21:00 America/Vancouver.
-//   * Stop = 17:00 opening candle's Low (for Longs) or High (for Shorts),
-//     falling back to session swing or FVG Candle 1 wick if already crossed.
+//   * Stop = ALWAYS 17:00 opening candle's Low (for Longs) or High (for Shorts) — no fallback.
 //   * Signal = first full 3-candle FVG formed inside Asian hours whose gap
 //     width is at least Minimum gap width (default 0.30 x ATR14) and whose
 //     stop distance is at most Maximum stop distance (default 4.0 x ATR14).
@@ -216,10 +215,7 @@ if is15m and barstate.isconfirmed
             float entry = close
             float rawStopBase = candC1Wick
             if stopMode == "17:00 opening candle"
-                if candDir > 0
-                    rawStopBase := (not na(sessOpenLow) and entry > sessOpenLow and sessOpenLow <= candGh) ? sessOpenLow : candC1Wick
-                else
-                    rawStopBase := (not na(sessOpenHigh) and entry < sessOpenHigh and sessOpenHigh >= candGl) ? sessOpenHigh : candC1Wick
+                rawStopBase := candDir > 0 ? sessOpenLow : sessOpenHigh
             else if stopMode == "Session swing low/high"
                 if candDir > 0
                     rawStopBase := (not na(sessSwingLow) and entry > sessSwingLow and sessSwingLow <= candC1Wick) ? sessSwingLow : candC1Wick
@@ -230,7 +226,7 @@ if is15m and barstate.isconfirmed
             float risk = candDir * (entry - stop)
             bool stopTooWide  = (maxStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and risk > maxStopAtr * atr14) or (maxStopPts > 0.0 and risk > maxStopPts)
             bool stopTooTight = (minStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and risk < minStopAtr * atr14)
-            if risk > 0
+            if not na(risk) and risk > 0
                 if stopTooWide or stopTooTight
                     if onlyFirst
                         lastSignalDate  := dateKey
@@ -344,7 +340,7 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
         float eEntry = close
         float eStopBase = eC1
         if stopMode == "17:00 opening candle"
-            eStopBase := eDir > 0 ? ((not na(sessOpenLow) and eEntry > sessOpenLow and sessOpenLow <= eGh) ? sessOpenLow : eC1) : ((not na(sessOpenHigh) and eEntry < sessOpenHigh and sessOpenHigh >= eGl) ? sessOpenHigh : eC1)
+            eStopBase := eDir > 0 ? sessOpenLow : sessOpenHigh
         else if stopMode == "Session swing low/high"
             eStopBase := eDir > 0 ? ((not na(sessSwingLow) and eEntry > sessSwingLow and sessSwingLow <= eC1) ? sessSwingLow : eC1) : ((not na(sessSwingHigh) and eEntry < sessSwingHigh and sessSwingHigh >= eC1) ? sessSwingHigh : eC1)
 
@@ -352,7 +348,7 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
         float eRisk = eDir * (eEntry - eStop)
         bool eStopTooWide  = (maxStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk > maxStopAtr * atr14) or (maxStopPts > 0.0 and eRisk > maxStopPts)
         bool eStopTooTight = (minStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk < minStopAtr * atr14)
-        if eRisk > 0 and not eStopTooWide and not eStopTooTight
+        if not na(eRisk) and eRisk > 0 and not eStopTooWide and not eStopTooTight
             earlyAlertBar := bar_index
             float eTpR    = calcTargetR(eRisk, atr14)
             float eTarget = eEntry + eDir * eTpR * eRisk

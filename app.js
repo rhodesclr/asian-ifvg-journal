@@ -613,10 +613,12 @@
         if (
           existing.outcome !== nextOutcome ||
           existing.exitPrice !== nextExit ||
+          existing.stop !== s.stop ||
           existing.target !== s.target
         ) {
           existing.outcome = nextOutcome;
           existing.exitPrice = nextExit;
+          existing.stop = s.stop;
           existing.target = s.target;
           existing.tpR = s.tpR ?? existing.tpR;
           if (nextOutcome !== "OPEN") existing.userLockedOutcome = false;
@@ -933,6 +935,43 @@
     }
     html += `</div>`;
     calEl.innerHTML = html;
+
+    const detailCard = $("calDayDetailCard");
+    const detailTbl = $("calDayDetailTbl");
+    const detailTitle = $("calDayDetailTitle");
+    if (detailCard && detailTbl) {
+      if (!selectedCalDate) {
+        detailCard.hidden = true;
+      } else {
+        const dayTrades = filteredTrades.filter((t) => getTradeDateIso(t) === selectedCalDate);
+        detailTitle.textContent = `Trades on ${selectedCalDate} (${dayTrades.length})`;
+        if (!dayTrades.length) {
+          detailTbl.innerHTML = `<tbody><tr><td class="muted" style="padding:12px">No entered trades on ${esc(selectedCalDate)}.</td></tr></tbody>`;
+        } else {
+          detailTbl.innerHTML = `<thead><tr><th>Mode</th><th>Time (PT)</th><th>Market</th><th>Dir</th><th>Entry</th><th>Stop</th><th>Target</th><th>Outcome</th><th>Fee $</th><th>Net $</th><th>Actual R</th></tr></thead><tbody>` +
+            dayTrades.map((t) => {
+              const res = computeTradeResult(t);
+              const rc = res.netR == null ? "muted" : res.netR >= 0 ? "good" : "bad";
+              const uStr = res.netDollars == null ? "-" : `${res.netDollars >= 0 ? "+" : "-"}$${Math.abs(res.netDollars).toFixed(2)}`;
+              const fStr = res.feeDollars != null ? `$${res.feeDollars.toFixed(2)}` : "-";
+              return `<tr>
+                <td><span class="badge ${t.mode === "LIVE" ? "live" : "paper"}">${esc(t.mode)}</span></td>
+                <td class="mono">${esc(t.timePt)}</td>
+                <td class="mono"><strong>${esc(t.market)}</strong></td>
+                <td class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></td>
+                <td class="mono">${fmtPrice(t.entry)}</td>
+                <td class="mono">${t.stop ? fmtPrice(t.stop) : "-"}</td>
+                <td class="mono">${t.target ? fmtPrice(t.target) : "-"}</td>
+                <td class="mono">${esc(t.outcome)}</td>
+                <td class="mono">${fStr}</td>
+                <td class="mono ${rc}"><strong>${uStr}</strong></td>
+                <td class="mono ${rc}">${fmtSignedR(res.netR)}</td>
+              </tr>`;
+            }).join("") + `</tbody>`;
+        }
+        detailCard.hidden = false;
+      }
+    }
   }
 
   function renderEquitySvg(points) {
@@ -996,8 +1035,7 @@
       const decOk = decisionFilter === "ALL" || dec === decisionFilter;
       const modeOk = statsFilter === "ALL" || t.mode === statsFilter;
       const mktOk = mktFilter === "ALL" || t.market === mktFilter;
-      const dateOk = !selectedCalDate || getTradeDateIso(t) === selectedCalDate;
-      return decOk && modeOk && mktOk && dateOk;
+      return decOk && modeOk && mktOk;
     });
     const tbody = $("tradeLogBody");
     if (rows.length === 0) {

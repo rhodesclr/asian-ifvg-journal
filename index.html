@@ -33,6 +33,7 @@
 
   <nav class="tabs" aria-label="Views">
     <button data-tab="journal" class="on">Trade Journal &amp; Size Calc</button>
+    <button data-tab="calendar">P&amp;L Calendar</button>
     <button data-tab="scanner">Live Breakout Scanner</button>
     <button data-tab="audit">Backtest Audit (xyz:)</button>
     <button data-tab="setup">Pine v6 &amp; Alert Setup</button>
@@ -170,24 +171,6 @@
             </div>
           </div>
         </div>
-      </div>
-
-      <!-- P&L Calendar -->
-      <div class="card">
-        <div class="card-h">
-          <div>
-            <h2>P&amp;L Calendar (Vancouver Days)</h2>
-            <div id="calSummary" class="small muted mono" style="margin-top:2px"></div>
-          </div>
-          <div class="toolbar">
-            <button id="calPrevBtn" class="btn sm" type="button" title="Previous month">◀</button>
-            <span id="calMonthLbl" class="mono" style="min-width:128px;text-align:center;font-weight:700"></span>
-            <button id="calNextBtn" class="btn sm" type="button" title="Next month">▶</button>
-            <button id="calTodayBtn" class="btn sm" type="button">Today</button>
-          </div>
-        </div>
-        <div id="calFilterBar" class="cal-filter-bar small" hidden></div>
-        <div id="pnlCalendar" class="cal-wrap"></div>
       </div>
 
       <!-- Collapsible Manual Override Drawer -->
@@ -333,7 +316,36 @@
       </details>
     </section>
 
-    <!-- ==================== TAB 2: LIVE SCANNER ==================== -->
+    <!-- ==================== TAB 2: P&L CALENDAR ==================== -->
+    <section id="tab-calendar" class="tab-panel">
+      <div class="card">
+        <div class="card-h">
+          <div>
+            <h2>P&amp;L Calendar (Vancouver Days)</h2>
+            <div id="calSummary" class="small muted mono" style="margin-top:2px"></div>
+          </div>
+          <div class="toolbar">
+            <button id="calPrevBtn" class="btn sm" type="button" title="Previous month">◀</button>
+            <span id="calMonthLbl" class="mono" style="min-width:128px;text-align:center;font-weight:700"></span>
+            <button id="calNextBtn" class="btn sm" type="button" title="Next month">▶</button>
+            <button id="calTodayBtn" class="btn sm" type="button">Today</button>
+          </div>
+        </div>
+        <div id="calFilterBar" class="cal-filter-bar small" hidden></div>
+        <div id="pnlCalendar" class="cal-wrap"></div>
+      </div>
+
+      <div class="card" id="calDayDetailCard" hidden>
+        <div class="card-h">
+          <h2 id="calDayDetailTitle">Selected Day Trades</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="log-tbl" id="calDayDetailTbl"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: LIVE SCANNER ==================== -->
     <section id="tab-scanner" class="tab-panel">
       <div class="card">
         <div class="card-h">
