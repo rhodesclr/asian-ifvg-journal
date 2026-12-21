@@ -14,7 +14,7 @@
       <div class="logo-box" aria-hidden="true">2R</div>
       <div>
         <h1>Asian FVG 2R — Breakout Journal</h1>
-        <p class="sub">Full 3-Candle 15m FVG · Sun–Thu 17:00–21:00 PT · 17:00 Stop (≤4x ATR) · 2R TP / 6:00 a.m. Exit</p>
+        <p class="sub">Full 3-Candle 15m FVG · Sun–Thu 17:00–21:00 PT · 17:00 Stop (≤4x ATR) · Tight-Stop Stretch (2–3.5R) / 6am Exit</p>
       </div>
     </div>
     <div class="header-right">
@@ -42,7 +42,7 @@
     <!-- ==================== TAB 1: JOURNAL ==================== -->
     <section id="tab-journal" class="tab-panel active">
       <div class="banner warn">
-        <strong>Paper-log first:</strong> 52-day Breakout audit (4x ATR max stop + 6:00 a.m. exit): Silver +0.47R net, Intel +0.27R net (+0.58R without 6am cutoff), Gold +0.17R net after fees. Review after 20 paper trades.
+        <strong>Paper-log first:</strong> Full-year Breakout audit (net after 0.02%/side fees): Intel +75.6R (Tight-Stop Stretch), Silver +42.0R (Tight-Stop Stretch + min 1.2x stop), CoreWeave +25.1R (2R + 6:00 a.m. exit). Log at least 20 paper trades before live capital.
       </div>
 
       <div class="grid-main">
@@ -76,7 +76,8 @@
                 <span class="lbl">Market (Breakout)</span>
                 <select id="fMarket">
                   <option value="INTC">INTC (10x / $100k max)</option>
-                  <option value="SILVER">SILVER (5x / $500k max)</option>
+                  <option value="CRWV">CRWV (5x / $100k max)</option>
+                  <option value="SILVER">SILVER (5x / $200k max)</option>
                   <option value="GOLD">GOLD (5x / $500k max)</option>
                 </select>
               </label>
@@ -101,11 +102,11 @@
                 <input id="fFill" type="number" step="any" class="mono" placeholder="Same as entry">
               </label>
               <label>
-                <span class="lbl">Stop (Swing Wick)</span>
+                <span class="lbl">Stop (17:00 Open)</span>
                 <input id="fStop" type="number" step="any" class="mono" required>
               </label>
               <label>
-                <span class="lbl">Target (2R)</span>
+                <span class="lbl">Target (2R–3.5R)</span>
                 <input id="fTarget" type="number" step="any" class="mono" required>
               </label>
 
@@ -119,7 +120,7 @@
                 </select>
               </label>
               <label>
-                <span class="lbl">Beyond Gap (ATR14)</span>
+                <span class="lbl">Gap Size (ATR14)</span>
                 <input id="fBeyond" type="number" step="0.01" class="mono" placeholder="e.g. 0.42">
               </label>
               <label>
@@ -130,7 +131,7 @@
                 <span class="lbl">Outcome</span>
                 <select id="fOutcome">
                   <option value="OPEN">Open</option>
-                  <option value="WIN">Win (+2R)</option>
+                  <option value="WIN">Win (Hit Target)</option>
                   <option value="LOSS">Loss (-1R)</option>
                   <option value="TIME_6AM">6:00 a.m. Time Exit</option>
                   <option value="TIME_48H">48h Time Exit</option>
@@ -161,9 +162,9 @@
             <div class="checklist">
               <span class="lbl">Rule Compliance (do not break rules)</span>
               <div class="chk-row">
-                <label><input type="checkbox" id="cFirst" checked> 1st inversion in session</label>
-                <label><input type="checkbox" id="cMarket" checked> Market entry (no retest)</label>
-                <label><input type="checkbox" id="cWick" checked> Exact swing wick stop</label>
+                <label><input type="checkbox" id="cFirst" checked> 1st 3-candle FVG in session</label>
+                <label><input type="checkbox" id="cMarket" checked> Market entry (Candle 3 close)</label>
+                <label><input type="checkbox" id="cWick" checked> 17:00 opening candle stop</label>
                 <label><input type="checkbox" id="cNoBe" checked> No BE / no partials</label>
               </div>
             </div>
@@ -229,6 +230,7 @@
             <select id="filterMarket">
               <option value="ALL">All Markets</option>
               <option value="INTC">INTC</option>
+              <option value="CRWV">CRWV</option>
               <option value="SILVER">SILVER</option>
               <option value="GOLD">GOLD</option>
             </select>
@@ -305,11 +307,9 @@
             <h2>Historical Signals</h2>
             <select id="auditMarketSelect">
               <option value="INTC">xyz:INTC</option>
+              <option value="CRWV">xyz:CRWV</option>
               <option value="SILVER">xyz:SILVER</option>
               <option value="GOLD">xyz:GOLD</option>
-              <option value="XYZ100">xyz:XYZ100 (control)</option>
-              <option value="COPPER">xyz:COPPER (control)</option>
-              <option value="BTC">BTC (control)</option>
             </select>
           </div>
           <div class="table-wrap scroll-y">
@@ -327,10 +327,10 @@
           <div class="setup-guide">
             <p>Breakout's in-app chart widget cannot send custom Pine push alerts, so run the fixed indicator on TradingView using the exact same Hyperliquid HIP-3 (<code>HIP3XYZ</code>) perpetual feeds:</p>
             <table class="mini-tbl">
-              <tr><th>Breakout Market</th><th>TradingView Ticker</th><th>Timeframe</th></tr>
-              <tr><td>INTC</td><td class="mono">HIP3XYZ:INTCUSDC.P</td><td class="mono">15m</td></tr>
-              <tr><td>SILVER</td><td class="mono">HIP3XYZ:SILVERUSDC.P</td><td class="mono">15m</td></tr>
-              <tr><td>GOLD</td><td class="mono">HIP3XYZ:GOLDUSDC.P</td><td class="mono">15m</td></tr>
+              <tr><th>Breakout Market</th><th>TradingView Ticker</th><th>Active Settings</th></tr>
+              <tr><td>INTC</td><td class="mono">HIP3XYZ:INTCUSDC.P</td><td class="mono">15m · Tight-Stop Stretch (2–3.5R) · Hold</td></tr>
+              <tr><td>CRWV</td><td class="mono">HIP3XYZ:CRWVUSDC.P</td><td class="mono">15m · Flat 2R · 6:00 a.m. Exit</td></tr>
+              <tr><td>SILVER</td><td class="mono">HIP3XYZ:SILVERUSDC.P</td><td class="mono">15m · Stretch (2–3.5R) + Min 1.2 ATR · Hold</td></tr>
             </table>
             <ol class="steps-list">
               <li>Open each of the 3 charts on TradingView and set timeframe to <strong>15 minutes (15m)</strong>.</li>

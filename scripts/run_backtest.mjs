@@ -8,14 +8,15 @@ import {
 } from "../engine.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CACHE_PATH = path.resolve(__dirname, "..", "data", "candles_cache.json");
+const CACHE_PATH = path.resolve(__dirname, "..", "data", "year_15m_cache.json");
 const OUT_JSON = path.resolve(__dirname, "..", "data", "backtest_results.json");
 const OUT_JS = path.resolve(__dirname, "..", "data", "backtest_results.js");
 
-const CLAIMED_RAW_R = {
-  INTC: 0.299,
-  SILVER: 0.26,
-  GOLD: 0.20,
+const MARKET_CONFIGS = {
+  INTC:   { coin: "xyz:INTC",   role: "Active (Stretch 2-3.5R, Hold)",         useTightStretch: true,  minStopAtr: 0.0, morningCutoffHour: null },
+  CRWV:   { coin: "xyz:CRWV",   role: "Active (Flat 2R, 6:00 a.m. Exit)",      useTightStretch: false, minStopAtr: 0.0, morningCutoffHour: 6 },
+  SILVER: { coin: "xyz:SILVER", role: "Active (Stretch 2-3.5R, Min 1.2 ATR)",  useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: null },
+  GOLD:   { coin: "xyz:GOLD",   role: "Benchmarked (Stretch 2-3.5R, 6am Exit)", useTightStretch: true,  minStopAtr: 0.0, morningCutoffHour: 6 },
 };
 
 const SESSION_DAYS = new Set(["Sun", "Mon", "Tue", "Wed", "Thu"]);
@@ -126,14 +127,21 @@ function main() {
 
   console.log("=== ASIAN 3-CANDLE FVG 2R (17:00 OPEN STOP) — BREAKOUT AUDIT ===\n");
 
-  for (const [key, m] of Object.entries(cache.markets)) {
-    const sim = runAsianFvgSimulation(m.candles15m, m.candles1h, m.candles4h, {
+  for (const [key, cfg] of Object.entries(MARKET_CONFIGS)) {
+    const m = cache.markets[key];
+    if (!m || !m.bars15m?.length) continue;
+    const sim = runAsianFvgSimulation(m.bars15m, [], [], {
       tpR: 2.0,
+      useTightStretch: cfg.useTightStretch,
+      stretchStartAtr: 3.0,
+      stretchSlopeR: 0.5,
+      stretchMaxR: 3.5,
       stopBuffer: 0.0,
       minGapAtr: 0.30,
       minGapWidth: 0.0,
+      minStopAtr: cfg.minStopAtr,
       maxStopAtr: 4.0,
-      morningCutoffHour: 6,
+      morningCutoffHour: cfg.morningCutoffHour,
       onlyFirst: true,
       maxHoldBars: 192,
       feeRatePerSide: 0.0002,
@@ -160,17 +168,17 @@ function main() {
     const ambiguousCount = closed.filter((s) => s.ambiguousSameBar).length;
     const maxDdR = calcMaxDrawdown(closed.map((s) => s.netR));
 
-    const driftLong = runEveningDriftBaseline(m.candles15m, 1);
-    const driftShort = runEveningDriftBaseline(m.candles15m, -1);
+    const driftLong = runEveningDriftBaseline(m.bars15m, 1);
+    const driftShort = runEveningDriftBaseline(m.bars15m, -1);
 
-    const startPt = m.candles15m.length ? vancouverParts(m.candles15m[0].t).label : "-";
-    const endPt = m.candles15m.length ? vancouverParts(m.candles15m[m.candles15m.length - 1].t).label : "-";
+    const startPt = m.bars15m.length ? vancouverParts(m.bars15m[0].t).label : "-";
+    const endPt = m.bars15m.length ? vancouverParts(m.bars15m[m.bars15m.length - 1].t).label : "-";
 
     const summary = {
       key,
-      coin: m.coin,
-      role: m.role,
-      bars15m: m.candles15m.length,
+      coin: cfg.coin,
+      role: cfg.role,
+      bars15m: m.bars15m.length,
       startPt,
       endPt,
       totalSignals: sim.signals.length,
@@ -179,7 +187,7 @@ function main() {
       wins,
       time6amExits,
       winRatePct: closed.length ? (100 * wins) / closed.length : 0,
-      claimedRawR: CLAIMED_RAW_R[key] ?? null,
+      claimedRawR: null,
       rawExpectancyR: rawMean,
       netExpectancyR: netMean,
       hold48hNetExpectancyR: hold48hNetMean,
@@ -193,13 +201,13 @@ function main() {
       byEmaAgree: summarizeTrades(closed, (s) => `${s.emaAgree}/3`, true),
       byBeyondAtr: summarizeTrades(closed, (s) => atrBucket(s.beyondAtr), true),
       driftBaseline: { long: driftLong, short: driftShort },
-      signals: sim.signals,
+      signals: sim.signals.slice(-80),
     };
 
     audit.markets[key] = summary;
 
     console.log(
-      `${key.padEnd(7)} (${m.coin.padEnd(10)}) | ${startPt.slice(0, 10)}..${endPt.slice(0, 10)} | ` +
+      `${key.padEnd(7)} (${cfg.coin.padEnd(10)}) | ${startPt.slice(0, 10)}..${endPt.slice(0, 10)} | ` +
         `Closed=${String(closed.length).padStart(2)} | WR=${summary.winRatePct.toFixed(1)}% | ` +
         `Raw=${rawMean >= 0 ? "+" : ""}${rawMean.toFixed(3)}R | Net=${netMean >= 0 ? "+" : ""}${netMean.toFixed(3)}R | ` +
         `1-BarDelayNet=${delayNetMean >= 0 ? "+" : ""}${delayNetMean.toFixed(3)}R | ` +

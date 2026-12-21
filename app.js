@@ -6,9 +6,10 @@
   const STORAGE_KEY = "asian_ifvg_journal_v1";
 
   const MARKET_LIMITS = {
-    INTC: { coin: "xyz:INTC", maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P" },
-    SILVER: { coin: "xyz:SILVER", maxLev: 5, maxNotional: 500000, tv: "HIP3XYZ:SILVERUSDC.P" },
-    GOLD: { coin: "xyz:GOLD", maxLev: 5, maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P" },
+    INTC:   { coin: "xyz:INTC",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P",   useStretch: true,  minStopAtr: 0.0, cutoff: null, ruleLabel: "Stretch 2.0-3.5R · Hold" },
+    CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   useStretch: false, minStopAtr: 0.0, cutoff: 6,    ruleLabel: "Flat 2.0R · 6:00 a.m. Exit" },
+    SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", useStretch: true,  minStopAtr: 1.2, cutoff: null, ruleLabel: "Stretch 2.0-3.5R (min 1.2 ATR) · Hold" },
+    GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   useStretch: true,  minStopAtr: 0.0, cutoff: 6,    ruleLabel: "Stretch 2.0-3.5R · 6:00 a.m. Exit" },
   };
 
   let state = loadState();
@@ -352,7 +353,7 @@
     `;
 
     renderEquitySvg(eqPoints);
-    renderFactorTable($("tblByMarket"), closed, (x) => x.t.market, ["INTC", "SILVER", "GOLD"]);
+    renderFactorTable($("tblByMarket"), closed, (x) => x.t.market, ["INTC", "CRWV", "SILVER", "GOLD"]);
     renderFactorTable($("tblByAgree"), closed, (x) => `${x.t.emaAgree}/3`, ["0/3", "1/3", "2/3", "3/3"]);
     renderFactorTable($("tblByAtr"), closed, (x) => {
       const v = x.t.beyondAtr;
@@ -576,12 +577,15 @@
             updated++;
             break;
           }
-          const vpClose = Engine.vancouverParts(b.t + 15 * 60_000);
-          if (vpClose.dateKey > sigDateKey && vpClose.hour >= 6) {
-            t.outcome = "TIME_6AM";
-            t.exitPrice = b.c;
-            updated++;
-            break;
+          const lim = MARKET_LIMITS[t.market];
+          if (lim && lim.cutoff != null) {
+            const vpClose = Engine.vancouverParts(b.t + 15 * 60_000);
+            if (vpClose.dateKey > sigDateKey && vpClose.hour >= lim.cutoff) {
+              t.outcome = "TIME_6AM";
+              t.exitPrice = b.c;
+              updated++;
+              break;
+            }
           }
         }
       }
@@ -595,32 +599,38 @@
 
   // -------------------- Tab 2: Live Scanner --------------------
   async function refreshScanner() {
-    $("scanUpdated").textContent = "Fetching xyz:INTC, xyz:SILVER, xyz:GOLD…";
+    $("scanUpdated").textContent = "Fetching xyz:INTC, xyz:CRWV, xyz:SILVER…";
     const grid = $("scannerGrid");
     try {
       const entries = await Promise.all(
-        ["INTC", "SILVER", "GOLD"].map(async (key) => {
-          const coin = MARKET_LIMITS[key].coin;
+        ["INTC", "CRWV", "SILVER"].map(async (key) => {
+          const lim = MARKET_LIMITS[key];
+          const coin = lim.coin;
           const [c15, c1h, c4h] = await Promise.all([
             fetchCandles(coin, "15m", 600),
             fetchCandles(coin, "1h", 200),
             fetchCandles(coin, "4h", 120),
           ]);
-          const sim = Engine.runAsianFvgSimulation(c15, c1h, c4h, { tpR: 2.0, minGapAtr: 0.30 });
-          return { key, coin, sim };
+          const sim = Engine.runAsianFvgSimulation(c15, c1h, c4h, {
+            tpR: 2.0,
+            minGapAtr: 0.30,
+            maxStopAtr: 4.0,
+            minStopAtr: lim.minStopAtr,
+            useTightStretch: lim.useStretch,
+            morningCutoffHour: lim.cutoff,
+          });
+          return { key, coin, lim, sim };
         })
       );
 
       $("scanUpdated").textContent = `Updated ${Engine.vancouverParts(Date.now()).label} PT`;
       grid.innerHTML = entries
-        .map(({ key, coin, sim }) => {
+        .map(({ key, coin, lim, sim }) => {
           const l = sim.latest;
           if (!l) return `<div class="scan-card"><strong>${key}</strong><span class="muted">No data</span></div>`;
           const above15 = l.ema15 ? (l.close > l.ema15 ? "▲" : "▼") : "-";
           const above1h = l.ema1h ? (l.close > l.ema1h ? "▲" : "▼") : "-";
           const above4h = l.ema4h ? (l.close > l.ema4h ? "▲" : "▼") : "-";
-          const longGaps = sim.activeGaps.filter((g) => g.invertTo === "LONG").sort((a, b) => a.farEdge - b.farEdge);
-          const shortGaps = sim.activeGaps.filter((g) => g.invertTo === "SHORT").sort((a, b) => b.farEdge - a.farEdge);
           const recent = [...sim.signals].reverse().slice(0, 5);
 
           return `<div class="scan-card">
@@ -632,20 +642,20 @@
               ATR14: ${fmtPrice(l.atr14)} · EMA50: 15m ${above15} · 1h ${above1h} · 4h ${above4h}
             </div>
             <div class="small">
-              Active 15m FVGs (&lt;48h): <strong>${sim.activeGaps.length}</strong><br>
-              <span class="good">Nearest LONG trigger (&gt; far edge):</span> <span class="mono">${longGaps[0] ? fmtPrice(longGaps[0].farEdge) : "-"}</span><br>
-              <span class="bad">Nearest SHORT trigger (&lt; far edge):</span> <span class="mono">${shortGaps[0] ? fmtPrice(shortGaps[0].farEdge) : "-"}</span>
+              <strong>Rule:</strong> ${lim.ruleLabel}<br>
+              <span class="muted">Session: ${l.inSession ? "IN SESSION (17:00–21:00 PT)" : "Outside 17:00–21:00 PT"}</span>
             </div>
             <div>
               <div class="lbl">Recent Session Signals</div>
               <table class="mini-tbl">
-                <tr><th>Time PT</th><th>Dir</th><th>Entry</th><th>Status</th><th></th></tr>
+                <tr><th>Time PT</th><th>Dir</th><th>Entry</th><th>TP</th><th>Status</th><th></th></tr>
                 ${recent
                   .map(
                     (s) => `<tr>
                       <td class="mono">${s.timePt.slice(5)}</td>
                       <td class="${s.direction === "LONG" ? "good" : "bad"}">${s.direction}</td>
                       <td class="mono">${fmtPrice(s.entry)}</td>
+                      <td class="mono">${s.tpR ? s.tpR.toFixed(2) + "R" : "2R"}</td>
                       <td class="mono">${s.status}</td>
                       <td><button class="btn sm send-sig" data-mkt="${key}" data-sig='${JSON.stringify(s).replace(/'/g, "&#39;")}'>Log</button></td>
                     </tr>`
