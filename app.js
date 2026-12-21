@@ -534,14 +534,36 @@
     renderAll();
   });
 
-  function calcBreakoutSize(t) {
+  function calcSuggestedTradeRisk(t, boStatus) {
+    const baseUsd = boStatus.baseRiskUsd;
+    let suggestedUsd = boStatus.safeRiskUsd;
+    let reason = suggestedUsd < baseUsd - 0.01 ? "dd cap" : "";
+
+    const lim = MARKET_LIMITS[t.market];
+    const dir = t.direction === "LONG" ? 1 : -1;
+    const entry = Number(t.fill || t.entry);
+    const stop = Number(t.stop);
+    const riskPts = dir * (entry - stop);
+    if (lim && entry > 0 && riskPts > 0) {
+      const maxNotionalByAcct = Math.min(boStatus.liveBalance * lim.maxLev, lim.maxNotional);
+      const maxRiskByMarket = maxNotionalByAcct * (riskPts / entry);
+      if (suggestedUsd > maxRiskByMarket) {
+        suggestedUsd = Math.max(0, maxRiskByMarket);
+        reason = `${lim.maxLev}x cap`;
+      }
+    }
+    return { suggestedUsd, baseUsd, reason };
+  }
+
+  function calcBreakoutSize(t, suggestedUsd = null) {
     const dir = t.direction === "LONG" ? 1 : -1;
     const entry = Number(t.fill || t.entry);
     const stop = Number(t.stop);
     const riskPts = dir * (entry - stop);
     if (!Number.isFinite(entry) || !Number.isFinite(stop) || entry <= 0 || riskPts <= 0) return null;
     const acct = Number(t.acctSize || state.acctSize || 2500);
-    const riskDollars = getTradeRiskDollars(t);
+    const hasCustom = t.customRiskDollars != null && t.customRiskDollars !== "" && Number(t.customRiskDollars) > 0;
+    const riskDollars = hasCustom ? Number(t.customRiskDollars) : (suggestedUsd != null ? suggestedUsd : getTradeRiskDollars(t));
     const qty = riskDollars / riskPts;
     const notional = qty * entry;
     const lev = notional / acct;
@@ -979,16 +1001,19 @@
     });
     const tbody = $("tradeLogBody");
     if (rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="14" class="muted" style="text-align:center;padding:18px">No alerts match this filter yet. Click Sync Now above or switch filters.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="15" class="muted" style="text-align:center;padding:18px">No alerts match this filter yet. Click Sync Now above or switch filters.</td></tr>`;
       return;
     }
 
+    const boStatus = computeBreakoutStatus();
     tbody.innerHTML = rows
       .map((t) => {
         const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
         const res = computeTradeResult(t);
-        const sz = calcBreakoutSize(t);
+        const sug = calcSuggestedTradeRisk(t, boStatus);
+        const sz = calcBreakoutSize(t, sug.suggestedUsd);
         const szStr = sz ? `${sz.qty.toFixed(2)} ($${Math.round(sz.notional).toLocaleString()} · ${sz.lev.toFixed(1)}x)` : "-";
+        const sugSub = sug.reason ? `<span class="sub-1r warn-txt">${esc(sug.reason)}</span>` : "";
         const rCls = res.netR == null ? "muted" : res.netR >= 0 ? "good" : "bad";
         const estPlaceholder = res.estNetDollars == null ? "+$ / -$" : `${res.estNetDollars >= 0 ? "+" : "-"}$${Math.abs(res.estNetDollars).toFixed(2)}`;
         const actualValStr = res.isActualUsd
@@ -1013,6 +1038,7 @@
           <td class="mono">${fmtPrice(t.entry)}${t.fill !== t.entry ? " / " + fmtPrice(t.fill) : ""}</td>
           <td class="mono">${fmtPrice(t.stop)}</td>
           <td class="mono">${fmtPrice(t.target)}<span class="muted small">${tpLabel}</span></td>
+          <td class="mono ${sug.reason ? "warn-txt" : "good"}"><strong>$${sug.suggestedUsd.toFixed(2)}</strong>${sugSub}</td>
           <td class="mono small">${szStr}</td>
           <td class="mono">${esc(t.outcome)}</td>
           <td>
