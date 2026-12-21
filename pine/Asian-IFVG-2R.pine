@@ -38,6 +38,9 @@ includeSunday = input.bool(true, "Include Sunday (uncheck for Mon-Thu)", group=g
 tzInput       = input.string("America/Vancouver", "Timezone", group=grpSession)
 
 grpTrade = "Trade"
+rulePreset      = input.string("Auto by ticker (INTC / CRWV / SILVER / GOLD)", "Market rule preset",
+     options=["Auto by ticker (INTC / CRWV / SILVER / GOLD)", "Manual (use inputs below)"], group=grpTrade,
+     tooltip="Auto mode automatically applies Skip-1st + 17:15 stop + Stretch + 1.2x ATR min-stop + Hold on SILVER/GOLD, 17:00 stop + Stretch + Hold on INTC, and 17:00 stop + Flat 2.0R + 6:00 a.m. exit on CRWV whenever you click symbols.")
 tpR             = input.float(2.0, "Target (R)", minval=0.1, step=0.1, group=grpTrade)
 useTightStretch = input.bool(false, "Tight-Stop Stretch target", group=grpTrade,
      tooltip="Stretches target above Target (R) when stop distance is below Stretch threshold (x ATR14).")
@@ -72,6 +75,20 @@ plotEma4h    = input.bool(true, "Show EMA50 (4h)",  group=grpDisplay)
 shadeSession = input.bool(true, "Shade session", group=grpDisplay)
 extendBars   = input.int(48, "Extend FVG box & lines (bars)", minval=1, maxval=500, group=grpDisplay)
 
+// ----------------------- Effective Per-Ticker Rules -------------------------
+string tkrUpper    = str.upper(syminfo.ticker)
+bool   isMetalAuto = str.contains(tkrUpper, "SILVER") or str.contains(tkrUpper, "GOLD") or tkrUpper == "XAGUSD" or tkrUpper == "XAUUSD"
+bool   isIntcAuto  = str.contains(tkrUpper, "INTC")
+bool   isCrwvAuto  = str.contains(tkrUpper, "CRWV")
+bool   useAuto     = rulePreset == "Auto by ticker (INTC / CRWV / SILVER / GOLD)" and (isMetalAuto or isIntcAuto or isCrwvAuto)
+
+bool   effWaitOneBar = useAuto ? isMetalAuto : waitOneBar
+string effStopMode   = useAuto ? (isMetalAuto ? "17:15 second candle" : "17:00 opening candle") : stopMode
+bool   effUseStretch = useAuto ? (isMetalAuto or isIntcAuto) : useTightStretch
+float  effMinStopAtr = useAuto ? (isMetalAuto ? 1.2 : 0.0) : minStopAtr
+float  effMaxStopAtr = useAuto ? 4.0 : maxStopAtr
+bool   effUseCutoff  = useAuto ? isCrwvAuto : useCutoff
+
 // ----------------------------- Global Series --------------------------------
 htfConfirmedEma(int len) =>
     float e = ta.ema(close, len)
@@ -79,7 +96,7 @@ htfConfirmedEma(int len) =>
 
 calcTargetR(float riskPts, float atrVal) =>
     float rMult = tpR
-    if useTightStretch and not na(atrVal) and atrVal > 0.0
+    if effUseStretch and not na(atrVal) and atrVal > 0.0
         float sAtr = riskPts / atrVal
         if sAtr < stretchStartAtr
             rMult := math.min(stretchMaxR, tpR + stretchSlopeR * (stretchStartAtr - sAtr))
@@ -149,7 +166,7 @@ var float  openTarget     = na
 var int    openDateKey    = na
 var int    openSignalTime = na
 
-var table tbl = table.new(position.top_right, 2, 11,
+var table tbl = table.new(position.top_right, 2, 12,
      bgcolor=color.new(color.black, 20), border_color=color.new(color.gray, 50), border_width=1)
 
 bool longSignal  = false
@@ -163,7 +180,7 @@ if is15m and barstate.isconfirmed
         bool hitT = openDir > 0 ? high >= openTarget : low <= openTarget
         if hitS or hitT
             tradeOpen := false
-        else if useCutoff and ((closeDateKey > openDateKey and closeHour >= cutoffHour) or (time_close - openSignalTime >= 86400000))
+        else if effUseCutoff and ((closeDateKey > openDateKey and closeHour >= cutoffHour) or (time_close - openSignalTime >= 86400000))
             tradeOpen := false
             float openRisk = math.abs(openEntry - openStop)
             float curR = openRisk > 0 ? (openDir * (close - openEntry)) / openRisk : 0.0
@@ -209,7 +226,7 @@ if is15m and barstate.isconfirmed
             sessSwingHigh := math.max(sessSwingHigh, high)
 
     bool alreadyToday = onlyFirst and not na(lastSignalDate) and lastSignalDate == dateKey
-    if bar_index >= 2 and inSession and inSession[1] and inSession[2] and sessBarCount >= (waitOneBar ? 3 : 2) and not alreadyToday
+    if bar_index >= 2 and inSession and inSession[1] and inSession[2] and sessBarCount >= (effWaitOneBar ? 3 : 2) and not alreadyToday
         float minReq = math.max(minGapWidth, minGapAtr * nz(atr14, 0.0))
         int   candDir    = 0
         float candGl     = na
@@ -230,11 +247,11 @@ if is15m and barstate.isconfirmed
         if candDir != 0
             float entry = close
             float rawStopBase = candC1Wick
-            if stopMode == "17:00 opening candle"
+            if effStopMode == "17:00 opening candle"
                 rawStopBase := candDir > 0 ? sessOpenLow : sessOpenHigh
-            else if stopMode == "17:15 second candle"
+            else if effStopMode == "17:15 second candle"
                 rawStopBase := candDir > 0 ? nz(sess1715Low, sessOpenLow) : nz(sess1715High, sessOpenHigh)
-            else if stopMode == "Session swing low/high"
+            else if effStopMode == "Session swing low/high"
                 if candDir > 0
                     rawStopBase := (not na(sessSwingLow) and entry > sessSwingLow and sessSwingLow <= candC1Wick) ? sessSwingLow : candC1Wick
                 else
@@ -242,8 +259,8 @@ if is15m and barstate.isconfirmed
 
             float stop = candDir > 0 ? rawStopBase - stopBuffer : rawStopBase + stopBuffer
             float risk = candDir * (entry - stop)
-            bool stopTooWide  = (maxStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and risk > maxStopAtr * atr14) or (maxStopPts > 0.0 and risk > maxStopPts)
-            bool stopTooTight = (minStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and risk < minStopAtr * atr14)
+            bool stopTooWide  = (effMaxStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and risk > effMaxStopAtr * atr14) or (maxStopPts > 0.0 and risk > maxStopPts)
+            bool stopTooTight = (effMinStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and risk < effMinStopAtr * atr14)
             if not na(risk) and risk > 0
                 if stopTooWide or stopTooTight
                     if onlyFirst
@@ -336,7 +353,7 @@ if is15m and barstate.isconfirmed
 int curSessBarRt = (not na(sessDateKey) and sessDateKey == dateKey) ? sessBarCount + 1 : 0
 if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
      and bar_index >= 2 and inSession and inSession[1] and inSession[2]
-     and curSessBarRt >= (waitOneBar ? 3 : 2)
+     and curSessBarRt >= (effWaitOneBar ? 3 : 2)
      and (na(earlyAlertBar) or earlyAlertBar != bar_index)
      and not (onlyFirst and not na(lastSignalDate) and lastSignalDate == dateKey)
     float minReq = math.max(minGapWidth, minGapAtr * nz(atr14, 0.0))
@@ -359,17 +376,17 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
     if eDir != 0
         float eEntry = close
         float eStopBase = eC1
-        if stopMode == "17:00 opening candle"
+        if effStopMode == "17:00 opening candle"
             eStopBase := eDir > 0 ? sessOpenLow : sessOpenHigh
-        else if stopMode == "17:15 second candle"
+        else if effStopMode == "17:15 second candle"
             eStopBase := eDir > 0 ? nz(sess1715Low, sessOpenLow) : nz(sess1715High, sessOpenHigh)
-        else if stopMode == "Session swing low/high"
+        else if effStopMode == "Session swing low/high"
             eStopBase := eDir > 0 ? ((not na(sessSwingLow) and eEntry > sessSwingLow and sessSwingLow <= eC1) ? sessSwingLow : eC1) : ((not na(sessSwingHigh) and eEntry < sessSwingHigh and sessSwingHigh >= eC1) ? sessSwingHigh : eC1)
 
         float eStop = eDir > 0 ? eStopBase - stopBuffer : eStopBase + stopBuffer
         float eRisk = eDir * (eEntry - eStop)
-        bool eStopTooWide  = (maxStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk > maxStopAtr * atr14) or (maxStopPts > 0.0 and eRisk > maxStopPts)
-        bool eStopTooTight = (minStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk < minStopAtr * atr14)
+        bool eStopTooWide  = (effMaxStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk > effMaxStopAtr * atr14) or (maxStopPts > 0.0 and eRisk > maxStopPts)
+        bool eStopTooTight = (effMinStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk < effMinStopAtr * atr14)
         if not na(eRisk) and eRisk > 0 and not eStopTooWide and not eStopTooTight
             earlyAlertBar := bar_index
             float eTpR    = calcTargetR(eRisk, atr14)
@@ -399,34 +416,37 @@ if barstate.islast
     string status = not is15m ? "USE 15m CHART" :
          inSession ? (onlyFirst and not na(lastSignalDate) and lastSignalDate == dateKey ?
              (not na(lastSkippedDate) and lastSkippedDate == dateKey ? "In session - skipped (SL filter)" : "In session - signal taken") : (hasEarlyNow ? "In session - EARLY WARN" : "In session - waiting")) : "Outside session"
-    bool use1715Lbl = stopMode == "17:15 second candle"
+    bool use1715Lbl = effStopMode == "17:15 second candle"
     float refL = use1715Lbl ? nz(sess1715Low, sessOpenLow) : sessOpenLow
     float refH = use1715Lbl ? nz(sess1715High, sessOpenHigh) : sessOpenHigh
     string openRange = (not na(refL) and not na(refH)) ? str.tostring(refL, format.mintick) + " - " + str.tostring(refH, format.mintick) : "-"
-    string titleStr  = "Asian FVG " + (useTightStretch ? str.tostring(tpR, "#.#") + "-" + str.tostring(stretchMaxR, "#.#") + "R" : str.tostring(tpR, "#.#") + "R")
+    string titleStr  = "Asian FVG " + (effUseStretch ? str.tostring(tpR, "#.#") + "-" + str.tostring(stretchMaxR, "#.#") + "R" : str.tostring(tpR, "#.#") + "R")
+    string ruleSummary = (useAuto ? "Auto: " : "Manual: ") + (effWaitOneBar ? "Skip 1st · " : "From 17:00 · ") + (use1715Lbl ? "17:15 SL" : "17:00 SL") + (effMinStopAtr > 0 ? " · min " + str.tostring(effMinStopAtr, "#.#") + " ATR" : "") + (effUseCutoff ? " · " + str.tostring(cutoffHour) + "am exit" : " · Hold")
     table.cell(tbl, 0, 0,  titleStr, text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 0,  status, text_color=not is15m ? color.red : (hasEarlyNow ? color.orange : color.yellow), text_size=size.small)
-    table.cell(tbl, 0, 1,  "Last signal", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 1, 1,  lastDir == 0 ? "-" : (lastDir > 0 ? "LONG " : "SHORT ") + lastWhen, text_color=color.white, text_size=size.small)
-    table.cell(tbl, 0, 2,  "Entry", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 1, 2,  na(lastEntry) ? "-" : str.tostring(lastEntry, format.mintick), text_color=color.white, text_size=size.small)
-    table.cell(tbl, 0, 3,  use1715Lbl ? "Stop (17:15)" : "Stop (17:00)", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 1, 3,  na(lastStop) ? "-" : str.tostring(lastStop, format.mintick), text_color=color.red, text_size=size.small)
-    table.cell(tbl, 0, 4,  "Target", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 1, 4,  na(lastTarget) ? "-" : str.tostring(lastTarget, format.mintick) + (na(lastTpR) ? "" : " (" + str.tostring(lastTpR, "#.##") + "R)"), text_color=color.green, text_size=size.small)
-    table.cell(tbl, 0, 5,  "Risk pts", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 1, 5,  na(lastEntry) ? "-" : str.tostring(math.abs(lastEntry - lastStop), format.mintick), text_color=color.white, text_size=size.small)
-    table.cell(tbl, 0, 6,  "Risk %", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 1, 6,  na(lastEntry) ? "-" : str.tostring(100.0 * math.abs(lastEntry - lastStop) / lastEntry, "#.##") + "%", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 0, 7,  "EMA agree", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 1, 7,  not showAgree or na(lastAgree) ? "-" : str.tostring(lastAgree) + "/3 (log only)", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 0, 8,  "Gap size", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 1, 8,  na(lastGapAtr) ? "-" : str.tostring(lastGapAtr, "#.##") + " ATR (" + str.tostring(lastGapPts, format.mintick) + ") (log only)", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 0, 9,  use1715Lbl ? "17:15 range" : "17:00 range", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 1, 9,  openRange, text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 1,  "Rules", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 1,  ruleSummary, text_color=color.aqua, text_size=size.small)
+    table.cell(tbl, 0, 2,  "Last signal", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 2,  lastDir == 0 ? "-" : (lastDir > 0 ? "LONG " : "SHORT ") + lastWhen, text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 3,  "Entry", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 3,  na(lastEntry) ? "-" : str.tostring(lastEntry, format.mintick), text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 4,  use1715Lbl ? "Stop (17:15)" : "Stop (17:00)", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 4,  na(lastStop) ? "-" : str.tostring(lastStop, format.mintick), text_color=color.red, text_size=size.small)
+    table.cell(tbl, 0, 5,  "Target", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 5,  na(lastTarget) ? "-" : str.tostring(lastTarget, format.mintick) + (na(lastTpR) ? "" : " (" + str.tostring(lastTpR, "#.##") + "R)"), text_color=color.green, text_size=size.small)
+    table.cell(tbl, 0, 6,  "Risk pts", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 6,  na(lastEntry) ? "-" : str.tostring(math.abs(lastEntry - lastStop), format.mintick), text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 7,  "Risk %", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 7,  na(lastEntry) ? "-" : str.tostring(100.0 * math.abs(lastEntry - lastStop) / lastEntry, "#.##") + "%", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 8,  "EMA agree", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 8,  not showAgree or na(lastAgree) ? "-" : str.tostring(lastAgree) + "/3 (log only)", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 9,  "Gap size", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 9,  na(lastGapAtr) ? "-" : str.tostring(lastGapAtr, "#.##") + " ATR (" + str.tostring(lastGapPts, format.mintick) + ") (log only)", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 10, use1715Lbl ? "17:15 range" : "17:00 range", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 10, openRange, text_color=color.white, text_size=size.small)
     string sessDaysLbl = includeSunday ? "1700-2100:12345" : "1700-2100:2345"
-    table.cell(tbl, 0, 10, "Session", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 1, 10, sessDaysLbl + " (" + tzInput + ")", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 11, "Session", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 11, sessDaysLbl + " (" + tzInput + ")", text_color=color.white, text_size=size.small)
 
 // ----------------------------- Signal Markers -------------------------------
 plotshape(longSignal,  title="Long signal",  style=shape.triangleup,   location=location.belowbar,

@@ -255,24 +255,25 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
 
   // 4) Rendered CRWV row has editable Position Qty = 17.18, Risk $7.58 (incl. $0.38 fee), Actual R = +1.91R
   const todayHtml = elements.get("tradeLogBody").innerHTML;
-  assert.equal(/data-act="risk-usd"/.test(todayHtml), false);
-  assert.match(todayHtml, /data-act="edit-qty" data-id="auto_CRWV_20261220" value="17\.18"/);
-  assert.match(todayHtml, /Risk \$7\.58 \(incl\. \$0\.38 fee\)/);
-  assert.match(todayHtml, /1R: \$7\.20/);
-  assert.match(todayHtml, /\+1\.91R/);
+  const histHtml = elements.get("historyLogBody").innerHTML;
+  const renderedHtml = todayHtml + "\n" + histHtml;
+  assert.equal(/data-act="risk-usd"/.test(renderedHtml), false);
+  assert.match(renderedHtml, /data-act="edit-qty" data-id="auto_CRWV_20261220" value="17\.18"/);
+  assert.match(renderedHtml, /Risk \$7\.58 \(incl\. \$0\.38 fee\)/);
+  assert.match(renderedHtml, /1R: \$7\.20/);
+  assert.match(renderedHtml, /\+1\.91R/);
 
   // 5) Rendered SILVER XT5RF6Q shows editable Position Qty = 78.0, Risk $23.61 (incl. $1.35 fee), Actual R = -1.06R
-  assert.match(todayHtml, /value="78\.0"/);
-  assert.match(todayHtml, /Risk \$23\.61 \(incl\. \$1\.35 fee\)/);
-  assert.match(todayHtml, /1R: \$22\.26/);
-  assert.match(todayHtml, /-1\.06R/);
+  assert.match(renderedHtml, /value="78\.0"/);
+  assert.match(renderedHtml, /Risk \$23\.61 \(incl\. \$1\.35 fee\)/);
+  assert.match(renderedHtml, /1R: \$22\.26/);
+  assert.match(renderedHtml, /-1\.06R/);
 
   // 6) Pending GOLD ($11.97 cap, Entry 3672.30, Stop 3687.30) sizes to 0.7266 incl. fees (NOT 0.7979)
   assert.match(todayHtml, /data-act="edit-qty" data-id="auto_GOLD_20261220" value="0\.7266"/);
   assert.match(todayHtml, /Risk \$11\.97 \(incl\. \$1\.07 fee\)/);
 
-  // 6) Historical GOLD XTW44OS (-$37.22, fee $1.54 -> gross -$35.68 -> 1R = $35.68, Actual R = -1.04R)
-  const histHtml = elements.get("historyLogBody").innerHTML;
+  // 7) Historical GOLD XTW44OS (-$37.22, fee $1.54 -> gross -$35.68 -> 1R = $35.68, Actual R = -1.04R)
   assert.match(histHtml, /1R: \$35\.68/);
   assert.match(histHtml, /-1\.04R/);
 });
