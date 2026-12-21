@@ -1043,19 +1043,22 @@
     });
     const tbody = $("tradeLogBody");
     if (rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="15" class="muted" style="text-align:center;padding:18px">No alerts match this filter yet. Click Sync Now above or switch filters.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="13" class="muted" style="text-align:center;padding:18px">No alerts match this filter yet. Click Sync Now above or switch filters.</td></tr>`;
       return;
     }
 
     const boStatus = computeBreakoutStatus();
+    const acctRiskPct = Number(state.riskPct || 0.45);
     tbody.innerHTML = rows
       .map((t) => {
         const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
         const res = computeTradeResult(t);
         const sug = calcSuggestedTradeRisk(t, boStatus);
         const sz = calcBreakoutSize(t, sug.suggestedUsd);
-        const szStr = sz ? `${sz.qty.toFixed(2)} ($${Math.round(sz.notional).toLocaleString()} · ${sz.lev.toFixed(1)}x)` : "-";
-        const sugSub = sug.reason ? `<span class="sub-1r warn-txt">${esc(sug.reason)}</span>` : "";
+        const szStr = sz ? `<strong>${sz.qty.toFixed(2)}</strong><span class="sub-1r">$${Math.round(sz.notional).toLocaleString()} · ${sz.lev.toFixed(1)}x</span>` : "-";
+        const riskCellHtml = sug.reason
+          ? `<span class="risk-pill warn">Safe $${sug.suggestedUsd.toFixed(2)}</span><span class="sub-1r">${acctRiskPct}% = $${sug.baseUsd.toFixed(2)} (${esc(sug.reason)})</span>`
+          : `<span class="risk-pill ok">$${sug.suggestedUsd.toFixed(2)}</span><span class="sub-1r">${acctRiskPct}% of $${Math.round(boStatus.liveBalance).toLocaleString()}</span>`;
         const rCls = res.netR == null ? "muted" : res.netR >= 0 ? "good" : "bad";
         const estPlaceholder = res.estNetDollars == null ? "+$ / -$" : `${res.estNetDollars >= 0 ? "+" : "-"}$${Math.abs(res.estNetDollars).toFixed(2)}`;
         const actualValStr = res.isActualUsd
@@ -1071,18 +1074,17 @@
             <div class="act-pills">
               <button class="btn-enter ${dec === "ENTERED" ? "on" : ""}" data-act="enter" data-id="${esc(t.id)}" title="Mark that you took this trade">✓ Entered</button>
               <button class="btn-skip ${dec === "SKIPPED" ? "on" : ""}" data-act="skip" data-id="${esc(t.id)}" title="Mark that you skipped this alert">✕ Skip</button>
+              <span class="badge mode-clickable ${t.mode === "LIVE" ? "live" : "paper"}" data-act="toggle-mode" data-id="${esc(t.id)}" title="Click to toggle Paper / Live">${esc(t.mode)}</span>
             </div>
           </td>
-          <td><span class="badge mode-clickable ${t.mode === "LIVE" ? "live" : "paper"}" data-act="toggle-mode" data-id="${esc(t.id)}" title="Click to toggle Paper / Live">${esc(t.mode)}</span></td>
-          <td class="mono">${esc(t.timePt)}</td>
-          <td class="mono"><strong>${esc(t.market)}</strong></td>
-          <td class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></td>
+          <td class="mono small">${esc(t.timePt)}</td>
+          <td class="mono"><strong>${esc(t.market)}</strong> <span class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></span></td>
           <td class="mono">${fmtPrice(t.entry)}${t.fill !== t.entry ? " / " + fmtPrice(t.fill) : ""}</td>
-          <td class="mono">${fmtPrice(t.stop)}</td>
-          <td class="mono">${fmtPrice(t.target)}<span class="muted small">${tpLabel}</span></td>
-          <td class="mono ${sug.reason ? "warn-txt" : "good"}"><strong>$${sug.suggestedUsd.toFixed(2)}</strong>${sugSub}</td>
+          <td class="mono">${t.stop ? fmtPrice(t.stop) : "-"}</td>
+          <td class="mono">${t.target ? fmtPrice(t.target) : "-"}<span class="muted small">${tpLabel}</span></td>
+          <td class="mono">${riskCellHtml}</td>
           <td class="mono small">${szStr}</td>
-          <td class="mono">${esc(t.outcome)}</td>
+          <td class="mono small">${esc(t.outcome)}</td>
           <td>
             <div class="net-cell">
               <button type="button" class="btn-sign" data-act="flip-sign" data-id="${esc(t.id)}" title="Flip between positive (+) and negative (-)">±</button>
