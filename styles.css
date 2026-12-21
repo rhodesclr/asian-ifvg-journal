@@ -238,10 +238,18 @@ tr.skipped-row { opacity: 0.62; }
 .mode-clickable { cursor: pointer; user-select: none; }
 .manual-drawer summary { cursor: pointer; font-weight: 600; color: var(--muted); }
 .manual-drawer[open] summary { color: var(--text); margin-bottom: 4px; }
-input.usd-inline, input.risk-inline {
-  width: 96px; padding: 3px 7px; font-size: 12px; text-align: right;
+input.usd-inline, input.risk-inline, input.fee-inline {
+  width: 90px; padding: 3px 7px; font-size: 12px; text-align: right;
   border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border);
 }
 input.risk-inline { width: 88px; color: var(--text); }
+input.fee-inline { width: 68px; color: var(--muted); }
 input.usd-inline.good { color: var(--good); border-color: rgba(62, 207, 142, 0.4); }
 input.usd-inline.bad { color: var(--bad); border-color: rgba(240, 96, 91, 0.4); }
+.net-cell { display: inline-flex; align-items: center; gap: 3px; }
+.btn-sign {
+  padding: 2px 5px; font-size: 11px; line-height: 1.2; border-radius: 5px;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); cursor: pointer;
+}
+.btn-sign:hover { border-color: var(--accent); color: var(--text); }
+.sub-1r { display: block; font-size: 10px; color: var(--muted); margin-top: 1px; }

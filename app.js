@@ -252,18 +252,20 @@
     const stop = Number(t.stop);
     const target = Number(t.target);
     const riskPts = dir * (sigEntry - stop);
-    const riskDollars = getTradeRiskDollars(t);
+    const defaultRiskDollars = getTradeRiskDollars(t);
     const hasCustomRisk = t.customRiskDollars != null && t.customRiskDollars !== "" && Number(t.customRiskDollars) > 0;
     const hasActualUsd = t.actualNetDollars != null && t.actualNetDollars !== "" && Number.isFinite(Number(t.actualNetDollars));
+    const hasActualFee = t.actualFeeDollars != null && t.actualFeeDollars !== "" && Number.isFinite(Number(t.actualFeeDollars));
 
     if (t.outcome === "SKIPPED") {
-      return { rawR: null, netR: null, netDollars: null, estNetDollars: null, riskDollars, hasCustomRisk, slippageR: 0, isActualUsd: false };
+      return { rawR: null, netR: null, netDollars: null, feeDollars: null, estFeeDollars: null, estNetDollars: null, riskDollars: defaultRiskDollars, hasCustomRisk, slippageR: 0, isActualUsd: false, hasActualFee: false };
     }
 
+    let estRawR = null;
     let estNetR = null;
     let estNetDollars = null;
-    let estRawR = null;
-    let slippageR = riskPts > 0 ? (dir * (sigEntry - fill)) / riskPts : 0;
+    let estFeeDollars = null;
+    const slippageR = riskPts > 0 ? (dir * (sigEntry - fill)) / riskPts : 0;
 
     if (riskPts > 0 && t.outcome !== "OPEN") {
       let exitPrice = Number(t.exitPrice);
@@ -273,18 +275,63 @@
         estRawR = (dir * (exitPrice - fill)) / riskPts;
         const feeRate = (t.feePct != null ? t.feePct : state.feePct) / 100;
         const feeR = ((fill + exitPrice) * feeRate) / riskPts;
+        estFeeDollars = feeR * defaultRiskDollars;
         estNetR = estRawR - feeR;
-        estNetDollars = estNetR * riskDollars;
+        estNetDollars = estNetR * defaultRiskDollars;
       }
     }
 
     if (hasActualUsd) {
       const netDollars = Number(t.actualNetDollars);
-      const netR = riskDollars > 0 ? netDollars / riskDollars : 0;
-      return { rawR: netR, netR, netDollars, estNetDollars, riskDollars, hasCustomRisk, slippageR: 0, isActualUsd: true };
+      const feeDollars = hasActualFee ? Math.abs(Number(t.actualFeeDollars)) : 0;
+      const grossDollars = netDollars + feeDollars;
+
+      let chartRawR = null;
+      if (t.outcome === "LOSS" || (netDollars < 0 && (t.outcome === "OPEN" || estRawR == null || estRawR >= 0))) {
+        chartRawR = -1.0;
+      } else if (t.outcome === "WIN" || (netDollars > 0 && (t.outcome === "OPEN" || estRawR == null || estRawR <= 0))) {
+        chartRawR = Number(t.tpR) || (riskPts > 0 ? (dir * (target - fill)) / riskPts : 2.0);
+      } else if (estRawR != null && Math.abs(estRawR) >= 0.15) {
+        chartRawR = estRawR;
+      }
+
+      let effectiveRisk1R = defaultRiskDollars;
+      if (hasCustomRisk) {
+        effectiveRisk1R = Number(t.customRiskDollars);
+      } else if (chartRawR != null && grossDollars / chartRawR > 0) {
+        effectiveRisk1R = grossDollars / chartRawR;
+      }
+
+      const netR = effectiveRisk1R > 0 ? netDollars / effectiveRisk1R : 0;
+      const rawR = effectiveRisk1R > 0 ? grossDollars / effectiveRisk1R : netR;
+      return {
+        rawR,
+        netR,
+        netDollars,
+        feeDollars: hasActualFee ? feeDollars : estFeeDollars,
+        estFeeDollars,
+        estNetDollars,
+        riskDollars: effectiveRisk1R,
+        hasCustomRisk,
+        slippageR: 0,
+        isActualUsd: true,
+        hasActualFee,
+      };
     }
 
-    return { rawR: estRawR, netR: estNetR, netDollars: estNetDollars, estNetDollars, riskDollars, hasCustomRisk, slippageR, isActualUsd: false };
+    return {
+      rawR: estRawR,
+      netR: estNetR,
+      netDollars: estNetDollars,
+      feeDollars: hasActualFee ? Math.abs(Number(t.actualFeeDollars)) : estFeeDollars,
+      estFeeDollars,
+      estNetDollars,
+      riskDollars: defaultRiskDollars,
+      hasCustomRisk,
+      slippageR,
+      isActualUsd: false,
+      hasActualFee,
+    };
   }
 
   $("tradeForm").addEventListener("submit", (e) => {
@@ -312,6 +359,7 @@
       exitPrice: $("fExit").value !== "" ? Number($("fExit").value) : null,
       customRiskDollars: $("fRiskUsd") && $("fRiskUsd").value !== "" ? Number($("fRiskUsd").value) : null,
       actualNetDollars: $("fActualUsd") && $("fActualUsd").value !== "" ? Number($("fActualUsd").value) : null,
+      actualFeeDollars: $("fFeeUsd") && $("fFeeUsd").value !== "" ? Math.abs(Number($("fFeeUsd").value)) : null,
       acctSize: Number($("acctSize").value || 25000),
       riskPct: Number($("riskPct").value || 0.5),
       feePct: Number($("feePct").value || 0.02),
@@ -655,12 +703,13 @@
         const sz = calcBreakoutSize(t);
         const szStr = sz ? `${sz.qty.toFixed(2)} ($${Math.round(sz.notional).toLocaleString()} · ${sz.lev.toFixed(1)}x)` : "-";
         const rCls = res.netR == null ? "muted" : res.netR >= 0 ? "good" : "bad";
-        const riskPlaceholder = `$${res.riskDollars.toFixed(2)}`;
-        const riskValStr = res.hasCustomRisk ? `$${Number(t.customRiskDollars).toFixed(2)}` : "";
         const estPlaceholder = res.estNetDollars == null ? "+$ / -$" : `${res.estNetDollars >= 0 ? "+" : "-"}$${Math.abs(res.estNetDollars).toFixed(2)}`;
         const actualValStr = res.isActualUsd
           ? `${res.netDollars >= 0 ? "+" : "-"}$${Math.abs(res.netDollars).toFixed(2)}`
           : "";
+        const feePlaceholder = res.estFeeDollars != null ? `$${res.estFeeDollars.toFixed(2)}` : "$0.00";
+        const feeValStr = res.hasActualFee ? `$${Number(t.actualFeeDollars).toFixed(2)}` : "";
+        const actualRSub = res.isActualUsd ? `<span class="sub-1r">1R: $${res.riskDollars.toFixed(2)}</span>` : "";
         const rowCls = dec === "PENDING" ? "pending-row" : dec === "SKIPPED" ? "skipped-row" : "";
         const tpLabel = t.tpR ? ` (${Number(t.tpR).toFixed(2).replace(/\.?0+$/, "")}R)` : "";
         return `<tr class="${rowCls}">
@@ -679,9 +728,14 @@
           <td class="mono">${fmtPrice(t.target)}<span class="muted small">${tpLabel}</span></td>
           <td class="mono small">${szStr}</td>
           <td class="mono">${esc(t.outcome)}</td>
-          <td><input type="text" inputmode="decimal" class="risk-inline mono" data-act="risk-usd" data-id="${esc(t.id)}" value="${esc(riskValStr)}" placeholder="${esc(riskPlaceholder)}" title="Exact $ risked before fees (defaults to Acct $ × Risk %; type to override)"></td>
-          <td class="mono ${rCls}">${fmtSignedR(res.netR)}</td>
-          <td><input type="text" inputmode="decimal" class="usd-inline mono ${res.isActualUsd ? (res.netDollars >= 0 ? "good" : "bad") : ""}" data-act="actual-usd" data-id="${esc(t.id)}" value="${esc(actualValStr)}" placeholder="${esc(estPlaceholder)}" title="Type exact $ made (e.g. 28.50) or lost (e.g. -12.40) after fees"></td>
+          <td>
+            <div class="net-cell">
+              <button type="button" class="btn-sign" data-act="flip-sign" data-id="${esc(t.id)}" title="Flip between positive (+) and negative (-)">±</button>
+              <input type="text" inputmode="decimal" class="usd-inline mono ${res.isActualUsd ? (res.netDollars >= 0 ? "good" : "bad") : ""}" data-act="actual-usd" data-id="${esc(t.id)}" value="${esc(actualValStr)}" placeholder="${esc(estPlaceholder)}" title="Total $ made (e.g. 28.50) or lost (e.g. -22.26) after fees">
+            </div>
+          </td>
+          <td><input type="text" inputmode="decimal" class="fee-inline mono" data-act="fee-usd" data-id="${esc(t.id)}" value="${esc(feeValStr)}" placeholder="${esc(feePlaceholder)}" title="Total fee $ paid on this trade (e.g. 0.67)"></td>
+          <td class="mono ${rCls}"><strong>${fmtSignedR(res.netR)}</strong>${actualRSub}</td>
           <td>
             <button class="btn sm" data-act="edit" data-id="${esc(t.id)}">Edit</button>
             <button class="btn sm" data-act="del" data-id="${esc(t.id)}">Del</button>
@@ -713,6 +767,15 @@
       t.mode = t.mode === "LIVE" ? "PAPER" : "LIVE";
       saveState();
       renderAll();
+    } else if (act === "flip-sign") {
+      if (t.actualNetDollars != null && t.actualNetDollars !== "" && Number.isFinite(Number(t.actualNetDollars))) {
+        t.actualNetDollars = -Number(t.actualNetDollars);
+        if (t.userLockedOutcome || t.outcome === "WIN" || t.outcome === "LOSS") {
+          t.outcome = t.actualNetDollars >= 0 ? "WIN" : "LOSS";
+        }
+        saveState();
+        renderAll();
+      }
     } else if (act === "del") {
       state.trades = state.trades.filter((x) => x.id !== id);
       saveState();
@@ -736,6 +799,7 @@
       $("fExit").value = t.exitPrice != null ? t.exitPrice : "";
       if ($("fRiskUsd")) $("fRiskUsd").value = t.customRiskDollars != null ? t.customRiskDollars : "";
       if ($("fActualUsd")) $("fActualUsd").value = t.actualNetDollars != null ? t.actualNetDollars : "";
+      if ($("fFeeUsd")) $("fFeeUsd").value = t.actualFeeDollars != null ? t.actualFeeDollars : "";
       $("fNotes").value = t.notes || "";
       $("saveTradeBtn").textContent = "Update Trade";
       updateSizeCalc();
@@ -744,13 +808,40 @@
   });
 
   $("tradeLogBody").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.target.matches('input[data-act="actual-usd"]') || e.target.matches('input[data-act="risk-usd"]'))) {
+    if (e.key === "Enter" && (e.target.matches('input[data-act="actual-usd"]') || e.target.matches('input[data-act="fee-usd"]') || e.target.matches('input[data-act="risk-usd"]'))) {
       e.preventDefault();
       e.target.blur();
     }
   });
 
   $("tradeLogBody").addEventListener("change", (e) => {
+    const feeInp = e.target.closest('input[data-act="fee-usd"]');
+    if (feeInp) {
+      const t = state.trades.find((x) => x.id === feeInp.dataset.id);
+      if (!t) return;
+      const cleaned = feeInp.value.trim().replace(/[$,+\s-]/g, "");
+      if (!cleaned) {
+        t.actualFeeDollars = null;
+        saveState();
+        renderAll();
+        return;
+      }
+      const num = Number(cleaned);
+      if (!Number.isFinite(num) || num < 0) {
+        renderTradeTable();
+        return;
+      }
+      t.actualFeeDollars = Number(Math.abs(num).toFixed(2));
+      if (t.decision !== "ENTERED") {
+        t.decision = "ENTERED";
+        t.acctSize = state.acctSize;
+        t.riskPct = state.riskPct;
+        t.feePct = state.feePct;
+      }
+      saveState();
+      renderAll();
+      return;
+    }
     const riskInp = e.target.closest('input[data-act="risk-usd"]');
     if (riskInp) {
       const t = state.trades.find((x) => x.id === riskInp.dataset.id);
@@ -816,13 +907,13 @@
 
   // -------------------- Export / Import --------------------
   $("exportCsvBtn").addEventListener("click", () => {
-    const cols = ["decision", "mode", "timePt", "market", "direction", "entry", "fill", "stop", "target", "emaAgree", "beyondAtr", "gapAge", "outcome", "exitPrice", "riskDollarsBeforeFees", "actualNetDollars", "netR", "netDollars", "notes"];
+    const cols = ["decision", "mode", "timePt", "market", "direction", "entry", "fill", "stop", "target", "emaAgree", "beyondAtr", "gapAge", "outcome", "exitPrice", "riskDollarsBeforeFees", "actualNetDollars", "actualFeeDollars", "netR", "netDollars", "notes"];
     const lines = [cols.join(",")];
     for (const t of state.trades) {
       const res = computeTradeResult(t);
       const row = [
         t.decision || "ENTERED", t.mode, t.timePt, t.market, t.direction, t.entry, t.fill, t.stop, t.target, t.emaAgree,
-        t.beyondAtr ?? "", t.gapAge ?? "", t.outcome, t.exitPrice ?? "", res.riskDollars != null ? res.riskDollars.toFixed(2) : "", t.actualNetDollars ?? "", res.netR != null ? res.netR.toFixed(4) : "",
+        t.beyondAtr ?? "", t.gapAge ?? "", t.outcome, t.exitPrice ?? "", res.riskDollars != null ? res.riskDollars.toFixed(2) : "", t.actualNetDollars ?? "", t.actualFeeDollars ?? "", res.netR != null ? res.netR.toFixed(4) : "",
         res.netDollars != null ? res.netDollars.toFixed(2) : "", `"${(t.notes || "").replace(/"/g, '""')}"`
       ];
       lines.push(row.join(","));
