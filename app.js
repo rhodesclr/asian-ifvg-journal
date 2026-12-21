@@ -1224,7 +1224,7 @@
           : (sug.reason
             ? `<button type="button" class="risk-pill warn mono" data-copy="${sug.suggestedUsd.toFixed(2)}" title="Click to copy $${sug.suggestedUsd.toFixed(2)} safe risk">Safe $${sug.suggestedUsd.toFixed(2)} <span class="copy-ico">⧉</span></button><span class="sub-1r">${acctRiskPct}% = <span class="copy-px" data-copy="${sug.baseUsd.toFixed(2)}" title="Click to copy $${sug.baseUsd.toFixed(2)}">$${sug.baseUsd.toFixed(2)}</span> (${esc(sug.reason)})</span>`
             : `<button type="button" class="risk-pill ok mono" data-copy="${sug.suggestedUsd.toFixed(2)}" title="Click to copy $${sug.suggestedUsd.toFixed(2)} risk">$${sug.suggestedUsd.toFixed(2)} <span class="copy-ico">⧉</span></button><span class="sub-1r">${acctRiskPct}% of $${Math.round(boStatus.liveBalance).toLocaleString()}</span>`);
-        const entryClean = fmtPrice(t.entry);
+        const entryClean = fmtPrice(t.fill != null ? t.fill : t.entry);
         const stopClean = t.stop ? fmtPrice(t.stop) : null;
         const tgtClean = t.target ? fmtPrice(t.target) : null;
         const rCls = res.netR == null ? "muted" : res.netR >= 0 ? "good" : "bad";
@@ -1247,9 +1247,9 @@
           </td>
           <td class="mono small">${esc(t.timePt)}</td>
           <td class="mono"><strong>${esc(t.market)}</strong> <span class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></span></td>
-          <td class="mono"><span class="copy-px" data-copy="${esc(entryClean)}" title="Click to copy entry">${entryClean}</span>${t.fill !== t.entry ? " / " + fmtPrice(t.fill) : ""}</td>
-          <td class="mono">${stopClean ? `<span class="copy-px" data-copy="${esc(stopClean)}" title="Click to copy stop">${stopClean}</span>` : "-"}</td>
-          <td class="mono">${tgtClean ? `<span class="copy-px" data-copy="${esc(tgtClean)}" title="Click to copy target">${tgtClean}</span>` : "-"}<span class="muted small">${tpLabel}</span></td>
+          <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-entry" data-id="${esc(t.id)}" value="${esc(entryClean)}" title="Type to update entry/fill price"><button type="button" class="mini-copy" data-copy="${esc(entryClean)}" title="Click to copy entry">⧉</button></div></td>
+          <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-stop" data-id="${esc(t.id)}" value="${esc(stopClean || "")}" placeholder="-" title="Type to update stop price">${stopClean ? `<button type="button" class="mini-copy" data-copy="${esc(stopClean)}" title="Click to copy stop">⧉</button>` : ""}</div></td>
+          <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-target" data-id="${esc(t.id)}" value="${esc(tgtClean || "")}" placeholder="-" title="Type to update target price">${tgtClean ? `<button type="button" class="mini-copy" data-copy="${esc(tgtClean)}" title="Click to copy target">⧉</button>` : ""}<span class="muted small">${tpLabel}</span></div></td>
           <td class="mono">${riskCellHtml}</td>
           <td class="mono small">${szStr}</td>
           <td class="mono small">${esc(t.outcome)}</td>
@@ -1290,10 +1290,12 @@
         copyEl.classList.add("copied");
         if (copyEl.classList.contains("copy-qty-btn") || copyEl.classList.contains("risk-pill")) {
           copyEl.innerHTML = `✓ Copied ${esc(val)}`;
+        } else if (copyEl.classList.contains("mini-copy")) {
+          copyEl.textContent = "✓";
         }
         setTimeout(() => {
           copyEl.classList.remove("copied");
-          if (copyEl.classList.contains("copy-qty-btn") || copyEl.classList.contains("risk-pill")) copyEl.innerHTML = origHtml;
+          if (copyEl.classList.contains("copy-qty-btn") || copyEl.classList.contains("risk-pill") || copyEl.classList.contains("mini-copy")) copyEl.innerHTML = origHtml;
         }, 1200);
       });
       return;
@@ -1372,13 +1374,43 @@
   });
 
     tbodyEl.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.target.matches('input[data-act="actual-usd"]') || e.target.matches('input[data-act="fee-usd"]') || e.target.matches('input[data-act="risk-usd"]'))) {
+    if (e.key === "Enter" && (e.target.matches('input[data-act="actual-usd"]') || e.target.matches('input[data-act="fee-usd"]') || e.target.matches('input[data-act="risk-usd"]') || e.target.matches('input[data-act="edit-entry"]') || e.target.matches('input[data-act="edit-stop"]') || e.target.matches('input[data-act="edit-target"]'))) {
       e.preventDefault();
       e.target.blur();
     }
   });
 
     tbodyEl.addEventListener("change", (e) => {
+    const pxInp = e.target.closest('input[data-act="edit-entry"], input[data-act="edit-stop"], input[data-act="edit-target"]');
+    if (pxInp) {
+      const t = state.trades.find((x) => x.id === pxInp.dataset.id);
+      if (!t) return;
+      const cleaned = pxInp.value.trim().replace(/[$,\s]/g, "");
+      const num = Number(cleaned);
+      if (!cleaned || !Number.isFinite(num) || num <= 0) {
+        renderTradeTable();
+        return;
+      }
+      const actPx = pxInp.dataset.act;
+      if (actPx === "edit-entry") {
+        t.entry = num;
+        t.fill = num;
+      } else if (actPx === "edit-stop") {
+        t.stop = num;
+      } else if (actPx === "edit-target") {
+        t.target = num;
+      }
+      t.userEditedPrices = true;
+      const dir = t.direction === "LONG" ? 1 : -1;
+      const riskPts = dir * (Number(t.fill || t.entry) - Number(t.stop));
+      if (riskPts > 0 && Number(t.target) > 0) {
+        t.tpR = Number(((dir * (Number(t.target) - Number(t.fill || t.entry))) / riskPts).toFixed(4));
+      }
+      saveState();
+      renderAll();
+      return;
+    }
+
     const feeInp = e.target.closest('input[data-act="fee-usd"]');
     if (feeInp) {
       const t = state.trades.find((x) => x.id === feeInp.dataset.id);
@@ -1396,6 +1428,7 @@
         return;
       }
       t.actualFeeDollars = Number(Math.abs(num).toFixed(2));
+      t.userEditedFee = true;
       if (t.decision !== "ENTERED") {
         t.decision = "ENTERED";
         t.acctSize = state.acctSize;
@@ -1463,6 +1496,7 @@
       t.userLockedOutcome = true;
     }
     t.actualNetDollars = Number(num.toFixed(2));
+    t.userEditedPnl = true;
     if (t.decision !== "ENTERED") {
       t.decision = "ENTERED";
       t.acctSize = state.acctSize;
@@ -1994,23 +2028,50 @@
         const netUsd = Number(st.actualNetDollars);
         const feeUsd = st.actualFeeDollars != null ? Math.abs(Number(st.actualFeeDollars)) : null;
         const bid = `bo_live_${st.id}`;
+        const stDir = st.direction || "LONG";
+        const autoMatch = dk >= AUTO_ACTIVE_START_DATEKEY
+          ? state.trades.find((t) => t.id === `auto_${mkt}_${dk}` && t.direction === stDir && !isSkippedTrade(t) && (!t.boMergedId || t.boMergedId === st.id))
+          : null;
+        if (autoMatch) {
+          autoMatch.decision = "ENTERED";
+          autoMatch.mode = "LIVE";
+          autoMatch.boMergedId = st.id;
+          autoMatch.closedTs = st.closedTs || autoMatch.closedTs;
+          if (!autoMatch.userEditedPrices && Number(st.entry) > 0) {
+            autoMatch.entry = Number(st.entry);
+            autoMatch.fill = Number(st.entry);
+          }
+          if (!autoMatch.userEditedPnl && Number.isFinite(netUsd)) {
+            autoMatch.actualNetDollars = netUsd;
+            autoMatch.outcome = netUsd >= 0 ? "WIN" : "LOSS";
+            autoMatch.userLockedOutcome = true;
+          }
+          if (!autoMatch.userEditedFee && feeUsd != null && Number.isFinite(feeUsd)) {
+            autoMatch.actualFeeDollars = feeUsd;
+          }
+          freezeTradeOnEnter(autoMatch);
+          state.trades = state.trades.filter((t) => t.id !== bid);
+          continue;
+        }
         const existingBo = state.trades.find((t) => t.id === bid);
         if (existingBo) {
           existingBo.decision = "ENTERED";
           existingBo.mode = "LIVE";
           existingBo.market = mkt;
-          existingBo.direction = st.direction || existingBo.direction;
+          existingBo.direction = stDir;
           existingBo.timePt = st.timePt || existingBo.timePt;
           existingBo.dateKey = dk;
           existingBo.closedTs = st.closedTs || existingBo.closedTs;
-          existingBo.entry = Number(st.entry || existingBo.entry || 0);
-          existingBo.fill = Number(st.entry || existingBo.fill || 0);
-          if (Number.isFinite(netUsd)) {
+          if (!existingBo.userEditedPrices && Number(st.entry) > 0) {
+            existingBo.entry = Number(st.entry);
+            existingBo.fill = Number(st.entry);
+          }
+          if (!existingBo.userEditedPnl && Number.isFinite(netUsd)) {
             existingBo.actualNetDollars = netUsd;
             existingBo.outcome = netUsd >= 0 ? "WIN" : "LOSS";
             existingBo.userLockedOutcome = true;
           }
-          if (feeUsd != null && Number.isFinite(feeUsd)) existingBo.actualFeeDollars = feeUsd;
+          if (!existingBo.userEditedFee && feeUsd != null && Number.isFinite(feeUsd)) existingBo.actualFeeDollars = feeUsd;
           freezeTradeOnEnter(existingBo);
         } else {
           const newBo = {
@@ -2019,7 +2080,7 @@
             decision: "ENTERED",
             mode: "LIVE",
             market: mkt,
-            direction: st.direction || "LONG",
+            direction: stDir,
             timePt: st.timePt || Engine.vancouverParts(st.closedTs || Date.now()).label,
             dateKey: dk,
             closedTs: st.closedTs || Date.now(),
@@ -2035,11 +2096,6 @@
           };
           freezeTradeOnEnter(newBo);
           state.trades.unshift(newBo);
-        }
-
-        const autoMatch = state.trades.find((t) => t.id === `auto_${mkt}_${dk}`);
-        if (autoMatch && autoMatch.decision === "ENTERED" && autoMatch.actualNetDollars === netUsd) {
-          autoMatch.decision = "SKIPPED";
         }
       }
       state.trades.sort((a, b) => String(b.timePt || "").localeCompare(String(a.timePt || "")));
@@ -2088,10 +2144,57 @@
     saveState();
   }
 
+  function reconcileBreakoutAutoDuplicates() {
+    let changed = false;
+    const boRows = state.trades.filter((t) => t.id.startsWith("bo_live_") && Number(t.dateKey) >= AUTO_ACTIVE_START_DATEKEY);
+    for (const bo of boRows) {
+      const autoRow = state.trades.find((t) =>
+        t.id === `auto_${bo.market}_${bo.dateKey}` &&
+        t.direction === bo.direction &&
+        !isSkippedTrade(t) &&
+        (!t.boMergedId || t.boMergedId === bo.id.replace("bo_live_", ""))
+      );
+      if (!autoRow) continue;
+      autoRow.decision = "ENTERED";
+      autoRow.mode = "LIVE";
+      autoRow.boMergedId = bo.id.replace("bo_live_", "");
+      autoRow.closedTs = bo.closedTs || autoRow.closedTs;
+      if (bo.userEditedPrices) {
+        if (bo.entry > 0) { autoRow.entry = bo.entry; autoRow.fill = bo.fill || bo.entry; }
+        if (bo.stop > 0) autoRow.stop = bo.stop;
+        if (bo.target > 0) autoRow.target = bo.target;
+        autoRow.userEditedPrices = true;
+      } else if (!autoRow.userEditedPrices && bo.entry > 0) {
+        autoRow.entry = bo.entry;
+        autoRow.fill = bo.entry;
+      }
+      if (!autoRow.userEditedPnl && bo.actualNetDollars != null) {
+        autoRow.actualNetDollars = bo.actualNetDollars;
+        autoRow.outcome = bo.actualNetDollars >= 0 ? "WIN" : "LOSS";
+        autoRow.userLockedOutcome = true;
+      }
+      if (!autoRow.userEditedFee && bo.actualFeeDollars != null) {
+        autoRow.actualFeeDollars = bo.actualFeeDollars;
+      }
+      freezeTradeOnEnter(autoRow);
+      state.trades = state.trades.filter((t) => t.id !== bo.id);
+      changed = true;
+    }
+    if (changed) {
+      const snap = window.BREAKOUT_LIVE_ACCOUNT;
+      if (snap && snap.liveBalance != null && Number.isFinite(Number(snap.liveBalance))) {
+        const cur = computeBreakoutStatus();
+        state.boBalanceOffset = Number((Number(snap.liveBalance) - cur.startAcct - cur.totalEnteredPnl).toFixed(2));
+      }
+      saveState();
+    }
+  }
+
   // Init
   syncModeUI();
   seedFromEmbeddedAudit();
   applyBreakoutLiveSnapshot();
+  reconcileBreakoutAutoDuplicates();
   if ($("boPlan")) $("boPlan").value = state.boPlan || "classic1";
   $("acctSize").value = state.acctSize;
   $("riskPct").value = state.riskPct;

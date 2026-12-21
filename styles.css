@@ -330,3 +330,15 @@ input.usd-inline.bad { color: var(--bad); border-color: rgba(240, 96, 91, 0.4); 
 .copy-ico { font-size: 11px; color: var(--accent); opacity: 0.9; }
 .copy-px { cursor: pointer; border-bottom: 1px dashed rgba(138, 147, 166, 0.35); }
 .copy-px:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.px-cell { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+input.px-inline {
+  width: 74px; padding: 2px 5px; font-size: 12px; text-align: right;
+  border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+}
+input.px-inline:focus { border-color: var(--accent); outline: none; }
+.mini-copy {
+  padding: 2px 4px; font-size: 11px; line-height: 1; border-radius: 4px;
+  border: 1px solid transparent; background: transparent; color: var(--accent); cursor: pointer; opacity: 0.85;
+}
+.mini-copy:hover { border-color: var(--border); background: var(--surface-2); opacity: 1; }
+.mini-copy.copied { color: var(--good) !important; border-color: var(--good) !important; }
