@@ -276,3 +276,53 @@ test("runAsianFvgSimulation waitCandles=1 skips 17:30 fakeout and stopCandle=171
   assert.equal(res.signals[0].stop, 97); // 17:15 low, not 17:00 low (99)
   assert.equal(res.signals[0].target, 130);
 });
+
+test("runAsianFvgSimulation supports closer_1700_c1 and further_1715_c1 rotating stops", () => {
+  const t0 = Date.parse("2026-12-21T00:00:00Z"); // Sun 17:00 PT
+  const bars = [
+    makeBar(t0 + 0 * MIN15, 100, 101, 95, 100),  // 17:00 open candle (low=95)
+    makeBar(t0 + 1 * MIN15, 100, 103, 98, 102),  // 17:15 second candle (low=98, FVG C1 low=98)
+    makeBar(t0 + 2 * MIN15, 102, 105, 101, 104), // 17:30 skipped by waitCandles=1
+    makeBar(t0 + 3 * MIN15, 104, 109, 104, 108), // 17:45 [17:15,17:30,17:45] bullish FVG (104 > 103), C1=98, 1700=95
+  ];
+  const resCloser = runAsianFvgSimulation(bars, [], [], {
+    atrPeriod: 2,
+    minGapAtr: 0.1,
+    maxStopAtr: 10.0,
+    waitCandles: 1,
+    stopCandle: "closer_1700_c1",
+    feeRatePerSide: 0,
+  });
+  assert.equal(resCloser.signals.length, 1);
+  assert.equal(resCloser.signals[0].stop, 98); // closer of (95 vs 98) = 98
+
+  const resFurther = runAsianFvgSimulation(bars, [], [], {
+    atrPeriod: 2,
+    minGapAtr: 0.1,
+    maxStopAtr: 10.0,
+    waitCandles: 1,
+    stopCandle: "further_1715_c1",
+    feeRatePerSide: 0,
+  });
+  assert.equal(resFurther.signals.length, 1);
+  assert.equal(resFurther.signals[0].stop, 98);
+
+  // Check further_1715_c1 when 17:15 low (96) is further than C1 low (99)
+  const bars2 = [
+    makeBar(t0 + 0 * MIN15, 100, 101, 99, 100),  // 17:00
+    makeBar(t0 + 1 * MIN15, 100, 102, 96, 101),  // 17:15 (low=96)
+    makeBar(t0 + 2 * MIN15, 101, 103, 99, 102),  // 17:30 C1 for 18:00 FVG (low=99)
+    makeBar(t0 + 3 * MIN15, 102, 104, 101, 103), // 17:45
+    makeBar(t0 + 4 * MIN15, 103, 108, 104, 107), // 18:00 bullish FVG (104 > 103), C1=99, 1715=96
+  ];
+  const resFurther2 = runAsianFvgSimulation(bars2, [], [], {
+    atrPeriod: 2,
+    minGapAtr: 0.1,
+    maxStopAtr: 10.0,
+    waitCandles: 1,
+    stopCandle: "further_1715_c1",
+    feeRatePerSide: 0,
+  });
+  assert.equal(resFurther2.signals.length, 1);
+  assert.equal(resFurther2.signals[0].stop, 96); // further of (96 vs 99) = 96
+});

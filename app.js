@@ -7,10 +7,10 @@
   const AUTO_ACTIVE_START_DATEKEY = 20261220;
 
   const MARKET_LIMITS = {
-    INTC:   { coin: "xyz:INTC",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P",   waitCandles: 0, stopCandle: "1700", useStretch: true,  minStopAtr: 0.0, cutoff: null, ruleLabel: "17:00 SL · Stretch 2.0-3.5R · Hold" },
-    CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "1700", useStretch: false, minStopAtr: 0.0, cutoff: 6,    ruleLabel: "17:00 SL · Flat 2.0R · 6:00 a.m. Exit" },
-    SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "1715", useStretch: true,  minStopAtr: 1.2, cutoff: null, ruleLabel: "Wait 1 · 17:15 SL · Stretch (min 1.2 ATR) · Hold" },
-    GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   waitCandles: 1, stopCandle: "1715", useStretch: true,  minStopAtr: 1.2, cutoff: null, ruleLabel: "Wait 1 · 17:15 SL · Stretch (min 1.2 ATR) · Hold" },
+    INTC:   { coin: "xyz:INTC",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P",   waitCandles: 0, stopCandle: "1700",           useStretch: true,  minStopAtr: 0.0, cutoff: null, ruleLabel: "17:00 SL · Stretch 2.0-3.5R · Hold" },
+    CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1", useStretch: false, minStopAtr: 0.0, cutoff: 6,    ruleLabel: "Closer(17:00, FVG C1) SL · Flat 2.0R · 6:00 a.m. Exit" },
+    SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "closer_1700_c1", useStretch: true,  minStopAtr: 1.2, cutoff: null, ruleLabel: "Wait 1 · Closer(17:00, FVG C1) SL · Stretch (min 1.2 ATR) · Hold" },
+    GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   waitCandles: 1, stopCandle: "further_1715_c1", useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "Wait 1 · Further(17:15, FVG C1) SL · Stretch (min 1.2 ATR) · Hold" },
   };
   const ACTIVE_MARKETS = ["INTC", "CRWV", "SILVER", "GOLD"];
 

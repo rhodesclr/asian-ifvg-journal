@@ -501,8 +501,25 @@
 
         if (candDir !== 0) {
           const entry = bar.c;
-          const use1715 = stopCandle === "1715" && Number.isFinite(sess1715Low) && Number.isFinite(sess1715High);
-          const stopBase = candDir > 0 ? (use1715 ? sess1715Low : sessOpenLow) : (use1715 ? sess1715High : sessOpenHigh);
+          const p1700 = candDir > 0 ? sessOpenLow : sessOpenHigh;
+          const has1715 = Number.isFinite(sess1715Low) && Number.isFinite(sess1715High);
+          const p1715 = has1715 ? (candDir > 0 ? sess1715Low : sess1715High) : p1700;
+          const v1700 = Number.isFinite(p1700) && candDir * (entry - p1700) > 0;
+          const v1715 = Number.isFinite(p1715) && candDir * (entry - p1715) > 0;
+          let stopBase = p1700;
+          if (stopCandle === "1715") {
+            stopBase = p1715;
+          } else if (stopCandle === "c1") {
+            stopBase = candC1Wick;
+          } else if (stopCandle === "closer_1700_c1") {
+            stopBase = v1700 ? (candDir > 0 ? Math.max(p1700, candC1Wick) : Math.min(p1700, candC1Wick)) : candC1Wick;
+          } else if (stopCandle === "further_1700_c1") {
+            stopBase = v1700 ? (candDir > 0 ? Math.min(p1700, candC1Wick) : Math.max(p1700, candC1Wick)) : candC1Wick;
+          } else if (stopCandle === "closer_1715_c1") {
+            stopBase = v1715 ? (candDir > 0 ? Math.max(p1715, candC1Wick) : Math.min(p1715, candC1Wick)) : candC1Wick;
+          } else if (stopCandle === "further_1715_c1") {
+            stopBase = v1715 ? (candDir > 0 ? Math.min(p1715, candC1Wick) : Math.max(p1715, candC1Wick)) : candC1Wick;
+          }
           const stop = candDir > 0 ? stopBase - stopBuffer : stopBase + stopBuffer;
           const risk = candDir * (entry - stop);
           const stopTooWide = (maxStopAtr > 0 && Number.isFinite(atrVal) && atrVal > 0 && risk > maxStopAtr * atrVal)

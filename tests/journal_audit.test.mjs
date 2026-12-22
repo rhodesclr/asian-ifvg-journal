@@ -269,9 +269,9 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
   assert.match(renderedHtml, /1R: \$22\.26/);
   assert.match(renderedHtml, /-1\.06R/);
 
-  // 6) Pending GOLD ($11.97 cap, Entry 3672.30, Stop 3687.30) sizes to 0.7266 incl. fees (NOT 0.7979)
-  assert.match(todayHtml, /data-act="edit-qty" data-id="auto_GOLD_20261220" value="0\.7266"/);
-  assert.match(todayHtml, /Risk \$11\.97 \(incl\. \$1\.07 fee\)/);
+  // 6) Pending GOLD ($11.97 cap, Entry 3672.30, Stop 3688.00 from further_1715_c1) sizes to 0.6970 incl. fees
+  assert.match(todayHtml, /data-act="edit-qty" data-id="auto_GOLD_20261220" value="0\.6970"/);
+  assert.match(todayHtml, /Risk \$11\.97 \(incl\. \$1\.03 fee\)/);
 
   // 7) Historical GOLD XTW44OS (-$37.22, fee $1.54 -> gross -$35.68 -> 1R = $35.68, Actual R = -1.04R)
   assert.match(histHtml, /1R: \$35\.68/);
