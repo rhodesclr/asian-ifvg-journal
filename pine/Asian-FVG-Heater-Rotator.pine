@@ -72,7 +72,7 @@ type MktSnap
     float short10R
     int   lStrk
     int   nClosed
-    bool  trOpenNow
+    int   trOpenNow
     int   evTs
     int   evType
     int   evDir
@@ -329,7 +329,7 @@ simMarket(bool isCrypto, bool waitOne, int slType, bool useStretch, float minSlA
                     outTpR  := eTpR
                     outGapA := (not na(atr14) and atr14 > 0) ? eGW / atr14 : na
 
-    MktSnap.new(l10R, l5R, long10R, short10R, lStrk, nCl, liveOpen, outTs, outType, outDir, outEnt, outSl, outTp, outTpR, outGapA)
+    MktSnap.new(l10R, l5R, long10R, short10R, lStrk, nCl, liveOpen ? 1 : 0, outTs, outType, outDir, outEnt, outSl, outTp, outTpR, outGapA)
 
 // ----------------------- Fetch All 36 Pool Markets (36 <= 40 limit) ---------
 MktSnap m1  = request.security(sym1,  "15", simMarket(false, true,  1, true,  1.2, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
@@ -464,9 +464,10 @@ if barstate.ishistory
                 lastConfTs.set(i, mt)
             if ev == 3 and mt > lastExitTs.get(i)
                 lastExitTs.set(i, mt)
-        if isActive.get(i) and nz(s.trOpenNow, false)
+        bool isOpenNow = not na(s) and nz(s.trOpenNow, 0) == 1
+        if isActive.get(i) and isOpenNow
             activeTrade.set(i, true)
-        else if not nz(s.trOpenNow, false)
+        else if not isOpenNow
             activeTrade.set(i, false)
 
 if barstate.isrealtime
