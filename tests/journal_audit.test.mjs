@@ -307,3 +307,23 @@ test("Heater Radar color-codes active heaters, cooling-off rules, cold benches, 
     assert.match(menuMatch[1], new RegExp(`data-tab="${k}"`));
   }
 });
+
+test("Top-4 Rotating Roster swaps a hot backup (NBIS) into Active #4 when it beats Core #4", () => {
+  const { elements, ctx } = loadAppWithPreState(null);
+  assert.match(elements.get("onDeckNote").innerHTML, /On Deck:.*NBIS/);
+
+  // Simulate NBIS heating up to +6.5R (beating CRWV's 1.66 + 1.5 = 3.16)
+  const mutated = JSON.parse(JSON.stringify(ctx.HEATER_RADAR_DATA.markets));
+  const nbis = mutated.find((m) => m.sym === "NBIS");
+  nbis.last10R = 6.5;
+  nbis.last10Wins = 6;
+  nbis.last5R = 4.7;
+  nbis.lossStreak = 0;
+  ctx.HEATER_RADAR_DATA.markets = mutated;
+  ctx.document.getElementById("radarGroupFilter").dispatch("change");
+
+  const coreHtml = elements.get("heaterCoreGrid").innerHTML;
+  assert.match(coreHtml, /ROSTER #1.*SILVER/);
+  assert.match(coreHtml, /ROSTER #4.*NBIS/);
+  assert.equal(/CRWV/.test(coreHtml), false);
+});

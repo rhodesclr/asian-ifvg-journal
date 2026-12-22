@@ -82,18 +82,19 @@ bool   isGoldAuto   = str.contains(tkrUpper, "GOLD")   or tkrUpper == "XAUUSD"
 bool   isMetalAuto  = isSilverAuto or isGoldAuto
 bool   isIntcAuto   = str.contains(tkrUpper, "INTC")
 bool   isCrwvAuto   = str.contains(tkrUpper, "CRWV")
-bool   useAuto      = rulePreset == "Auto by ticker (INTC / CRWV / SILVER / GOLD)" and (isMetalAuto or isIntcAuto or isCrwvAuto)
+bool   isBackupAuto = str.contains(tkrUpper, "NBIS") or str.contains(tkrUpper, "GOOGL") or str.contains(tkrUpper, "SNDK") or str.contains(tkrUpper, "MU") or str.contains(tkrUpper, "SKHY") or str.contains(tkrUpper, "ETH")
+bool   useAuto      = rulePreset == "Auto by ticker (INTC / CRWV / SILVER / GOLD)" and (isMetalAuto or isIntcAuto or isCrwvAuto or isBackupAuto)
 
 bool   effWaitOneBar = useAuto ? isMetalAuto : waitOneBar
 string effStopMode   = useAuto ? (
      isSilverAuto ? "Closer of (17:00 vs FVG C1)" :
      isGoldAuto   ? "Further of (17:15 vs FVG C1)" :
-     isCrwvAuto   ? "Closer of (17:00 vs FVG C1)" :
+     (isCrwvAuto or isBackupAuto) ? "Closer of (17:00 vs FVG C1)" :
                     "17:00 opening candle") : stopMode
-bool   effUseStretch = useAuto ? (isMetalAuto or isIntcAuto) : useTightStretch
+bool   effUseStretch = useAuto ? (isMetalAuto or isIntcAuto or isBackupAuto) : useTightStretch
 float  effMinStopAtr = useAuto ? (isMetalAuto ? 1.2 : 0.0) : minStopAtr
 float  effMaxStopAtr = useAuto ? 4.0 : maxStopAtr
-bool   effUseCutoff  = useAuto ? (isSilverAuto or isCrwvAuto) : useCutoff
+bool   effUseCutoff  = useAuto ? (isSilverAuto or isCrwvAuto or isBackupAuto) : useCutoff
 int    effCutoffHour = useAuto ? 11 : cutoffHour
 
 // ----------------------------- Global Series --------------------------------

@@ -11,8 +11,16 @@
     CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1", useStretch: false, minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Closer(17:00, FVG C1) SL · Flat 2.0R · 11:00 a.m. Exit" },
     SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "closer_1700_c1", useStretch: true,  minStopAtr: 1.2, cutoff: 11,   ruleLabel: "Wait 1 · Closer(17:00, FVG C1) SL · Stretch (min 1.2 ATR) · 11:00 a.m. Exit" },
     GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   waitCandles: 1, stopCandle: "further_1715_c1", useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "Wait 1 · Further(17:15, FVG C1) SL · Stretch (min 1.2 ATR) · Hold" },
+    NBIS:   { coin: "xyz:NBIS",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:NBISUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, FVG C1) SL · Stretch · 11:00 a.m. Exit" },
+    GOOGL:  { coin: "xyz:GOOGL",  maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:GOOGLUSDC.P",  waitCandles: 0, stopCandle: "closer_1700_c1", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, FVG C1) SL · Stretch · 11:00 a.m. Exit" },
+    SNDK:   { coin: "xyz:SNDK",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SNDKUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, FVG C1) SL · Stretch · 11:00 a.m. Exit" },
+    MU:     { coin: "xyz:MU",     maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:MUUSDC.P",     waitCandles: 0, stopCandle: "closer_1700_c1", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, FVG C1) SL · Stretch · 11:00 a.m. Exit" },
+    SKHY:   { coin: "xyz:SKHY",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SKHYUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, FVG C1) SL · Stretch · 11:00 a.m. Exit" },
+    ETH:    { coin: "ETH",        maxLev: 20, maxNotional: 500000, tv: "BINANCE:ETHUSDT.P",    waitCandles: 0, stopCandle: "closer_1700_c1", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, FVG C1) SL · Stretch · 11:00 a.m. Exit" },
   };
   const ACTIVE_MARKETS = ["INTC", "CRWV", "SILVER", "GOLD"];
+  const POOL_MARKETS = ["SILVER", "GOLD", "INTC", "CRWV", "NBIS", "GOOGL", "SNDK", "MU", "SKHY", "ETH"];
+  const POOL_SET = new Set(POOL_MARKETS);
 
   const BREAKOUT_PLANS = {
     classic1: { name: "1-Step Classic", dailyPct: 3, maxDdPct: 6, targetPct: 10 },
@@ -608,7 +616,7 @@
 
   function formatBreakoutQty(market, qty) {
     if (!Number.isFinite(qty) || qty <= 0) return "0";
-    const dec = market === "SILVER" ? 1 : market === "GOLD" ? 4 : 2;
+    const dec = market === "SILVER" ? 1 : (market === "GOLD" || market === "ETH") ? 4 : 2;
     const factor = 10 ** dec;
     const floored = Math.floor(qty * factor + 1e-9) / factor;
     return floored.toFixed(dec);
@@ -881,7 +889,7 @@
       const formingList = [];
 
       await Promise.all(
-        ACTIVE_MARKETS.map(async (key) => {
+        getActiveRosterKeys().map(async (key) => {
           const lim = MARKET_LIMITS[key];
           const [c15, c1h, c4h] = await Promise.all([
             fetchCandles(lim.coin, "15m", 600),
@@ -1773,7 +1781,7 @@
     const grid = $("scannerGrid");
     try {
       const entries = await Promise.all(
-        ACTIVE_MARKETS.map(async (key) => {
+        getActiveRosterKeys().map(async (key) => {
           const lim = MARKET_LIMITS[key];
           const coin = lim.coin;
           const [c15, c1h, c4h] = await Promise.all([
@@ -2050,6 +2058,44 @@
       .join("")}</span>`;
   }
 
+  function computeActiveRoster(radarList) {
+    const pool = (radarList || []).filter((m) => POOL_SET.has(m.sym));
+    if (!pool.length) return { activeKeys: [...ACTIVE_MARKETS], slots: new Map(), onDeck: null, ranked: [] };
+
+    const coreHealthyCnt = pool.filter((m) => {
+      if (!m.isCore) return false;
+      const st = classifyHeater(m);
+      return st.tier !== "COLD" && st.tier !== "COOLING";
+    }).length;
+
+    const scored = pool.map((m) => {
+      const st = classifyHeater(m);
+      const l10 = Number(m.last10R || 0);
+      const l5 = Number(m.last5R || 0);
+      const ls = Number(m.lossStreak || 0);
+      const eligible = st.tier !== "COLD" && st.tier !== "COOLING" && l10 >= 0 && l5 > -2.5 && ls < 4 && (m.isCore || l10 >= 4.0 || coreHealthyCnt < 4);
+      const score = eligible ? l10 + (m.isCore ? 1.5 : 0.0) : l10 - 100.0;
+      return { ...m, status: st, eligible, rotScore: score };
+    });
+
+    scored.sort((a, b) => b.rotScore - a.rotScore);
+    const slots = new Map();
+    const activeKeys = [];
+    for (const item of scored) {
+      if (item.eligible && activeKeys.length < 4) {
+        activeKeys.push(item.sym);
+        slots.set(item.sym, activeKeys.length);
+      }
+    }
+    const onDeck = scored.find((x) => !slots.has(x.sym) && x.status.tier !== "COLD" && x.status.tier !== "NO_EDGE") || scored.find((x) => !slots.has(x.sym)) || null;
+    return { activeKeys: activeKeys.length ? activeKeys : [...ACTIVE_MARKETS], slots, onDeck, ranked: scored };
+  }
+
+  function getActiveRosterKeys() {
+    const base = liveRadarCache || (window.HEATER_RADAR_DATA && Array.isArray(window.HEATER_RADAR_DATA.markets) ? window.HEATER_RADAR_DATA.markets : []);
+    return computeActiveRoster(base).activeKeys;
+  }
+
   function renderHeaterRadar() {
     const coreEl = $("heaterCoreGrid");
     const tbodyEl = $("heaterTableBody");
@@ -2061,14 +2107,30 @@
       return;
     }
 
-    const enriched = base.map((m) => ({ ...m, status: classifyHeater(m) }));
-    const coreMap = new Map(enriched.filter((m) => m.isCore).map((m) => [m.sym, m]));
-    const coreOrder = ["SILVER", "GOLD", "INTC", "CRWV"].filter((k) => coreMap.has(k));
+    const roster = computeActiveRoster(base);
+    const enriched = base.map((m) => ({
+      ...m,
+      status: classifyHeater(m),
+      rosterSlot: roster.slots.get(m.sym) || 0,
+    }));
+    const bySym = new Map(enriched.map((m) => [m.sym, m]));
+
+    if ($("onDeckNote")) {
+      if (roster.onDeck) {
+        const od = roster.onDeck;
+        const weakActive = roster.activeKeys.map((k) => bySym.get(k)).filter(Boolean).slice(-1)[0];
+        const needed = weakActive ? Math.max(4.0, Number(weakActive.last10R || 0) + (weakActive.isCore ? 1.5 : 0)).toFixed(1) : "4.0";
+        $("onDeckNote").innerHTML = `<strong>#5 On Deck:</strong> ${esc(od.sym)} (${fmtSignedR(od.last10R)} last 10) · Needs Last-10 ≥ <strong>+${needed}R</strong> to swap into Top 4${weakActive ? ` (ahead of #4 ${esc(weakActive.sym)})` : ""}.`;
+      } else {
+        $("onDeckNote").textContent = "";
+      }
+    }
 
     let warnCount = 0;
-    coreEl.innerHTML = coreOrder
+    coreEl.innerHTML = roster.activeKeys
       .map((k) => {
-        const m = coreMap.get(k);
+        const m = bySym.get(k);
+        if (!m) return "";
         const st = m.status;
         if (st.tier === "COOLING" || st.tier === "COLD") warnCount++;
         const streakTxt = m.lossStreak > 0 ? `${m.lossStreak}L streak` : `${m.winStreak}W streak`;
@@ -2077,7 +2139,7 @@
           : st.reason;
         return `<div class="heater-card ${st.cls}">
           <div class="heater-card-top">
-            <div><strong>${esc(m.sym)}</strong> <span class="muted small">(${esc(m.coin)})</span></div>
+            <div><span class="badge in">ROSTER #${m.rosterSlot}</span> <strong>${esc(m.sym)}</strong> <span class="muted small">(${esc(m.coin)})</span></div>
             <span class="heat-pill ${st.cls}">${st.dot} ${esc(st.label)}</span>
           </div>
           <div class="heater-metrics mono">
@@ -2103,12 +2165,16 @@
     const filtered = enriched
       .filter((m) => {
         if (grp !== "ALL" && m.group !== grp) return false;
-        if (tierF === "RELEVANT") return m.status.tier !== "NO_EDGE" || m.isCore;
+        if (tierF === "RELEVANT") return m.status.tier !== "NO_EDGE" || m.isCore || m.rosterSlot > 0;
         if (tierF === "HEATER") return m.status.tier === "HEATER";
         if (tierF === "WARN") return m.status.tier === "COOLING" || m.status.tier === "COLD";
         return true;
       })
-      .sort((a, b) => (a.status.order - b.status.order) || (b.last10R - a.last10R));
+      .sort((a, b) => {
+        if ((a.rosterSlot > 0) !== (b.rosterSlot > 0)) return a.rosterSlot > 0 ? -1 : 1;
+        if (a.rosterSlot > 0 && b.rosterSlot > 0) return a.rosterSlot - b.rosterSlot;
+        return (a.status.order - b.status.order) || (b.last10R - a.last10R);
+      });
 
     if (!filtered.length) {
       tbodyEl.innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:16px">No Breakout markets match this filter.</td></tr>`;
@@ -2119,9 +2185,12 @@
       .map((m) => {
         const st = m.status;
         const streakStr = m.lossStreak > 0 ? `<span class="bad">${m.lossStreak}L</span>` : `<span class="good">${m.winStreak}W</span>`;
+        const tagHtml = m.rosterSlot > 0
+          ? `<span class="badge in">ROSTER #${m.rosterSlot}</span>`
+          : (POOL_SET.has(m.sym) ? `<span class="badge off">BACKUP POOL</span>` : `<span class="muted small">${esc(m.group)}</span>`);
         return `<tr>
           <td><span class="heat-pill ${st.cls}">${st.dot} ${esc(st.label)}</span></td>
-          <td class="mono"><strong>${esc(m.sym)}</strong> ${m.isCore ? `<span class="badge in">ACTIVE</span>` : `<span class="muted small">${esc(m.group)}</span>`}</td>
+          <td class="mono"><strong>${esc(m.sym)}</strong> ${tagHtml}</td>
           <td><div style="display:flex;align-items:center;gap:6px">${renderDotsHtml(m.last10Dots)} <span class="mono small ${m.last10R >= 0 ? "good" : "bad"}"><strong>${fmtSignedR(m.last10R)}</strong> (${m.last10Wins}/10)</span></div></td>
           <td class="mono small ${m.last5R >= 0 ? "good" : "bad"}">${fmtSignedR(m.last5R)} (${m.last5Wins}/5)</td>
           <td class="mono small">${streakStr}</td>

@@ -1,0 +1,390 @@
+//@version=6
+// =============================================================================
+// Asian FVG Top-4 Rotator — Master 10-Market Heater Rotator (1 Alert Slot)
+// =============================================================================
+// Run on HIP3XYZ:SILVERUSDC.P (15m, 24/7 feed) and attach ONE TradingView alert:
+//   Condition: Asian FVG Top-4 Rotator -> Any alert() function call
+//
+// Tracks your 10 proven Breakout markets in real time:
+//   Core 4:   SILVER, GOLD, INTC, CRWV
+//   Backup 6: NBIS, GOOGL, SNDK, MU, SKHY, ETH
+// Automatically ranks them, keeps the Top 4 eligible markets active,
+// fires ROSTER SWAP when a backup heater rotates in or a cold market benches,
+// and fires EARLY WARNING / CONFIRMED / TIME EXIT alerts for active Top-4 slots.
+// =============================================================================
+
+indicator("Asian FVG Top-4 Rotator", shorttitle="FVG Top-4 Rotator", overlay=true)
+
+// ----------------------------- Inputs ---------------------------------------
+grpSess = "Session & Rotation"
+sessInput        = input.session("1700-2100:12345", "Session (1=Sun .. 5=Thu)", group=grpSess)
+tzInput          = input.string("America/Vancouver", "Timezone", group=grpSess)
+maxSlots         = input.int(4, "Max active markets", minval=1, maxval=10, group=grpSess)
+coreBonusR       = input.float(1.5, "Core incumbent tie-breaker (R)", minval=0.0, step=0.25, group=grpSess)
+backupMinHeaterR = input.float(4.0, "Backup promotion threshold (Last-10 R)", minval=0.0, step=0.5, group=grpSess)
+showRosterTbl    = input.bool(true, "Show Top-4 Roster table (bottom-right)", group=grpSess)
+
+grpPool = "10-Market Proven Breakout Pool"
+sym1  = input.symbol("HIP3XYZ:SILVERUSDC.P", "Core 1 (Silver)",   group=grpPool)
+sym2  = input.symbol("HIP3XYZ:GOLDUSDC.P",   "Core 2 (Gold)",     group=grpPool)
+sym3  = input.symbol("HIP3XYZ:INTCUSDC.P",   "Core 3 (Intel)",    group=grpPool)
+sym4  = input.symbol("HIP3XYZ:CRWVUSDC.P",   "Core 4 (CoreWeave)",group=grpPool)
+sym5  = input.symbol("HIP3XYZ:NBISUSDC.P",   "Backup 1 (Nebius)", group=grpPool)
+sym6  = input.symbol("HIP3XYZ:GOOGLUSDC.P",  "Backup 2 (Google)", group=grpPool)
+sym7  = input.symbol("HIP3XYZ:SNDKUSDC.P",   "Backup 3 (SanDisk)",group=grpPool)
+sym8  = input.symbol("HIP3XYZ:MUUSDC.P",     "Backup 4 (Micron)", group=grpPool)
+sym9  = input.symbol("HIP3XYZ:SKHYUSDC.P",   "Backup 5 (SK Hynix)",group=grpPool)
+sym10 = input.symbol("BINANCE:ETHUSDT.P",    "Backup 6 (ETH)",    group=grpPool)
+
+// ----------------------------- Helper Functions -----------------------------
+calcTargetR(float riskPts, float atrVal, bool useStretch) =>
+    float rMult = 2.0
+    if useStretch and not na(atrVal) and atrVal > 0.0
+        float sAtr = riskPts / atrVal
+        if sAtr < 3.0
+            rMult := math.min(3.5, 2.0 + 0.5 * (3.0 - sAtr))
+    rMult
+
+// slType: 0 = 17:00 open, 1 = Closer(17:00, C1), 2 = Further(17:15, C1)
+simMarket(bool waitOne, int slType, bool useStretch, float minSlAtr, bool useCut, int cutHr) =>
+    float atr14 = ta.atr(14)
+    int dow     = dayofweek(time, tzInput)
+    bool vDay   = dow == dayofweek.sunday or (dow >= dayofweek.monday and dow <= dayofweek.thursday)
+    bool inSess = not na(time(timeframe.period, sessInput, tzInput)) and vDay
+    int dKey    = year(time, tzInput) * 10000 + month(time, tzInput) * 100 + dayofmonth(time, tzInput)
+    int cDKey   = year(time_close, tzInput) * 10000 + month(time_close, tzInput) * 100 + dayofmonth(time_close, tzInput)
+    int cHr     = hour(time_close, tzInput)
+
+    var int    sDate       = na
+    var int    sBars       = 0
+    var float  openL       = na
+    var float  openH       = na
+    var float  s1715L      = na
+    var float  s1715H      = na
+    var int    lastSigDate = na
+    var bool   trOpen      = false
+    var int    opDir       = 0
+    var float  opEnt       = na
+    var float  opSl        = na
+    var float  opTp        = na
+    var int    opDate      = na
+    var int    opTime      = na
+    var array<float> histR = array.new<float>()
+
+    int   evCode   = 0
+    int   evDir    = 0
+    float evEnt    = na
+    float evSl     = na
+    float evTp     = na
+    float evTpR    = na
+    float evGapAtr = na
+
+    if barstate.isconfirmed
+        if trOpen
+            float opRisk = math.abs(opEnt - opSl)
+            bool hitS = opDir > 0 ? low <= opSl : high >= opSl
+            bool hitT = opDir > 0 ? high >= opTp : low <= opTp
+            bool hitCut = useCut and ((cDKey > opDate and cHr >= cutHr) or (time_close - opTime >= 86400000))
+            bool hit48h = time_close - opTime >= 172800000
+            if hitS or hitT or hitCut or hit48h
+                float exPx = hitS ? opSl : (hitT ? opTp : close)
+                float rawR = opRisk > 0.0 ? (opDir * (exPx - opEnt)) / opRisk : 0.0
+                float feeR = opRisk > 0.0 ? ((opEnt + exPx) * 0.0002) / opRisk : 0.0
+                float netR = rawR - feeR
+                histR.push(netR)
+                if histR.size() > 200
+                    histR.shift()
+                trOpen := false
+                if hitCut and not hitS and not hitT
+                    evCode   := 3
+                    evDir    := opDir
+                    evEnt    := opEnt
+                    evSl     := opSl
+                    evTp     := opTp
+                    evTpR    := netR
+                    evGapAtr := exPx
+
+        if inSess
+            if na(sDate) or sDate != dKey
+                sDate  := dKey
+                sBars  := 0
+                openL  := low
+                openH  := high
+                s1715L := na
+                s1715H := na
+            else
+                sBars += 1
+                if sBars == 1
+                    s1715L := low
+                    s1715H := high
+
+        bool alreadyToday = not na(lastSigDate) and lastSigDate == dKey
+        if bar_index >= 2 and inSess and inSess[1] and inSess[2] and sBars >= (waitOne ? 3 : 2) and not alreadyToday
+            float minGap = 0.30 * nz(atr14, 0.0)
+            int   cDir   = 0
+            float c1Wick = na
+            float gW     = 0.0
+            if low > high[2] and (low - high[2]) >= minGap
+                cDir   := 1
+                c1Wick := low[2]
+                gW     := low - high[2]
+            else if high < low[2] and (low[2] - high) >= minGap
+                cDir   := -1
+                c1Wick := high[2]
+                gW     := low[2] - high
+
+            if cDir != 0
+                float ent   = close
+                float p1700 = cDir > 0 ? openL : openH
+                float p1715 = cDir > 0 ? nz(s1715L, openL) : nz(s1715H, openH)
+                bool  v1700 = not na(p1700) and cDir * (ent - p1700) > 0
+                bool  v1715 = not na(p1715) and cDir * (ent - p1715) > 0
+                float slPx  = p1700
+                if slType == 1
+                    slPx := v1700 ? (cDir > 0 ? math.max(p1700, c1Wick) : math.min(p1700, c1Wick)) : c1Wick
+                else if slType == 2
+                    slPx := v1715 ? (cDir > 0 ? math.min(p1715, c1Wick) : math.max(p1715, c1Wick)) : c1Wick
+
+                float riskPts = cDir * (ent - slPx)
+                bool tooWide  = not na(atr14) and atr14 > 0.0 and riskPts > 4.0 * atr14
+                bool tooTight = minSlAtr > 0.0 and not na(atr14) and atr14 > 0.0 and riskPts < minSlAtr * atr14
+                if not na(riskPts) and riskPts > 0
+                    lastSigDate := dKey
+                    if not tooWide and not tooTight
+                        float effR = calcTargetR(riskPts, atr14, useStretch)
+                        float tpPx = ent + cDir * effR * riskPts
+                        trOpen   := true
+                        opDir    := cDir
+                        opEnt    := ent
+                        opSl     := slPx
+                        opTp     := tpPx
+                        opDate   := dKey
+                        opTime   := time_close
+                        evCode   := 2
+                        evDir    := cDir
+                        evEnt    := ent
+                        evSl     := slPx
+                        evTp     := tpPx
+                        evTpR    := effR
+                        evGapAtr := (not na(atr14) and atr14 > 0) ? gW / atr14 : na
+    else
+        int rtBars = (not na(sDate) and sDate == dKey) ? sBars + 1 : 0
+        bool alreadyTodayRt = not na(lastSigDate) and lastSigDate == dKey
+        if bar_index >= 2 and inSess and inSess[1] and inSess[2] and rtBars >= (waitOne ? 3 : 2) and not alreadyTodayRt
+            float minGap = 0.30 * nz(atr14, 0.0)
+            int   eDir   = 0
+            float eC1    = na
+            float eGW    = 0.0
+            if close[1] > high[2] and low > high[2] and (low - high[2]) >= minGap
+                eDir := 1
+                eC1  := low[2]
+                eGW  := low - high[2]
+            else if close[1] < low[2] and high < low[2] and (low[2] - high) >= minGap
+                eDir := -1
+                eC1  := high[2]
+                eGW  := low[2] - high
+
+            if eDir != 0
+                float eEnt   = close
+                float p1700  = eDir > 0 ? openL : openH
+                float p1715  = eDir > 0 ? nz(s1715L, openL) : nz(s1715H, openH)
+                bool  v1700  = not na(p1700) and eDir * (eEnt - p1700) > 0
+                bool  v1715  = not na(p1715) and eDir * (eEnt - p1715) > 0
+                float eSl    = p1700
+                if slType == 1
+                    eSl := v1700 ? (eDir > 0 ? math.max(p1700, eC1) : math.min(p1700, eC1)) : eC1
+                else if slType == 2
+                    eSl := v1715 ? (eDir > 0 ? math.min(p1715, eC1) : math.max(p1715, eC1)) : eC1
+                float eRisk = eDir * (eEnt - eSl)
+                bool eWide  = not na(atr14) and atr14 > 0.0 and eRisk > 4.0 * atr14
+                bool eTight = minSlAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk < minSlAtr * atr14
+                if not na(eRisk) and eRisk > 0 and not eWide and not eTight
+                    float eTpR = calcTargetR(eRisk, atr14, useStretch)
+                    evCode   := 1
+                    evDir    := eDir
+                    evEnt    := eEnt
+                    evSl     := eSl
+                    evTp     := eEnt + eDir * eTpR * eRisk
+                    evTpR    := eTpR
+                    evGapAtr := (not na(atr14) and atr14 > 0) ? eGW / atr14 : na
+
+    int nClosed = histR.size()
+    float l10R  = 0.0
+    float l5R   = 0.0
+    int   lStrk = 0
+    if nClosed > 0
+        int s10 = math.max(0, nClosed - 10)
+        for k = s10 to nClosed - 1
+            l10R += histR.get(k)
+        int s5 = math.max(0, nClosed - 5)
+        for k = s5 to nClosed - 1
+            l5R += histR.get(k)
+        for k = nClosed - 1 to 0
+            if histR.get(k) <= 0.0
+                lStrk += 1
+            else
+                break
+
+    [time, l10R, l5R, float(lStrk), float(nClosed), float(evCode), float(evDir), evEnt, evSl, evTp, evTpR, evGapAtr]
+
+// ----------------------- Fetch All 10 Pool Markets --------------------------
+[t1,  l10_1,  l5_1,  ls_1,  nc_1,  ev_1,  d_1,  en_1,  sl_1,  tp_1,  tr_1,  ga_1]  = request.security(sym1,  "15", simMarket(true,  1, true,  1.2, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t2,  l10_2,  l5_2,  ls_2,  nc_2,  ev_2,  d_2,  en_2,  sl_2,  tp_2,  tr_2,  ga_2]  = request.security(sym2,  "15", simMarket(true,  2, true,  1.2, false, 11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t3,  l10_3,  l5_3,  ls_3,  nc_3,  ev_3,  d_3,  en_3,  sl_3,  tp_3,  tr_3,  ga_3]  = request.security(sym3,  "15", simMarket(false, 0, true,  0.0, false, 11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t4,  l10_4,  l5_4,  ls_4,  nc_4,  ev_4,  d_4,  en_4,  sl_4,  tp_4,  tr_4,  ga_4]  = request.security(sym4,  "15", simMarket(false, 1, false, 0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t5,  l10_5,  l5_5,  ls_5,  nc_5,  ev_5,  d_5,  en_5,  sl_5,  tp_5,  tr_5,  ga_5]  = request.security(sym5,  "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t6,  l10_6,  l5_6,  ls_6,  nc_6,  ev_6,  d_6,  en_6,  sl_6,  tp_6,  tr_6,  ga_6]  = request.security(sym6,  "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t7,  l10_7,  l5_7,  ls_7,  nc_7,  ev_7,  d_7,  en_7,  sl_7,  tp_7,  tr_7,  ga_7]  = request.security(sym7,  "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t8,  l10_8,  l5_8,  ls_8,  nc_8,  ev_8,  d_8,  en_8,  sl_8,  tp_8,  tr_8,  ga_8]  = request.security(sym8,  "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t9,  l10_9,  l5_9,  ls_9,  nc_9,  ev_9,  d_9,  en_9,  sl_9,  tp_9,  tr_9,  ga_9]  = request.security(sym9,  "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t10, l10_10, l5_10, ls_10, nc_10, ev_10, d_10, en_10, sl_10, tp_10, tr_10, ga_10] = request.security(sym10, "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+
+// ----------------------------- Pack Arrays ----------------------------------
+array<string> mNames  = array.from("SILVER", "GOLD", "INTC", "CRWV", "NBIS", "GOOGL", "SNDK", "MU", "SKHY", "ETH")
+array<bool>   mCore   = array.from(true, true, true, true, false, false, false, false, false, false)
+array<int>    mTime   = array.from(t1, t2, t3, t4, t5, t6, t7, t8, t9, t10)
+array<float>  mL10    = array.from(nz(l10_1, 0), nz(l10_2, 0), nz(l10_3, 0), nz(l10_4, 0), nz(l10_5, 0), nz(l10_6, 0), nz(l10_7, 0), nz(l10_8, 0), nz(l10_9, 0), nz(l10_10, 0))
+array<float>  mL5     = array.from(nz(l5_1, 0),  nz(l5_2, 0),  nz(l5_3, 0),  nz(l5_4, 0),  nz(l5_5, 0),  nz(l5_6, 0),  nz(l5_7, 0),  nz(l5_8, 0),  nz(l5_9, 0),  nz(l5_10, 0))
+array<int>    mLossS  = array.from(int(nz(ls_1, 0)), int(nz(ls_2, 0)), int(nz(ls_3, 0)), int(nz(ls_4, 0)), int(nz(ls_5, 0)), int(nz(ls_6, 0)), int(nz(ls_7, 0)), int(nz(ls_8, 0)), int(nz(ls_9, 0)), int(nz(ls_10, 0)))
+array<int>    mClosed = array.from(int(nz(nc_1, 0)), int(nz(nc_2, 0)), int(nz(nc_3, 0)), int(nz(nc_4, 0)), int(nz(nc_5, 0)), int(nz(nc_6, 0)), int(nz(nc_7, 0)), int(nz(nc_8, 0)), int(nz(nc_9, 0)), int(nz(nc_10, 0)))
+array<int>    mEv     = array.from(int(nz(ev_1, 0)), int(nz(ev_2, 0)), int(nz(ev_3, 0)), int(nz(ev_4, 0)), int(nz(ev_5, 0)), int(nz(ev_6, 0)), int(nz(ev_7, 0)), int(nz(ev_8, 0)), int(nz(ev_9, 0)), int(nz(ev_10, 0)))
+array<int>    mDir    = array.from(int(nz(d_1, 0)),  int(nz(d_2, 0)),  int(nz(d_3, 0)),  int(nz(d_4, 0)),  int(nz(d_5, 0)),  int(nz(d_6, 0)),  int(nz(d_7, 0)),  int(nz(d_8, 0)),  int(nz(d_9, 0)),  int(nz(d_10, 0)))
+array<float>  mEnt    = array.from(en_1, en_2, en_3, en_4, en_5, en_6, en_7, en_8, en_9, en_10)
+array<float>  mSl     = array.from(sl_1, sl_2, sl_3, sl_4, sl_5, sl_6, sl_7, sl_8, sl_9, sl_10)
+array<float>  mTp     = array.from(tp_1, tp_2, tp_3, tp_4, tp_5, tp_6, tp_7, tp_8, tp_9, tp_10)
+array<float>  mTpR    = array.from(tr_1, tr_2, tr_3, tr_4, tr_5, tr_6, tr_7, tr_8, tr_9, tr_10)
+array<float>  mGapA   = array.from(ga_1, ga_2, ga_3, ga_4, ga_5, ga_6, ga_7, ga_8, ga_9, ga_10)
+
+// ----------------------- Eligibility & Top-4 Ranking ------------------------
+array<bool>  isEligible = array.new<bool>(10, false)
+array<bool>  isHeater   = array.new<bool>(10, false)
+array<bool>  isCold     = array.new<bool>(10, false)
+array<bool>  isCooling  = array.new<bool>(10, false)
+array<float> effScore   = array.new<float>(10, -999.0)
+
+int coreHealthyCnt = 0
+for i = 0 to 9
+    float l10  = mL10.get(i)
+    float l5   = mL5.get(i)
+    int   ls   = mLossS.get(i)
+    int   nc   = mClosed.get(i)
+    bool  core = mCore.get(i)
+    bool  cold = nc >= 3 and (l10 <= -4.0 or ls >= 5)
+    bool  cool = not cold and nc >= 3 and (l5 <= -2.5 or l10 < 0.0 or ls == 4)
+    bool  heat = not cold and not cool and l10 >= backupMinHeaterR
+    isCold.set(i, cold)
+    isCooling.set(i, cool)
+    isHeater.set(i, heat)
+    bool healthy = nc >= 1 and not cold and not cool
+    if core and healthy
+        coreHealthyCnt += 1
+
+for i = 0 to 9
+    float l10  = mL10.get(i)
+    bool  core = mCore.get(i)
+    bool  cold = isCold.get(i)
+    bool  cool = isCooling.get(i)
+    bool  heat = isHeater.get(i)
+    bool  elig = mClosed.get(i) >= 1 and not cold and not cool and (core or heat or coreHealthyCnt < maxSlots)
+    isEligible.set(i, elig)
+    effScore.set(i, elig ? (l10 + (core ? coreBonusR : 0.0)) : (l10 - 100.0))
+
+// Sort indices 0..9 descending by effScore
+array<int> rankOrder = array.from(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+for a = 0 to 8
+    for b = a + 1 to 9
+        int ia = rankOrder.get(a)
+        int ib = rankOrder.get(b)
+        if effScore.get(ib) > effScore.get(ia)
+            rankOrder.set(a, ib)
+            rankOrder.set(b, ia)
+
+array<bool> isActive   = array.new<bool>(10, false)
+array<int>  rosterRank = array.new<int>(10, 0)
+string      curRoster  = ""
+int         slotsTaken = 0
+for r = 0 to 9
+    int idx = rankOrder.get(r)
+    if isEligible.get(idx) and slotsTaken < maxSlots
+        slotsTaken += 1
+        isActive.set(idx, true)
+        rosterRank.set(idx, slotsTaken)
+        curRoster += (curRoster == "" ? "" : ", ") + "#" + str.tostring(slotsTaken) + " " + mNames.get(idx) + " (" + (mL10.get(idx) >= 0 ? "+" : "") + str.tostring(mL10.get(idx), "#.#") + "R)"
+
+// ----------------------------- Master Alert Engine --------------------------
+var string     prevRoster   = ""
+var array<bool> activeTrade = array.new<bool>(10, false)
+varip array<int> earlyBar   = array.new<int>(10, -1)
+
+if barstate.isconfirmed
+    string barCloseMsgs = ""
+    if barstate.isrealtime and prevRoster != "" and curRoster != prevRoster
+        barCloseMsgs += "ROSTER SWAP -> Active Top 4:\n" + curRoster
+
+    for i = 0 to 9
+        if mTime.get(i) == time
+            int ev = mEv.get(i)
+            if ev == 2 and isActive.get(i)
+                activeTrade.set(i, true)
+                int rk = rosterRank.get(i)
+                string dirStr = mDir.get(i) > 0 ? "LONG" : "SHORT"
+                string hTag   = (mL10.get(i) >= 0 ? "+" : "") + str.tostring(mL10.get(i), "#.#") + "R"
+                string cMsg   = str.format(
+                     "CONFIRMED Top-{0} {1} {2} (Roster #{0} · Heater {3})\nEntry {4}  Stop {5}  Target {6} ({7}R)\nGap {8} ATR - enter now on next candle open",
+                     str.tostring(rk), dirStr, mNames.get(i), hTag,
+                     str.tostring(mEnt.get(i)), str.tostring(mSl.get(i)),
+                     str.tostring(mTp.get(i)), str.tostring(mTpR.get(i), "#.##"),
+                     na(mGapA.get(i)) ? "n/a" : str.tostring(mGapA.get(i), "#.##"))
+                barCloseMsgs += (barCloseMsgs == "" ? "" : "\n---\n") + cMsg
+            else if ev == 3 and (isActive.get(i) or activeTrade.get(i))
+                activeTrade.set(i, false)
+                string dirStr = mDir.get(i) > 0 ? "LONG" : "SHORT"
+                string tMsg   = str.format(
+                     "TIME EXIT (11:00) Top-4 {0} {1}\nClose trade now at {2} ({3}R)",
+                     dirStr, mNames.get(i),
+                     str.tostring(mGapA.get(i)),
+                     (mTpR.get(i) >= 0 ? "+" : "") + str.tostring(mTpR.get(i), "#.##"))
+                barCloseMsgs += (barCloseMsgs == "" ? "" : "\n---\n") + tMsg
+
+    if barstate.isrealtime and barCloseMsgs != ""
+        alert(barCloseMsgs, alert.freq_once_per_bar_close)
+    prevRoster := curRoster
+
+if barstate.isrealtime and not barstate.isconfirmed
+    for i = 0 to 9
+        if isActive.get(i) and mTime.get(i) == time and mEv.get(i) == 1 and earlyBar.get(i) != bar_index
+            earlyBar.set(i, bar_index)
+            int rk = rosterRank.get(i)
+            string dirStr = mDir.get(i) > 0 ? "LONG" : "SHORT"
+            string hTag   = (mL10.get(i) >= 0 ? "+" : "") + str.tostring(mL10.get(i), "#.#") + "R"
+            string eMsg   = str.format(
+                 "EARLY WARNING (UNCONFIRMED) Top-{0} {1} {2} (Heater {3})\nWait for 15m close · Est. Entry {4}  Stop {5}  Target {6} ({7}R)",
+                 str.tostring(rk), dirStr, mNames.get(i), hTag,
+                 str.tostring(mEnt.get(i)), str.tostring(mSl.get(i)),
+                 str.tostring(mTp.get(i)), str.tostring(mTpR.get(i), "#.##"))
+            alert(eMsg, alert.freq_all)
+
+// ----------------------- Bottom-Right Roster Table --------------------------
+var table rTbl = table.new(position.bottom_right, 4, 11,
+     bgcolor=color.new(color.black, 18), border_color=color.new(color.gray, 55), border_width=1)
+
+if barstate.islast and showRosterTbl
+    table.cell(rTbl, 0, 0, "Top-4 Rotator", text_color=color.white, text_size=size.small)
+    table.cell(rTbl, 1, 0, "Market",        text_color=color.white, text_size=size.small)
+    table.cell(rTbl, 2, 0, "Last 10 / 5",   text_color=color.white, text_size=size.small)
+    table.cell(rTbl, 3, 0, "Streak",        text_color=color.white, text_size=size.small)
+    for r = 0 to 9
+        int row = r + 1
+        int idx = rankOrder.get(r)
+        bool act  = isActive.get(idx)
+        bool heat = isHeater.get(idx)
+        bool cool = isCooling.get(idx)
+        bool cold = isCold.get(idx)
+        string stLbl = act ? ("ACTIVE #" + str.tostring(rosterRank.get(idx))) : (cold ? "ICE COLD" : (cool ? "COOLING" : (heat ? "HEATER BENCH" : "ON DECK")))
+        color  stCol = act ? (heat ? color.lime : color.aqua) : (cold ? color.red : (cool ? color.orange : (heat ? color.green : color.silver)))
+        string lStr  = (mL10.get(idx) >= 0 ? "+" : "") + str.tostring(mL10.get(idx), "#.#") + "R / " + (mL5.get(idx) >= 0 ? "+" : "") + str.tostring(mL5.get(idx), "#.#") + "R"
+        string skStr = mLossS.get(idx) > 0 ? (str.tostring(mLossS.get(idx)) + "L") : "OK"
+        table.cell(rTbl, 0, row, stLbl, text_color=stCol, text_size=size.tiny)
+        table.cell(rTbl, 1, row, mNames.get(idx) + (mCore.get(idx) ? "" : "*"), text_color=color.white, text_size=size.tiny)
+        table.cell(rTbl, 2, row, lStr, text_color=mL10.get(idx) >= 0 ? color.lime : color.red, text_size=size.tiny)
+        table.cell(rTbl, 3, row, skStr, text_color=mLossS.get(idx) >= 3 ? color.orange : color.silver, text_size=size.tiny)

@@ -6,7 +6,7 @@
   <title>Asian FVG 2R — Breakout Trading Journal &amp; Audit</title>
   <link rel="preconnect" href="https://api.fontshare.com">
   <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=jet-brains-mono@400,500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261221_v12">
+  <link rel="stylesheet" href="styles.css?v=20261221_v13">
 </head>
 <body>
   <header class="top">
@@ -102,6 +102,12 @@
               <option value="CRWV">CRWV</option>
               <option value="SILVER">SILVER</option>
               <option value="GOLD">GOLD</option>
+              <option value="NBIS">NBIS</option>
+              <option value="GOOGL">GOOGL</option>
+              <option value="SNDK">SNDK</option>
+              <option value="MU">MU</option>
+              <option value="SKHY">SKHY</option>
+              <option value="ETH">ETH</option>
             </select>
             <button id="exportCsvBtn" class="btn sm" type="button">Export CSV</button>
             <button id="exportJsonBtn" class="btn sm" type="button">Backup JSON</button>
@@ -212,6 +218,12 @@
                 <option value="CRWV">CRWV (5x / $100k max)</option>
                 <option value="SILVER">SILVER (5x / $200k max)</option>
                 <option value="GOLD">GOLD (5x / $500k max)</option>
+                <option value="NBIS">NBIS (5x / $100k max)</option>
+                <option value="GOOGL">GOOGL (10x / $100k max)</option>
+                <option value="SNDK">SNDK (5x / $100k max)</option>
+                <option value="MU">MU (5x / $100k max)</option>
+                <option value="SKHY">SKHY (5x / $100k max)</option>
+                <option value="ETH">ETH (20x / $500k max)</option>
               </select>
             </label>
             <label>
@@ -341,6 +353,12 @@
               <option value="CRWV">CRWV</option>
               <option value="SILVER">SILVER</option>
               <option value="GOLD">GOLD</option>
+              <option value="NBIS">NBIS</option>
+              <option value="GOOGL">GOOGL</option>
+              <option value="SNDK">SNDK</option>
+              <option value="MU">MU</option>
+              <option value="SKHY">SKHY</option>
+              <option value="ETH">ETH</option>
             </select>
           </div>
         </div>
@@ -383,6 +401,12 @@
               <option value="CRWV">CRWV</option>
               <option value="SILVER">SILVER</option>
               <option value="GOLD">GOLD</option>
+              <option value="NBIS">NBIS</option>
+              <option value="GOOGL">GOOGL</option>
+              <option value="SNDK">SNDK</option>
+              <option value="MU">MU</option>
+              <option value="SKHY">SKHY</option>
+              <option value="ETH">ETH</option>
             </select>
           </div>
         </div>
@@ -444,14 +468,15 @@
       <div class="card">
         <div class="card-h">
           <div>
-            <h2>Your 4 Active Markets — Live Temperature &amp; Cooldown Cut Triggers</h2>
-            <p class="small muted">Yellow = Last 5 ≤ -2.5R, Last 10 &lt; 0R, or 3 losses + dead candles (&lt;0.85x) · Red = 5 losses in a row or Last 10 ≤ -4.0R (pause live alerts)</p>
+            <h2>Active Top-4 Rotating Roster (Synced With TradingView Master Alert)</h2>
+            <p class="small muted">Yellow = Last 5 ≤ -2.5R, Last 10 &lt; 0R, or 3 losses + dead candles (&lt;0.85x) · Red = 5 losses in a row or Last 10 ≤ -4.0R (auto-benched)</p>
           </div>
           <div class="toolbar">
             <span id="radarUpdated" class="small mono muted">Pre-loaded through latest audit</span>
             <button id="refreshRadarBtn" class="btn primary" type="button">Scan Live Breakout Feeds</button>
           </div>
         </div>
+        <div id="onDeckNote" class="small muted" style="margin-bottom:8px"></div>
         <div id="heaterCoreGrid" class="heater-core-grid"></div>
       </div>
 
@@ -606,10 +631,10 @@
     </section>
   </main>
 
-  <script src="engine.js?v=20261221_v12"></script>
-  <script src="data/backtest_results.js?v=20261221_v12"></script>
-  <script src="data/heater_radar.js?v=20261221_v12"></script>
-  <script src="data/breakout_account.js?v=20261221_v12"></script>
-  <script src="app.js?v=20261221_v12"></script>
+  <script src="engine.js?v=20261221_v13"></script>
+  <script src="data/backtest_results.js?v=20261221_v13"></script>
+  <script src="data/heater_radar.js?v=20261221_v13"></script>
+  <script src="data/breakout_account.js?v=20261221_v13"></script>
+  <script src="app.js?v=20261221_v13"></script>
 </body>
 </html>
