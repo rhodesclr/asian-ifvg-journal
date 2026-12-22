@@ -227,6 +227,78 @@ simMarket(bool waitOne, int slType, bool useStretch, float minSlAtr, bool useCut
 
     [time, l10R, l5R, float(lStrk), float(nClosed), float(evCode), float(evDir), evEnt, evSl, evTp, evTpR, evGapAtr]
 
+// Lightweight live intrabar Early Warning checker (called with lookahead_on)
+rtEarlyCheck(bool waitOne, int slType, bool useStretch, float minSlAtr) =>
+    float atr14 = ta.atr(14)
+    int dow     = dayofweek(time, tzInput)
+    bool vDay   = dow == dayofweek.sunday or (dow >= dayofweek.monday and dow <= dayofweek.thursday)
+    bool inSess = not na(time(timeframe.period, sessInput, tzInput)) and vDay
+    int dKey    = year(time, tzInput) * 10000 + month(time, tzInput) * 100 + dayofmonth(time, tzInput)
+
+    var int   rDate    = na
+    var int   rBars    = 0
+    var float rOpenL   = na
+    var float rOpenH   = na
+    var float r1715L   = na
+    var float r1715H   = na
+    var int   rDoneKey = na
+
+    if barstate.isconfirmed
+        if inSess
+            if na(rDate) or rDate != dKey
+                rDate  := dKey
+                rBars  := 0
+                rOpenL := low
+                rOpenH := high
+                r1715L := na
+                r1715H := na
+            else
+                rBars += 1
+                if rBars == 1
+                    r1715L := low
+                    r1715H := high
+        if bar_index >= 2 and inSess and inSess[1] and inSess[2] and rBars >= (waitOne ? 3 : 2) and rDoneKey != dKey
+            float minGap = 0.30 * nz(atr14, 0.0)
+            if (low > high[2] and (low - high[2]) >= minGap) or (high < low[2] and (low[2] - high) >= minGap)
+                rDoneKey := dKey
+
+    int   evRt = 0
+    int   dRt  = 0
+    float enRt = na
+    float slRt = na
+    float tpRt = na
+    float trRt = na
+    int curBars = (not na(rDate) and rDate == dKey) ? rBars + 1 : 0
+    if barstate.isrealtime and not barstate.isconfirmed and bar_index >= 2 and inSess and inSess[1] and inSess[2] and curBars >= (waitOne ? 3 : 2) and rDoneKey != dKey
+        float minGap = 0.30 * nz(atr14, 0.0)
+        float c1W = na
+        if close[1] > high[2] and low > high[2] and (low - high[2]) >= minGap
+            dRt := 1
+            c1W := low[2]
+        else if close[1] < low[2] and high < low[2] and (low[2] - high) >= minGap
+            dRt := -1
+            c1W := high[2]
+        if dRt != 0
+            enRt := close
+            float p1700 = dRt > 0 ? rOpenL : rOpenH
+            float p1715 = dRt > 0 ? nz(r1715L, rOpenL) : nz(r1715H, rOpenH)
+            bool  v1700 = not na(p1700) and dRt * (enRt - p1700) > 0
+            bool  v1715 = not na(p1715) and dRt * (enRt - p1715) > 0
+            slRt := p1700
+            if slType == 1
+                slRt := v1700 ? (dRt > 0 ? math.max(p1700, c1W) : math.min(p1700, c1W)) : c1W
+            else if slType == 2
+                slRt := v1715 ? (dRt > 0 ? math.min(p1715, c1W) : math.max(p1715, c1W)) : c1W
+            float rPts = dRt * (enRt - slRt)
+            bool wide  = not na(atr14) and atr14 > 0.0 and rPts > 4.0 * atr14
+            bool tight = minSlAtr > 0.0 and not na(atr14) and atr14 > 0.0 and rPts < minSlAtr * atr14
+            if not na(rPts) and rPts > 0 and not wide and not tight
+                evRt := 1
+                trRt := calcTargetR(rPts, atr14, useStretch)
+                tpRt := enRt + dRt * trRt * rPts
+
+    [time, float(evRt), float(dRt), enRt, slRt, tpRt, trRt]
+
 // ----------------------- Fetch All 10 Pool Markets --------------------------
 [t1,  l10_1,  l5_1,  ls_1,  nc_1,  ev_1,  d_1,  en_1,  sl_1,  tp_1,  tr_1,  ga_1]  = request.security(sym1,  "15", simMarket(true,  1, true,  1.2, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
 [t2,  l10_2,  l5_2,  ls_2,  nc_2,  ev_2,  d_2,  en_2,  sl_2,  tp_2,  tr_2,  ga_2]  = request.security(sym2,  "15", simMarket(true,  2, true,  1.2, false, 11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
@@ -238,6 +310,17 @@ simMarket(bool waitOne, int slType, bool useStretch, float minSlAtr, bool useCut
 [t8,  l10_8,  l5_8,  ls_8,  nc_8,  ev_8,  d_8,  en_8,  sl_8,  tp_8,  tr_8,  ga_8]  = request.security(sym8,  "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
 [t9,  l10_9,  l5_9,  ls_9,  nc_9,  ev_9,  d_9,  en_9,  sl_9,  tp_9,  tr_9,  ga_9]  = request.security(sym9,  "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
 [t10, l10_10, l5_10, ls_10, nc_10, ev_10, d_10, en_10, sl_10, tp_10, tr_10, ga_10] = request.security(sym10, "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+
+[rtT1,  rtEv1,  rtD1,  rtEn1,  rtSl1,  rtTp1,  rtTr1]  = request.security(sym1,  "15", rtEarlyCheck(true,  1, true,  1.2), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT2,  rtEv2,  rtD2,  rtEn2,  rtSl2,  rtTp2,  rtTr2]  = request.security(sym2,  "15", rtEarlyCheck(true,  2, true,  1.2), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT3,  rtEv3,  rtD3,  rtEn3,  rtSl3,  rtTp3,  rtTr3]  = request.security(sym3,  "15", rtEarlyCheck(false, 0, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT4,  rtEv4,  rtD4,  rtEn4,  rtSl4,  rtTp4,  rtTr4]  = request.security(sym4,  "15", rtEarlyCheck(false, 1, false, 0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT5,  rtEv5,  rtD5,  rtEn5,  rtSl5,  rtTp5,  rtTr5]  = request.security(sym5,  "15", rtEarlyCheck(false, 1, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT6,  rtEv6,  rtD6,  rtEn6,  rtSl6,  rtTp6,  rtTr6]  = request.security(sym6,  "15", rtEarlyCheck(false, 1, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT7,  rtEv7,  rtD7,  rtEn7,  rtSl7,  rtTp7,  rtTr7]  = request.security(sym7,  "15", rtEarlyCheck(false, 1, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT8,  rtEv8,  rtD8,  rtEn8,  rtSl8,  rtTp8,  rtTr8]  = request.security(sym8,  "15", rtEarlyCheck(false, 1, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT9,  rtEv9,  rtD9,  rtEn9,  rtSl9,  rtTp9,  rtTr9]  = request.security(sym9,  "15", rtEarlyCheck(false, 1, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT10, rtEv10, rtD10, rtEn10, rtSl10, rtTp10, rtTr10] = request.security(sym10, "15", rtEarlyCheck(false, 1, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
 
 // ----------------------------- Pack Arrays ----------------------------------
 array<string> mNames  = array.from("SILVER", "GOLD", "INTC", "CRWV", "NBIS", "GOOGL", "SNDK", "MU", "SKHY", "ETH")
@@ -254,6 +337,13 @@ array<float>  mSl     = array.from(sl_1, sl_2, sl_3, sl_4, sl_5, sl_6, sl_7, sl_
 array<float>  mTp     = array.from(tp_1, tp_2, tp_3, tp_4, tp_5, tp_6, tp_7, tp_8, tp_9, tp_10)
 array<float>  mTpR    = array.from(tr_1, tr_2, tr_3, tr_4, tr_5, tr_6, tr_7, tr_8, tr_9, tr_10)
 array<float>  mGapA   = array.from(ga_1, ga_2, ga_3, ga_4, ga_5, ga_6, ga_7, ga_8, ga_9, ga_10)
+array<int>    rtTime  = array.from(rtT1, rtT2, rtT3, rtT4, rtT5, rtT6, rtT7, rtT8, rtT9, rtT10)
+array<int>    rtEv    = array.from(int(nz(rtEv1, 0)), int(nz(rtEv2, 0)), int(nz(rtEv3, 0)), int(nz(rtEv4, 0)), int(nz(rtEv5, 0)), int(nz(rtEv6, 0)), int(nz(rtEv7, 0)), int(nz(rtEv8, 0)), int(nz(rtEv9, 0)), int(nz(rtEv10, 0)))
+array<int>    rtDir   = array.from(int(nz(rtD1, 0)), int(nz(rtD2, 0)), int(nz(rtD3, 0)), int(nz(rtD4, 0)), int(nz(rtD5, 0)), int(nz(rtD6, 0)), int(nz(rtD7, 0)), int(nz(rtD8, 0)), int(nz(rtD9, 0)), int(nz(rtD10, 0)))
+array<float>  rtEnt   = array.from(rtEn1, rtEn2, rtEn3, rtEn4, rtEn5, rtEn6, rtEn7, rtEn8, rtEn9, rtEn10)
+array<float>  rtSl    = array.from(rtSl1, rtSl2, rtSl3, rtSl4, rtSl5, rtSl6, rtSl7, rtSl8, rtSl9, rtSl10)
+array<float>  rtTp    = array.from(rtTp1, rtTp2, rtTp3, rtTp4, rtTp5, rtTp6, rtTp7, rtTp8, rtTp9, rtTp10)
+array<float>  rtTpR   = array.from(rtTr1, rtTr2, rtTr3, rtTr4, rtTr5, rtTr6, rtTr7, rtTr8, rtTr9, rtTr10)
 
 // ----------------------- Eligibility & Top-4 Ranking ------------------------
 array<bool>  isEligible = array.new<bool>(10, false)
@@ -312,19 +402,33 @@ for r = 0 to 9
         curRoster += (curRoster == "" ? "" : ", ") + "#" + str.tostring(slotsTaken) + " " + mNames.get(idx) + " (" + (mL10.get(idx) >= 0 ? "+" : "") + str.tostring(mL10.get(idx), "#.#") + "R)"
 
 // ----------------------------- Master Alert Engine --------------------------
-var string     prevRoster   = ""
+var string      prevRoster  = ""
 var array<bool> activeTrade = array.new<bool>(10, false)
-varip array<int> earlyBar   = array.new<int>(10, -1)
+varip array<int> lastConfTs  = array.new<int>(10, 0)
+varip array<int> lastExitTs  = array.new<int>(10, 0)
+varip array<int> lastEarlyTs = array.new<int>(10, 0)
 
-if barstate.isconfirmed
-    string barCloseMsgs = ""
-    if barstate.isrealtime and prevRoster != "" and curRoster != prevRoster
-        barCloseMsgs += "ROSTER SWAP -> Active Top 4:\n" + curRoster
-
+if barstate.ishistory
     for i = 0 to 9
-        if mTime.get(i) == time
-            int ev = mEv.get(i)
-            if ev == 2 and isActive.get(i)
+        int mt = mTime.get(i)
+        if not na(mt)
+            if mEv.get(i) == 2 and mt > lastConfTs.get(i)
+                lastConfTs.set(i, mt)
+            if mEv.get(i) == 3 and mt > lastExitTs.get(i)
+                lastExitTs.set(i, mt)
+        int rtT = rtTime.get(i)
+        if not na(rtT) and rtT > lastEarlyTs.get(i)
+            lastEarlyTs.set(i, rtT)
+
+if barstate.isrealtime
+    for i = 0 to 9
+        int mt = mTime.get(i)
+        int ev = mEv.get(i)
+        if ev == 2 and not na(mt) and mt > lastConfTs.get(i)
+            lastConfTs.set(i, mt)
+            if mt > lastEarlyTs.get(i)
+                lastEarlyTs.set(i, mt)
+            if isActive.get(i) and (timenow - mt) <= 2700000
                 activeTrade.set(i, true)
                 int rk = rosterRank.get(i)
                 string dirStr = mDir.get(i) > 0 ? "LONG" : "SHORT"
@@ -335,8 +439,10 @@ if barstate.isconfirmed
                      str.tostring(mEnt.get(i)), str.tostring(mSl.get(i)),
                      str.tostring(mTp.get(i)), str.tostring(mTpR.get(i), "#.##"),
                      na(mGapA.get(i)) ? "n/a" : str.tostring(mGapA.get(i), "#.##"))
-                barCloseMsgs += (barCloseMsgs == "" ? "" : "\n---\n") + cMsg
-            else if ev == 3 and (isActive.get(i) or activeTrade.get(i))
+                alert(cMsg, alert.freq_all)
+        else if ev == 3 and not na(mt) and mt > lastExitTs.get(i)
+            lastExitTs.set(i, mt)
+            if (isActive.get(i) or activeTrade.get(i)) and (timenow - mt) <= 2700000
                 activeTrade.set(i, false)
                 string dirStr = mDir.get(i) > 0 ? "LONG" : "SHORT"
                 string tMsg   = str.format(
@@ -344,25 +450,25 @@ if barstate.isconfirmed
                      dirStr, mNames.get(i),
                      str.tostring(mGapA.get(i)),
                      (mTpR.get(i) >= 0 ? "+" : "") + str.tostring(mTpR.get(i), "#.##"))
-                barCloseMsgs += (barCloseMsgs == "" ? "" : "\n---\n") + tMsg
+                alert(tMsg, alert.freq_all)
 
-    if barstate.isrealtime and barCloseMsgs != ""
-        alert(barCloseMsgs, alert.freq_once_per_bar_close)
-    prevRoster := curRoster
-
-if barstate.isrealtime and not barstate.isconfirmed
-    for i = 0 to 9
-        if isActive.get(i) and mTime.get(i) == time and mEv.get(i) == 1 and earlyBar.get(i) != bar_index
-            earlyBar.set(i, bar_index)
+        int rtT = rtTime.get(i)
+        if isActive.get(i) and rtEv.get(i) == 1 and not na(rtT) and rtT > lastEarlyTs.get(i) and (timenow - rtT) <= 1200000
+            lastEarlyTs.set(i, rtT)
             int rk = rosterRank.get(i)
-            string dirStr = mDir.get(i) > 0 ? "LONG" : "SHORT"
+            string dirStr = rtDir.get(i) > 0 ? "LONG" : "SHORT"
             string hTag   = (mL10.get(i) >= 0 ? "+" : "") + str.tostring(mL10.get(i), "#.#") + "R"
             string eMsg   = str.format(
                  "EARLY WARNING (UNCONFIRMED) Top-{0} {1} {2} (Heater {3})\nWait for 15m close · Est. Entry {4}  Stop {5}  Target {6} ({7}R)",
                  str.tostring(rk), dirStr, mNames.get(i), hTag,
-                 str.tostring(mEnt.get(i)), str.tostring(mSl.get(i)),
-                 str.tostring(mTp.get(i)), str.tostring(mTpR.get(i), "#.##"))
+                 str.tostring(rtEnt.get(i)), str.tostring(rtSl.get(i)),
+                 str.tostring(rtTp.get(i)), str.tostring(rtTpR.get(i), "#.##"))
             alert(eMsg, alert.freq_all)
+
+if barstate.isconfirmed
+    if barstate.isrealtime and prevRoster != "" and curRoster != prevRoster
+        alert("ROSTER SWAP -> Active Top 4:\n" + curRoster, alert.freq_all)
+    prevRoster := curRoster
 
 // ----------------------- Bottom-Right Roster Table --------------------------
 var table rTbl = table.new(position.bottom_right, 4, 11,
