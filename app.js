@@ -6,6 +6,7 @@
   const STORAGE_KEY = "asian_ifvg_journal_v1";
   const AUTO_ACTIVE_START_DATEKEY = 20261220;
 
+  const CRYPTO_HEATER_RULE = "Crypto Heater · One-Way +5..8.5R + 3/3 EMA50 · Closer(17:00, C1) >=0.6 ATR · Stretch · 11:00 a.m. Exit";
   const MARKET_LIMITS = {
     INTC:   { coin: "xyz:INTC",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P",   waitCandles: 0, stopCandle: "1700_c1_min06",        useStretch: true,  minStopAtr: 0.0, cutoff: null, ruleLabel: "17:00 SL (C1 if <0.6 ATR) · Stretch 2.0-3.5R · Hold" },
     CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: false, minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Closer(17:00, C1) >=0.6 ATR SL · Flat 2.0R · 11:00 a.m. Exit" },
@@ -16,10 +17,36 @@
     SNDK:   { coin: "xyz:SNDK",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SNDKUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
     MU:     { coin: "xyz:MU",     maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:MUUSDC.P",     waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
     SKHY:   { coin: "xyz:SKHY",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SKHYUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
-    ETH:    { coin: "ETH",        maxLev: 20, maxNotional: 500000, tv: "BINANCE:ETHUSDT.P",    waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
+    TSLA:   { coin: "xyz:TSLA",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:TSLAUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
+    NVDA:   { coin: "xyz:NVDA",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:NVDAUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
+    ETH:    { coin: "ETH",        maxLev: 20, maxNotional: 500000, tv: "BYBIT:ETHUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    BTC:    { coin: "BTC",        maxLev: 20, maxNotional: 500000, tv: "BYBIT:BTCUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    SOL:    { coin: "SOL",        maxLev: 20, maxNotional: 250000, tv: "BYBIT:SOLUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    XRP:    { coin: "XRP",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:XRPUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    BNB:    { coin: "BNB",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:BNBUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    ADA:    { coin: "ADA",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:ADAUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    AVAX:   { coin: "AVAX",       maxLev: 10, maxNotional: 250000, tv: "BYBIT:AVAXUSDT.P",     isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    LINK:   { coin: "LINK",       maxLev: 10, maxNotional: 250000, tv: "BYBIT:LINKUSDT.P",     isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    SUI:    { coin: "SUI",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:SUIUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    LTC:    { coin: "LTC",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:LTCUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    DOT:    { coin: "DOT",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:DOTUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    NEAR:   { coin: "NEAR",       maxLev: 10, maxNotional: 250000, tv: "BYBIT:NEARUSDT.P",     isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    APT:    { coin: "APT",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:APTUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    ARB:    { coin: "ARB",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:ARBUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    OP:     { coin: "OP",         maxLev: 10, maxNotional: 250000, tv: "BYBIT:OPUSDT.P",       isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    AAVE:   { coin: "AAVE",       maxLev: 10, maxNotional: 250000, tv: "BYBIT:AAVEUSDT.P",     isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    UNI:    { coin: "UNI",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:UNIUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    TRX:    { coin: "TRX",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:TRXUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    HYPE:   { coin: "HYPE",       maxLev: 10, maxNotional: 250000, tv: "BYBIT:HYPEUSDT.P",     isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    BCH:    { coin: "BCH",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:BCHUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    XLM:    { coin: "XLM",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:XLMUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    ATOM:   { coin: "ATOM",       maxLev: 10, maxNotional: 250000, tv: "BYBIT:ATOMUSDT.P",     isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    INJ:    { coin: "INJ",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:INJUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    RENDER: { coin: "RENDER",     maxLev: 10, maxNotional: 250000, tv: "BYBIT:RENDERUSDT.P",   isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
+    TAO:    { coin: "TAO",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:TAOUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
   };
   const ACTIVE_MARKETS = ["INTC", "CRWV", "SILVER", "GOLD"];
-  const POOL_MARKETS = ["SILVER", "GOLD", "INTC", "CRWV", "NBIS", "GOOGL", "SNDK", "MU", "SKHY", "ETH"];
+  const POOL_MARKETS = Object.keys(MARKET_LIMITS);
   const POOL_SET = new Set(POOL_MARKETS);
 
   const BREAKOUT_PLANS = {
@@ -616,7 +643,7 @@
 
   function formatBreakoutQty(market, qty) {
     if (!Number.isFinite(qty) || qty <= 0) return "0";
-    const dec = market === "SILVER" ? 1 : (market === "GOLD" || market === "ETH") ? 4 : 2;
+    const dec = market === "SILVER" ? 1 : (market === "GOLD" || market === "ETH" || market === "BTC") ? 4 : 2;
     const factor = 10 ** dec;
     const floored = Math.floor(qty * factor + 1e-9) / factor;
     return floored.toFixed(dec);
@@ -906,7 +933,14 @@
             useTightStretch: lim.useStretch,
             morningCutoffHour: lim.cutoff,
           });
-          const r = upsertAutoSignals(key, sim.signals, cutoffMs, c15);
+          let sigsToSync = sim.signals;
+          if (lim.isCrypto) {
+            const radarList = liveRadarCache || (window.HEATER_RADAR_DATA && Array.isArray(window.HEATER_RADAR_DATA.markets) ? window.HEATER_RADAR_DATA.markets : []);
+            const rm = radarList.find((x) => x.sym === key);
+            const cStats = rm ? getCryptoDirStats(rm) : { domDir: null, domR: 0 };
+            sigsToSync = sim.signals.filter((s) => Number(s.dateKey) < AUTO_ACTIVE_START_DATEKEY || (cStats.domDir && s.direction === cStats.domDir && s.emaAgree === 3));
+          }
+          const r = upsertAutoSignals(key, sigsToSync, cutoffMs, c15);
           totalAdded += r.added;
           totalUpdated += r.updated;
           const forming = detectFormingSignal(key, lim, c15);
@@ -2031,8 +2065,23 @@
   // -------------------- Tab 2B: Heater Radar --------------------
   let liveRadarCache = null;
 
+  function getCryptoDirStats(m) {
+    if (Number.isFinite(Number(m.long10R)) && Number.isFinite(Number(m.short10R))) {
+      const long10R = Number(m.long10R);
+      const short10R = Number(m.short10R);
+      const domDir = long10R >= 5.0 && long10R >= short10R ? "LONG" : (short10R >= 5.0 ? "SHORT" : null);
+      const domR = domDir === "LONG" ? long10R : (domDir === "SHORT" ? short10R : Math.max(long10R, short10R));
+      return { long10R, short10R, domDir, domR };
+    }
+    const dots = Array.isArray(m.last10Dots) ? m.last10Dots : [];
+    const long10R = Number(dots.filter((d) => d.dir === "LONG").reduce((a, x) => a + Number(x.netR || 0), 0).toFixed(2));
+    const short10R = Number(dots.filter((d) => d.dir === "SHORT").reduce((a, x) => a + Number(x.netR || 0), 0).toFixed(2));
+    const domDir = long10R >= 5.0 && long10R >= short10R ? "LONG" : (short10R >= 5.0 ? "SHORT" : null);
+    const domR = domDir === "LONG" ? long10R : (domDir === "SHORT" ? short10R : Math.max(long10R, short10R));
+    return { long10R, short10R, domDir, domR };
+  }
+
   function classifyHeater(m) {
-    const proven = Number(m.yearAvgR || 0) >= 0.15 && Number(m.yearTrades || 0) >= 25;
     const l10 = Number(m.last10R || 0);
     const l5 = Number(m.last5R || 0);
     const l30 = Number(m.last30R || 0);
@@ -2040,6 +2089,91 @@
     const vr = Number(m.volRatio || 1);
     const eff = Number(m.eff5d || 0);
     const boost = vr >= 1.10 || eff >= 0.22;
+
+    if (m.group === "crypto") {
+      const { long10R, short10R, domDir, domR } = getCryptoDirStats(m);
+      if (domDir !== null && domR <= 8.5 && l10 >= 0 && l5 > -2.5 && ls < 3) {
+        return {
+          tier: "HEATER",
+          order: 0,
+          cls: "heat-green",
+          dot: "🟢",
+          label: `ON A HEATER (${domDir})`,
+          action: `${domDir}S ONLY · Require 3/3 EMA50 · 11am Exit`,
+          reason: `${domDir} ${fmtSignedR(domR)} in Last 10 (Total ${fmtSignedR(l10)}) · Prime +5..8.5R window`,
+          domDir,
+          domR,
+        };
+      }
+      if (domDir !== null && domR > 8.5 && l10 >= 0 && l5 > -2.5 && ls < 3) {
+        return {
+          tier: "COOLING",
+          order: 2,
+          cls: "heat-yellow",
+          dot: "🟡",
+          label: "OVERHEATED (>8.5R)",
+          action: "Tiring · Bench for fresher +5..8.5R heaters",
+          reason: `${domDir} ${fmtSignedR(domR)} (> +8.5R crypto exhaustion zone)`,
+          domDir,
+          domR,
+        };
+      }
+      if ((l10 >= 4.0 || l30 >= 6.0) && domDir === null) {
+        return {
+          tier: "TRAP",
+          order: 4,
+          cls: "heat-trap",
+          dot: "🟣",
+          label: "FAKE HEATER",
+          action: "DO NOT CHASE · Mixed Long/Short chop (< +5R one-way)",
+          reason: `Split Long ${fmtSignedR(long10R)} / Short ${fmtSignedR(short10R)} — needs ≥ +5.0R one-way + 3/3 EMA`,
+        };
+      }
+      if (l10 <= -4.0 || ls >= 5) {
+        return {
+          tier: "COLD",
+          order: 3,
+          cls: "heat-red",
+          dot: "🔴",
+          label: "ICE COLD · CUT",
+          action: "CUT / BENCH · Wait for One-Way +5.0R",
+          reason: ls >= 5 ? `${ls} losses in a row` : `Last 10 at ${fmtSignedR(l10)}`,
+        };
+      }
+      if (l5 <= -2.5 || ls >= 3) {
+        return {
+          tier: "COOLING",
+          order: 2,
+          cls: "heat-yellow",
+          dot: "🟡",
+          label: "COOLING OFF",
+          action: "Bench · Recent momentum fading",
+          reason: l5 <= -2.5 ? `Last 5 at ${fmtSignedR(l5)}` : `${ls} straight losses`,
+        };
+      }
+      if (domR >= 2.5 && l10 > 0) {
+        return {
+          tier: "STEADY",
+          order: 1,
+          cls: "heat-blue",
+          dot: "🔵",
+          label: "WARMING (WAIT +5R)",
+          action: "Do NOT jump early · Wait for One-Way ≥ +5.0R",
+          reason: `Best side ${fmtSignedR(domR)} (+2.5..5R false-dawn zone)`,
+        };
+      }
+      return {
+        tier: "NO_EDGE",
+        order: 5,
+        cls: "heat-gray",
+        dot: "⚪",
+        label: "NO EDGE",
+        action: "Bench · Wait for One-Way ≥ +5.0R",
+        reason: `Last 10 ${fmtSignedR(l10)}`,
+      };
+    }
+
+    const proven = Number(m.yearAvgR || 0) >= 0.15 && Number(m.yearTrades || 0) >= 25;
 
     if (!proven) {
       if (l10 >= 4.0 || l30 >= 6.0) {
@@ -2139,6 +2273,12 @@
       const l10 = Number(m.last10R || 0);
       const l5 = Number(m.last5R || 0);
       const ls = Number(m.lossStreak || 0);
+      if (m.group === "crypto") {
+        const { domDir, domR } = getCryptoDirStats(m);
+        const eligible = st.tier === "HEATER" && domDir !== null && domR <= 8.5 && l10 >= 0 && l5 > -2.5 && ls < 3;
+        const score = eligible ? domR : domR - 100.0;
+        return { ...m, status: st, domDir, domR, eligible, rotScore: score };
+      }
       const eligible = st.tier !== "COLD" && st.tier !== "COOLING" && l10 >= 0 && l5 > -2.5 && ls < 4 && (m.isCore || l10 >= 4.0 || coreHealthyCnt < 4);
       const score = eligible ? l10 + (m.isCore ? 1.5 : 0.0) : l10 - 100.0;
       return { ...m, status: st, eligible, rotScore: score };
@@ -2185,8 +2325,12 @@
       if (roster.onDeck) {
         const od = roster.onDeck;
         const weakActive = roster.activeKeys.map((k) => bySym.get(k)).filter(Boolean).slice(-1)[0];
-        const needed = weakActive ? Math.max(4.0, Number(weakActive.last10R || 0) + (weakActive.isCore ? 1.5 : 0)).toFixed(1) : "4.0";
-        $("onDeckNote").innerHTML = `<strong>#5 On Deck:</strong> ${esc(od.sym)} (${fmtSignedR(od.last10R)} last 10) · Needs Last-10 ≥ <strong>+${needed}R</strong> to swap into Top 4${weakActive ? ` (ahead of #4 ${esc(weakActive.sym)})` : ""}.`;
+        const weakScore = weakActive
+          ? (weakActive.group === "crypto" ? getCryptoDirStats(weakActive).domR : Number(weakActive.last10R || 0) + (weakActive.isCore ? 1.5 : 0))
+          : 4.0;
+        const needed = Math.max(4.0, weakScore).toFixed(1);
+        const odScoreTxt = od.group === "crypto" ? `${getCryptoDirStats(od).domDir || "1-Way"} ${fmtSignedR(getCryptoDirStats(od).domR)}` : fmtSignedR(od.last10R);
+        $("onDeckNote").innerHTML = `<strong>#5 On Deck:</strong> ${esc(od.sym)} (${odScoreTxt} last 10) · Needs ≥ <strong>+${needed}R</strong> to swap into Top 4${weakActive ? ` (ahead of #4 ${esc(weakActive.sym)})` : ""}.`;
       } else {
         $("onDeckNote").textContent = "";
       }
@@ -2328,13 +2472,22 @@
               }
               eff5d = pathSum > 0 ? Number((netMove / pathSum).toFixed(2)) : eff5d;
             }
+            const last10R = Number(sumR(last10).toFixed(2));
+            const long10R = Number(sumR(last10.filter((s) => s.direction === "LONG")).toFixed(2));
+            const short10R = Number(sumR(last10.filter((s) => s.direction === "SHORT")).toFixed(2));
+            const domDir = long10R >= 5.0 && long10R >= short10R ? "LONG" : (short10R >= 5.0 ? "SHORT" : null);
+            const domR = Number((domDir === "LONG" ? long10R : (domDir === "SHORT" ? short10R : Math.max(long10R, short10R))).toFixed(2));
             return {
               ...m,
               last30N: last30.length,
               last30R: Number(sumR(last30).toFixed(2)),
               last30WR: last30.length ? Number(((100 * winsOf(last30)) / last30.length).toFixed(1)) : 0,
-              last10R: Number(sumR(last10).toFixed(2)),
+              last10R,
               last10Wins: winsOf(last10),
+              long10R,
+              short10R,
+              domDir,
+              domR,
               last10Dots: last10.map((s) => ({ dir: s.direction, netR: Number(Number(s.netR || 0).toFixed(2)), date: String(s.timePt || "").slice(5, 10) })),
               last5R: Number(sumR(last5).toFixed(2)),
               last5Wins: winsOf(last5),
@@ -2397,7 +2550,7 @@
   }
 
   function normBreakoutSym(raw) {
-    return String(raw || "").toUpperCase().replace(/^HIP3XYZ:/, "").replace(/^XYZ:/, "").replace(/USDC\.P$|USDT\.P$|USD$|USDC$|USDT$/, "").replace(/-PERP$|-USD$/, "").trim();
+    return String(raw || "").toUpperCase().replace(/^HIP3XYZ:|^XYZ:|^BYBIT:|^BINANCE:/, "").replace(/USDC\.P$|USDT\.P$|USD$|USDC$|USDT$/, "").replace(/-PERP$|-USD$/, "").trim();
   }
 
   $("importBreakoutCsv")?.addEventListener("change", (e) => {
@@ -2774,7 +2927,28 @@
     if (changed) saveState();
   }
 
+  function populateMarketSelects() {
+    const keys = Object.keys(MARKET_LIMITS);
+    for (const id of ["filterMarket", "historyFilterMarket", "skippedFilterMarket"]) {
+      const el = $(id);
+      if (!el) continue;
+      const prev = el.value || "ALL";
+      el.innerHTML = `<option value="ALL">All Markets</option>` + keys.map((k) => `<option value="${k}">${k}</option>`).join("");
+      el.value = keys.includes(prev) ? prev : "ALL";
+    }
+    const fm = $("fMarket");
+    if (fm) {
+      const prev = fm.value || "INTC";
+      fm.innerHTML = keys.map((k) => {
+        const lim = MARKET_LIMITS[k];
+        return `<option value="${k}">${k} (${lim.maxLev}x / $${Math.round(lim.maxNotional / 1000)}k max)</option>`;
+      }).join("");
+      fm.value = keys.includes(prev) ? prev : "INTC";
+    }
+  }
+
   // Init
+  populateMarketSelects();
   syncModeUI();
   seedFromEmbeddedAudit();
   applyBreakoutLiveSnapshot();

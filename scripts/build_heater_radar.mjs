@@ -43,6 +43,10 @@ function computeHeaterMetrics(sym, group, coin, isCore, barsRaw, opts) {
   const last30 = cl.filter((s) => s.t >= maxT - 30 * 86400_000);
   const last10 = cl.slice(-10);
   const last5 = cl.slice(-5);
+  const long10R = Number(sumR(last10.filter((s) => s.direction === "LONG")).toFixed(2));
+  const short10R = Number(sumR(last10.filter((s) => s.direction === "SHORT")).toFixed(2));
+  const domDir = long10R >= 5.0 && long10R >= short10R ? "LONG" : (short10R >= 5.0 ? "SHORT" : null);
+  const domR = Number((domDir === "LONG" ? long10R : (domDir === "SHORT" ? short10R : Math.max(long10R, short10R))).toFixed(2));
 
   let lossStreak = 0;
   let winStreak = 0;
@@ -110,6 +114,10 @@ function computeHeaterMetrics(sym, group, coin, isCore, barsRaw, opts) {
     last30WR: last30.length ? Number(((100 * winsOf(last30)) / last30.length).toFixed(1)) : 0,
     last10R: Number(sumR(last10).toFixed(2)),
     last10Wins: winsOf(last10),
+    long10R,
+    short10R,
+    domDir,
+    domR,
     last10Dots: last10.map((s) => ({
       dir: s.direction,
       netR: Number(Number(s.netR || 0).toFixed(2)),

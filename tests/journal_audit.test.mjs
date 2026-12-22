@@ -297,11 +297,12 @@ test("Heater Radar color-codes active heaters, cooling-off rules, cold benches, 
   const coreHtml = elements.get("heaterCoreGrid").innerHTML;
   const tblHtml = elements.get("heaterTableBody").innerHTML;
 
-  // Core 4 cards rendered with Silver ON A HEATER (Green)
+  // Active Top-4 cards rendered with Silver ON A HEATER (Green) and DOT (#4 Crypto Heater)
   assert.match(coreHtml, /SILVER/);
   assert.match(coreHtml, /GOLD/);
   assert.match(coreHtml, /INTC/);
-  assert.match(coreHtml, /CRWV/);
+  assert.match(coreHtml, /DOT/);
+  assert.match(tblHtml, /CRWV/);
   assert.match(coreHtml, /heat-green/);
   assert.match(coreHtml, /ON A HEATER/);
   assert.match(coreHtml, /Cooldown triggers if Last 5/);
@@ -321,14 +322,24 @@ test("Heater Radar color-codes active heaters, cooling-off rules, cold benches, 
   }
 });
 
-test("Top-4 Rotating Roster swaps a hot backup (NBIS) into Active #4 when it beats Core #4", () => {
+test("Top-4 Rotating Roster enforces Crypto One-Way +5..8.5R Heater rules across all 25 crypto assets", () => {
   const { elements, ctx } = loadAppWithPreState(null);
-  assert.match(elements.get("onDeckNote").innerHTML, /On Deck:.*NBIS/);
+  assert.equal(ctx.HEATER_RADAR_DATA.markets.filter((m) => m.group === "crypto").length, 25);
 
-  // Simulate NBIS heating up to +6.5R (beating CRWV's 1.66 + 1.5 = 3.16)
+  const coreHtmlInit = elements.get("heaterCoreGrid").innerHTML;
+  assert.match(coreHtmlInit, /ROSTER #1.*SILVER/);
+  assert.match(coreHtmlInit, /ROSTER #4.*DOT/);
+  assert.match(coreHtmlInit, /ON A HEATER \(LONG\)/);
+  assert.match(elements.get("onDeckNote").innerHTML, /On Deck:.*BCH/);
+  // Mixed-chop NEAR (+6.8R) and LTC (+4.5R) are flagged FAKE HEATER, not active
+  const tblInit = elements.get("heaterTableBody").innerHTML;
+  assert.match(tblInit, /NEAR[\s\S]*FAKE HEATER/);
+  assert.match(tblInit, /LTC[\s\S]*FAKE HEATER/);
+
+  // Simulate NBIS heating up to +7.0R (beating DOT's +6.5R)
   const mutated = JSON.parse(JSON.stringify(ctx.HEATER_RADAR_DATA.markets));
   const nbis = mutated.find((m) => m.sym === "NBIS");
-  nbis.last10R = 6.5;
+  nbis.last10R = 7.0;
   nbis.last10Wins = 6;
   nbis.last5R = 4.7;
   nbis.lossStreak = 0;
@@ -338,5 +349,5 @@ test("Top-4 Rotating Roster swaps a hot backup (NBIS) into Active #4 when it bea
   const coreHtml = elements.get("heaterCoreGrid").innerHTML;
   assert.match(coreHtml, /ROSTER #1.*SILVER/);
   assert.match(coreHtml, /ROSTER #4.*NBIS/);
-  assert.equal(/CRWV/.test(coreHtml), false);
+  assert.equal(/ROSTER #[1-4].*CRWV/.test(coreHtml), false);
 });

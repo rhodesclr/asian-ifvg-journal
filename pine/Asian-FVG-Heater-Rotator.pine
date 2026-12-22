@@ -1,16 +1,19 @@
 //@version=6
 // =============================================================================
-// Asian FVG Top-4 Rotator — Master 10-Market Heater Rotator (1 Alert Slot)
+// Asian FVG Top-4 Rotator — Master 36-Market Heater Rotator (1 Alert Slot)
 // =============================================================================
 // Run on HIP3XYZ:SILVERUSDC.P (15m, 24/7 feed) and attach ONE TradingView alert:
 //   Condition: Asian FVG Top-4 Rotator -> Any alert() function call
 //
-// Tracks your 10 proven Breakout markets in real time:
-//   Core 4:   SILVER, GOLD, INTC, CRWV
-//   Backup 6: NBIS, GOOGL, SNDK, MU, SKHY, ETH
-// Automatically ranks them, keeps the Top 4 eligible markets active,
-// fires ROSTER SWAP when a backup heater rotates in or a cold market benches,
-// and fires EARLY WARNING / CONFIRMED / TIME EXIT alerts for active Top-4 slots.
+// Tracks 36 Breakout markets inside TradingView's 40-feed limit (36 calls):
+//   Core 4:        SILVER, GOLD, INTC, CRWV
+//   Stock Backups: NBIS, GOOGL, SNDK, MU, SKHY, TSLA, NVDA
+//   Crypto (25):   ETH, BTC, SOL, XRP, BNB, ADA, AVAX, LINK, SUI, LTC, DOT,
+//                  NEAR, APT, ARB, OP, AAVE, UNI, TRX, HYPE, BCH, XLM, ATOM,
+//                  INJ, RENDER, TAO
+// Crypto rules:    Sun-Thu 17:00-21:00 PT, Closer(17:00, C1) >=0.6 ATR,
+//                  Stretch 2.0-3.5R, 11:00 a.m. PT exit, unlocked ONLY on
+//                  One-Way +5.0..+8.5R Heater in that direction + 3/3 EMA50.
 // =============================================================================
 
 indicator("Asian FVG Top-4 Rotator", shorttitle="FVG Top-4 Rotator", overlay=true)
@@ -21,20 +24,63 @@ sessInput        = input.session("1700-2100:12345", "Session (1=Sun .. 5=Thu)", 
 tzInput          = input.string("America/Vancouver", "Timezone", group=grpSess)
 maxSlots         = input.int(4, "Max active markets", minval=1, maxval=10, group=grpSess)
 coreBonusR       = input.float(1.5, "Core incumbent tie-breaker (R)", minval=0.0, step=0.25, group=grpSess)
-backupMinHeaterR = input.float(4.0, "Backup promotion threshold (Last-10 R)", minval=0.0, step=0.5, group=grpSess)
+stockMinHeaterR  = input.float(4.0, "Stock backup promotion threshold (Last-10 R)", minval=0.0, step=0.5, group=grpSess)
 showRosterTbl    = input.bool(true, "Show Top-4 Roster table (bottom-right)", group=grpSess)
 
-grpPool = "10-Market Proven Breakout Pool"
-sym1  = input.symbol("HIP3XYZ:SILVERUSDC.P", "Core 1 (Silver)",   group=grpPool)
-sym2  = input.symbol("HIP3XYZ:GOLDUSDC.P",   "Core 2 (Gold)",     group=grpPool)
-sym3  = input.symbol("HIP3XYZ:INTCUSDC.P",   "Core 3 (Intel)",    group=grpPool)
-sym4  = input.symbol("HIP3XYZ:CRWVUSDC.P",   "Core 4 (CoreWeave)",group=grpPool)
-sym5  = input.symbol("HIP3XYZ:NBISUSDC.P",   "Backup 1 (Nebius)", group=grpPool)
-sym6  = input.symbol("HIP3XYZ:GOOGLUSDC.P",  "Backup 2 (Google)", group=grpPool)
-sym7  = input.symbol("HIP3XYZ:SNDKUSDC.P",   "Backup 3 (SanDisk)",group=grpPool)
-sym8  = input.symbol("HIP3XYZ:MUUSDC.P",     "Backup 4 (Micron)", group=grpPool)
-sym9  = input.symbol("HIP3XYZ:SKHYUSDC.P",   "Backup 5 (SK Hynix)",group=grpPool)
-sym10 = input.symbol("BINANCE:ETHUSDT.P",    "Backup 6 (ETH)",    group=grpPool)
+grpPool = "36-Market Breakout Pool"
+sym1  = input.symbol("HIP3XYZ:SILVERUSDC.P",   "Core 1 (Silver)",    group=grpPool)
+sym2  = input.symbol("HIP3XYZ:GOLDUSDC.P",     "Core 2 (Gold)",      group=grpPool)
+sym3  = input.symbol("HIP3XYZ:INTCUSDC.P",     "Core 3 (Intel)",     group=grpPool)
+sym4  = input.symbol("HIP3XYZ:CRWVUSDC.P",     "Core 4 (CoreWeave)", group=grpPool)
+sym5  = input.symbol("HIP3XYZ:NBISUSDC.P",     "Stock 1 (Nebius)",   group=grpPool)
+sym6  = input.symbol("HIP3XYZ:GOOGLUSDC.P",    "Stock 2 (Google)",   group=grpPool)
+sym7  = input.symbol("HIP3XYZ:SNDKUSDC.P",     "Stock 3 (SanDisk)",  group=grpPool)
+sym8  = input.symbol("HIP3XYZ:MUUSDC.P",       "Stock 4 (Micron)",   group=grpPool)
+sym9  = input.symbol("HIP3XYZ:SKHYUSDC.P",     "Stock 5 (SK Hynix)", group=grpPool)
+sym10 = input.symbol("HIP3XYZ:TSLAUSDC.P",     "Stock 6 (Tesla)",    group=grpPool)
+sym11 = input.symbol("HIP3XYZ:NVDAUSDC.P",     "Stock 7 (Nvidia)",   group=grpPool)
+sym12 = input.symbol("BYBIT:ETHUSDT.P",        "Crypto 1 (ETH)",     group=grpPool)
+sym13 = input.symbol("BYBIT:BTCUSDT.P",        "Crypto 2 (BTC)",     group=grpPool)
+sym14 = input.symbol("BYBIT:SOLUSDT.P",        "Crypto 3 (SOL)",     group=grpPool)
+sym15 = input.symbol("BYBIT:XRPUSDT.P",        "Crypto 4 (XRP)",     group=grpPool)
+sym16 = input.symbol("BYBIT:BNBUSDT.P",        "Crypto 5 (BNB)",     group=grpPool)
+sym17 = input.symbol("BYBIT:ADAUSDT.P",        "Crypto 6 (ADA)",     group=grpPool)
+sym18 = input.symbol("BYBIT:AVAXUSDT.P",       "Crypto 7 (AVAX)",    group=grpPool)
+sym19 = input.symbol("BYBIT:LINKUSDT.P",       "Crypto 8 (LINK)",    group=grpPool)
+sym20 = input.symbol("BYBIT:SUIUSDT.P",        "Crypto 9 (SUI)",     group=grpPool)
+sym21 = input.symbol("BYBIT:LTCUSDT.P",        "Crypto 10 (LTC)",    group=grpPool)
+sym22 = input.symbol("BYBIT:DOTUSDT.P",        "Crypto 11 (DOT)",    group=grpPool)
+sym23 = input.symbol("BYBIT:NEARUSDT.P",       "Crypto 12 (NEAR)",   group=grpPool)
+sym24 = input.symbol("BYBIT:APTUSDT.P",        "Crypto 13 (APT)",    group=grpPool)
+sym25 = input.symbol("BYBIT:ARBUSDT.P",        "Crypto 14 (ARB)",    group=grpPool)
+sym26 = input.symbol("BYBIT:OPUSDT.P",         "Crypto 15 (OP)",     group=grpPool)
+sym27 = input.symbol("BYBIT:AAVEUSDT.P",       "Crypto 16 (AAVE)",   group=grpPool)
+sym28 = input.symbol("BYBIT:UNIUSDT.P",        "Crypto 17 (UNI)",    group=grpPool)
+sym29 = input.symbol("BYBIT:TRXUSDT.P",        "Crypto 18 (TRX)",    group=grpPool)
+sym30 = input.symbol("BYBIT:HYPEUSDT.P",       "Crypto 19 (HYPE)",   group=grpPool)
+sym31 = input.symbol("BYBIT:BCHUSDT.P",        "Crypto 20 (BCH)",    group=grpPool)
+sym32 = input.symbol("BYBIT:XLMUSDT.P",        "Crypto 21 (XLM)",    group=grpPool)
+sym33 = input.symbol("BYBIT:ATOMUSDT.P",       "Crypto 22 (ATOM)",   group=grpPool)
+sym34 = input.symbol("BYBIT:INJUSDT.P",        "Crypto 23 (INJ)",    group=grpPool)
+sym35 = input.symbol("BYBIT:RENDERUSDT.P",     "Crypto 24 (RENDER)", group=grpPool)
+sym36 = input.symbol("BYBIT:TAOUSDT.P",        "Crypto 25 (TAO)",    group=grpPool)
+
+type MktSnap
+    float l10R
+    float l5R
+    float long10R
+    float short10R
+    int   lStrk
+    int   nClosed
+    bool  trOpenNow
+    int   evTs
+    int   evType
+    int   evDir
+    float evEnt
+    float evSl
+    float evTp
+    float evTpR
+    float evGapA
 
 // ----------------------------- Helper Functions -----------------------------
 calcTargetR(float riskPts, float atrVal, bool useStretch) =>
@@ -45,9 +91,26 @@ calcTargetR(float riskPts, float atrVal, bool useStretch) =>
             rMult := math.min(3.5, 2.0 + 0.5 * (3.0 - sAtr))
     rMult
 
-// slType: 0 = 17:00 open, 1 = Closer(17:00, C1), 2 = Further(17:15, C1)
-simMarket(bool waitOne, int slType, bool useStretch, float minSlAtr, bool useCut, int cutHr) =>
+pickStop(int slType, int dir, float ent, float c1W, float p1700, float p1715, bool v1700, bool v1715, float atr14) =>
+    float sl = p1700
+    if slType == 1
+        sl := v1700 ? (dir > 0 ? math.max(p1700, c1W) : math.min(p1700, c1W)) : c1W
+    else if slType == 2
+        sl := v1715 ? (dir > 0 ? math.min(p1715, c1W) : math.max(p1715, c1W)) : c1W
+    else if slType == 3
+        float b17 = v1700 ? p1700 : c1W
+        sl := (v1700 and not na(atr14) and atr14 > 0.0 and dir * (ent - b17) < 0.6 * atr14) ? (dir > 0 ? math.min(p1700, c1W) : math.max(p1700, c1W)) : b17
+    else if slType == 4
+        float c17 = v1700 ? (dir > 0 ? math.max(p1700, c1W) : math.min(p1700, c1W)) : c1W
+        sl := (v1700 and not na(atr14) and atr14 > 0.0 and dir * (ent - c17) < 0.6 * atr14) ? (dir > 0 ? math.min(p1700, c1W) : math.max(p1700, c1W)) : c17
+    sl
+
+// Combined closed + live Early Warning simulator (1 security call per market)
+simMarket(bool isCrypto, bool waitOne, int slType, bool useStretch, float minSlAtr, bool useCut, int cutHr) =>
     float atr14 = ta.atr(14)
+    float e15   = ta.ema(close, 50)
+    float e1h   = ta.ema(close, 200)
+    float e4h   = ta.ema(close, 800)
     int dow     = dayofweek(time, tzInput)
     bool vDay   = dow == dayofweek.sunday or (dow >= dayofweek.monday and dow <= dayofweek.thursday)
     bool inSess = not na(time(timeframe.period, sessInput, tzInput)) and vDay
@@ -62,47 +125,70 @@ simMarket(bool waitOne, int slType, bool useStretch, float minSlAtr, bool useCut
     var float  s1715L      = na
     var float  s1715H      = na
     var int    lastSigDate = na
-    var bool   trOpen      = false
-    var int    opDir       = 0
-    var float  opEnt       = na
-    var float  opSl        = na
-    var float  opTp        = na
-    var int    opDate      = na
-    var int    opTime      = na
-    var array<float> histR = array.new<float>()
 
-    int   evCode   = 0
-    int   evDir    = 0
-    float evEnt    = na
-    float evSl     = na
-    float evTp     = na
-    float evTpR    = na
-    float evGapAtr = na
+    var bool   bgOpen      = false
+    var int    bgDir       = 0
+    var float  bgEnt       = na
+    var float  bgSl        = na
+    var float  bgTp        = na
+    var int    bgDate      = na
+    var int    bgTime      = na
+
+    var bool   liveOpen    = false
+    var int    liveDir     = 0
+    var float  liveEnt     = na
+    var float  liveSl      = na
+    var float  liveTp      = na
+    var int    liveDate    = na
+    var int    liveTime    = na
+
+    var int    evTs        = na
+    var int    evType      = 0
+    var int    evDir       = 0
+    var float  evEnt       = na
+    var float  evSl        = na
+    var float  evTp        = na
+    var float  evTpR       = na
+    var float  evGapA      = na
+
+    var array<float> histR = array.new<float>()
+    var array<int>   histD = array.new<int>()
 
     if barstate.isconfirmed
-        if trOpen
-            float opRisk = math.abs(opEnt - opSl)
-            bool hitS = opDir > 0 ? low <= opSl : high >= opSl
-            bool hitT = opDir > 0 ? high >= opTp : low <= opTp
-            bool hitCut = useCut and ((cDKey > opDate and cHr >= cutHr) or (time_close - opTime >= 86400000))
-            bool hit48h = time_close - opTime >= 172800000
+        if bgOpen
+            float bgRisk = math.abs(bgEnt - bgSl)
+            bool hitS = bgDir > 0 ? low <= bgSl : high >= bgSl
+            bool hitT = bgDir > 0 ? high >= bgTp : low <= bgTp
+            bool hitCut = useCut and ((cDKey > bgDate and cHr >= cutHr) or (time_close - bgTime >= 86400000))
+            bool hit48h = time_close - bgTime >= 172800000
             if hitS or hitT or hitCut or hit48h
-                float exPx = hitS ? opSl : (hitT ? opTp : close)
-                float rawR = opRisk > 0.0 ? (opDir * (exPx - opEnt)) / opRisk : 0.0
-                float feeR = opRisk > 0.0 ? ((opEnt + exPx) * 0.0002) / opRisk : 0.0
-                float netR = rawR - feeR
+                float exPx = hitS ? bgSl : (hitT ? bgTp : close)
+                float netR = bgRisk > 0.0 ? ((bgDir * (exPx - bgEnt)) - (bgEnt + exPx) * 0.0002) / bgRisk : 0.0
                 histR.push(netR)
-                if histR.size() > 200
+                histD.push(bgDir)
+                if histR.size() > 20
                     histR.shift()
-                trOpen := false
-                if hitCut and not hitS and not hitT
-                    evCode   := 3
-                    evDir    := opDir
-                    evEnt    := opEnt
-                    evSl     := opSl
-                    evTp     := opTp
-                    evTpR    := netR
-                    evGapAtr := exPx
+                    histD.shift()
+                bgOpen := false
+
+        if liveOpen
+            float lRisk = math.abs(liveEnt - liveSl)
+            bool lHitS = liveDir > 0 ? low <= liveSl : high >= liveSl
+            bool lHitT = liveDir > 0 ? high >= liveTp : low <= liveTp
+            bool lHitCut = useCut and ((cDKey > liveDate and cHr >= cutHr) or (time_close - liveTime >= 86400000))
+            bool lHit48h = time_close - liveTime >= 172800000
+            if lHitS or lHitT or lHitCut or lHit48h
+                liveOpen := false
+                if lHitCut and not lHitS and not lHitT
+                    float exNet = lRisk > 0.0 ? ((liveDir * (close - liveEnt)) - (liveEnt + close) * 0.0002) / lRisk : 0.0
+                    evTs   := time_close
+                    evType := 3
+                    evDir  := liveDir
+                    evEnt  := close
+                    evSl   := float(cutHr)
+                    evTp   := liveTp
+                    evTpR  := exNet
+                    evGapA := close
 
         if inSess
             if na(sDate) or sDate != dKey
@@ -118,39 +204,51 @@ simMarket(bool waitOne, int slType, bool useStretch, float minSlAtr, bool useCut
                     s1715L := low
                     s1715H := high
 
-        bool alreadyToday = not na(lastSigDate) and lastSigDate == dKey
+    int nCl = histR.size()
+    float l10R = 0.0, float l5R = 0.0, float long10R = 0.0, float short10R = 0.0
+    int lStrk = 0
+    if nCl > 0
+        for k = math.max(0, nCl - 10) to nCl - 1
+            float rVal = histR.get(k)
+            l10R += rVal
+            if histD.get(k) > 0
+                long10R += rVal
+            else
+                short10R += rVal
+        for k = math.max(0, nCl - 5) to nCl - 1
+            l5R += histR.get(k)
+        for k = nCl - 1 to 0
+            if histR.get(k) <= 0.0
+                lStrk += 1
+            else
+                break
+
+    int domDir = (nCl >= 10 and long10R >= 5.0 and long10R >= short10R) ? 1 : ((nCl >= 10 and short10R >= 5.0) ? -1 : 0)
+    float domR = domDir == 1 ? long10R : (domDir == -1 ? short10R : math.max(long10R, short10R))
+    bool cOk   = domDir != 0 and domR <= 8.5 and l10R >= 0.0 and l5R > -2.5 and lStrk < 3
+
+    bool alreadyToday = not na(lastSigDate) and lastSigDate == dKey
+    if barstate.isconfirmed
         if bar_index >= 2 and inSess and inSess[1] and inSess[2] and sBars >= (waitOne ? 3 : 2) and not alreadyToday
             float minGap = 0.30 * nz(atr14, 0.0)
             int   cDir   = 0
-            float c1Wick = na
+            float c1W    = na
             float gW     = 0.0
             if low > high[2] and (low - high[2]) >= minGap
-                cDir   := 1
-                c1Wick := low[2]
-                gW     := low - high[2]
+                cDir := 1
+                c1W  := low[2]
+                gW   := low - high[2]
             else if high < low[2] and (low[2] - high) >= minGap
-                cDir   := -1
-                c1Wick := high[2]
-                gW     := low[2] - high
-
+                cDir := -1
+                c1W  := high[2]
+                gW   := low[2] - high
             if cDir != 0
                 float ent   = close
                 float p1700 = cDir > 0 ? openL : openH
                 float p1715 = cDir > 0 ? nz(s1715L, openL) : nz(s1715H, openH)
                 bool  v1700 = not na(p1700) and cDir * (ent - p1700) > 0
                 bool  v1715 = not na(p1715) and cDir * (ent - p1715) > 0
-                float slPx  = p1700
-                if slType == 1
-                    slPx := v1700 ? (cDir > 0 ? math.max(p1700, c1Wick) : math.min(p1700, c1Wick)) : c1Wick
-                else if slType == 2
-                    slPx := v1715 ? (cDir > 0 ? math.min(p1715, c1Wick) : math.max(p1715, c1Wick)) : c1Wick
-                else if slType == 3
-                    float b17 = v1700 ? p1700 : c1Wick
-                    slPx := (v1700 and not na(atr14) and atr14 > 0.0 and cDir * (ent - b17) < 0.6 * atr14) ? (cDir > 0 ? math.min(p1700, c1Wick) : math.max(p1700, c1Wick)) : b17
-                else if slType == 4
-                    float c17 = v1700 ? (cDir > 0 ? math.max(p1700, c1Wick) : math.min(p1700, c1Wick)) : c1Wick
-                    slPx := (v1700 and not na(atr14) and atr14 > 0.0 and cDir * (ent - c17) < 0.6 * atr14) ? (cDir > 0 ? math.min(p1700, c1Wick) : math.max(p1700, c1Wick)) : c17
-
+                float slPx  = pickStop(slType, cDir, ent, c1W, p1700, p1715, v1700, v1715, atr14)
                 float riskPts = cDir * (ent - slPx)
                 bool tooWide  = not na(atr14) and atr14 > 0.0 and riskPts > 4.0 * atr14
                 bool tooTight = minSlAtr > 0.0 and not na(atr14) and atr14 > 0.0 and riskPts < minSlAtr * atr14
@@ -159,370 +257,312 @@ simMarket(bool waitOne, int slType, bool useStretch, float minSlAtr, bool useCut
                     if not tooWide and not tooTight
                         float effR = calcTargetR(riskPts, atr14, useStretch)
                         float tpPx = ent + cDir * effR * riskPts
-                        trOpen   := true
-                        opDir    := cDir
-                        opEnt    := ent
-                        opSl     := slPx
-                        opTp     := tpPx
-                        opDate   := dKey
-                        opTime   := time_close
-                        evCode   := 2
-                        evDir    := cDir
-                        evEnt    := ent
-                        evSl     := slPx
-                        evTp     := tpPx
-                        evTpR    := effR
-                        evGapAtr := (not na(atr14) and atr14 > 0) ? gW / atr14 : na
-    else
-        int rtBars = (not na(sDate) and sDate == dKey) ? sBars + 1 : 0
-        bool alreadyTodayRt = not na(lastSigDate) and lastSigDate == dKey
-        if bar_index >= 2 and inSess and inSess[1] and inSess[2] and rtBars >= (waitOne ? 3 : 2) and not alreadyTodayRt
-            float minGap = 0.30 * nz(atr14, 0.0)
-            int   eDir   = 0
-            float eC1    = na
-            float eGW    = 0.0
-            if close[1] > high[2] and low > high[2] and (low - high[2]) >= minGap
-                eDir := 1
-                eC1  := low[2]
-                eGW  := low - high[2]
-            else if close[1] < low[2] and high < low[2] and (low[2] - high) >= minGap
-                eDir := -1
-                eC1  := high[2]
-                eGW  := low[2] - high
+                        bgOpen := true
+                        bgDir  := cDir
+                        bgEnt  := ent
+                        bgSl   := slPx
+                        bgTp   := tpPx
+                        bgDate := dKey
+                        bgTime := time_close
+                        int agree = (cDir > 0 ? (close > e15 ? 1 : 0) + (close > e1h ? 1 : 0) + (close > e4h ? 1 : 0) : (close < e15 ? 1 : 0) + (close < e1h ? 1 : 0) + (close < e4h ? 1 : 0))
+                        bool passGate = not isCrypto or (cOk and cDir == domDir and agree == 3)
+                        if passGate
+                            liveOpen := true
+                            liveDir  := cDir
+                            liveEnt  := ent
+                            liveSl   := slPx
+                            liveTp   := tpPx
+                            liveDate := dKey
+                            liveTime := time_close
+                            evTs   := time_close
+                            evType := 2
+                            evDir  := cDir
+                            evEnt  := ent
+                            evSl   := slPx
+                            evTp   := tpPx
+                            evTpR  := effR
+                            evGapA := (not na(atr14) and atr14 > 0) ? gW / atr14 : na
 
-            if eDir != 0
-                float eEnt   = close
-                float p1700  = eDir > 0 ? openL : openH
-                float p1715  = eDir > 0 ? nz(s1715L, openL) : nz(s1715H, openH)
-                bool  v1700  = not na(p1700) and eDir * (eEnt - p1700) > 0
-                bool  v1715  = not na(p1715) and eDir * (eEnt - p1715) > 0
-                float eSl    = p1700
-                if slType == 1
-                    eSl := v1700 ? (eDir > 0 ? math.max(p1700, eC1) : math.min(p1700, eC1)) : eC1
-                else if slType == 2
-                    eSl := v1715 ? (eDir > 0 ? math.min(p1715, eC1) : math.max(p1715, eC1)) : eC1
-                else if slType == 3
-                    float eb17 = v1700 ? p1700 : eC1
-                    eSl := (v1700 and not na(atr14) and atr14 > 0.0 and eDir * (eEnt - eb17) < 0.6 * atr14) ? (eDir > 0 ? math.min(p1700, eC1) : math.max(p1700, eC1)) : eb17
-                else if slType == 4
-                    float ec17 = v1700 ? (eDir > 0 ? math.max(p1700, eC1) : math.min(p1700, eC1)) : eC1
-                    eSl := (v1700 and not na(atr14) and atr14 > 0.0 and eDir * (eEnt - ec17) < 0.6 * atr14) ? (eDir > 0 ? math.min(p1700, eC1) : math.max(p1700, eC1)) : ec17
-                float eRisk = eDir * (eEnt - eSl)
-                bool eWide  = not na(atr14) and atr14 > 0.0 and eRisk > 4.0 * atr14
-                bool eTight = minSlAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk < minSlAtr * atr14
-                if not na(eRisk) and eRisk > 0 and not eWide and not eTight
-                    float eTpR = calcTargetR(eRisk, atr14, useStretch)
-                    evCode   := 1
-                    evDir    := eDir
-                    evEnt    := eEnt
-                    evSl     := eSl
-                    evTp     := eEnt + eDir * eTpR * eRisk
-                    evTpR    := eTpR
-                    evGapAtr := (not na(atr14) and atr14 > 0) ? eGW / atr14 : na
+    int   outTs   = evTs
+    int   outType = evType
+    int   outDir  = evDir
+    float outEnt  = evEnt
+    float outSl   = evSl
+    float outTp   = evTp
+    float outTpR  = evTpR
+    float outGapA = evGapA
 
-    int nClosed = histR.size()
-    float l10R  = 0.0
-    float l5R   = 0.0
-    int   lStrk = 0
-    if nClosed > 0
-        int s10 = math.max(0, nClosed - 10)
-        for k = s10 to nClosed - 1
-            l10R += histR.get(k)
-        int s5 = math.max(0, nClosed - 5)
-        for k = s5 to nClosed - 1
-            l5R += histR.get(k)
-        for k = nClosed - 1 to 0
-            if histR.get(k) <= 0.0
-                lStrk += 1
-            else
-                break
-
-    [time, l10R, l5R, float(lStrk), float(nClosed), float(evCode), float(evDir), evEnt, evSl, evTp, evTpR, evGapAtr]
-
-// Lightweight live intrabar Early Warning checker (called with lookahead_on)
-rtEarlyCheck(bool waitOne, int slType, bool useStretch, float minSlAtr) =>
-    float atr14 = ta.atr(14)
-    int dow     = dayofweek(time, tzInput)
-    bool vDay   = dow == dayofweek.sunday or (dow >= dayofweek.monday and dow <= dayofweek.thursday)
-    bool inSess = not na(time(timeframe.period, sessInput, tzInput)) and vDay
-    int dKey    = year(time, tzInput) * 10000 + month(time, tzInput) * 100 + dayofmonth(time, tzInput)
-
-    var int   rDate    = na
-    var int   rBars    = 0
-    var float rOpenL   = na
-    var float rOpenH   = na
-    var float r1715L   = na
-    var float r1715H   = na
-    var int   rDoneKey = na
-
-    if barstate.isconfirmed
-        if inSess
-            if na(rDate) or rDate != dKey
-                rDate  := dKey
-                rBars  := 0
-                rOpenL := low
-                rOpenH := high
-                r1715L := na
-                r1715H := na
-            else
-                rBars += 1
-                if rBars == 1
-                    r1715L := low
-                    r1715H := high
-        if bar_index >= 2 and inSess and inSess[1] and inSess[2] and rBars >= (waitOne ? 3 : 2) and rDoneKey != dKey
-            float minGap = 0.30 * nz(atr14, 0.0)
-            if (low > high[2] and (low - high[2]) >= minGap) or (high < low[2] and (low[2] - high) >= minGap)
-                rDoneKey := dKey
-
-    int   evRt = 0
-    int   dRt  = 0
-    float enRt = na
-    float slRt = na
-    float tpRt = na
-    float trRt = na
-    int curBars = (not na(rDate) and rDate == dKey) ? rBars + 1 : 0
-    if barstate.isrealtime and not barstate.isconfirmed and bar_index >= 2 and inSess and inSess[1] and inSess[2] and curBars >= (waitOne ? 3 : 2) and rDoneKey != dKey
+    int rtBars = (not na(sDate) and sDate == dKey) ? sBars + 1 : 0
+    if barstate.isrealtime and not barstate.isconfirmed and bar_index >= 2 and inSess and inSess[1] and inSess[2] and rtBars >= (waitOne ? 3 : 2) and not alreadyToday
         float minGap = 0.30 * nz(atr14, 0.0)
-        float c1W = na
+        int   eDir   = 0
+        float eC1    = na
+        float eGW    = 0.0
         if close[1] > high[2] and low > high[2] and (low - high[2]) >= minGap
-            dRt := 1
-            c1W := low[2]
+            eDir := 1
+            eC1  := low[2]
+            eGW  := low - high[2]
         else if close[1] < low[2] and high < low[2] and (low[2] - high) >= minGap
-            dRt := -1
-            c1W := high[2]
-        if dRt != 0
-            enRt := close
-            float p1700 = dRt > 0 ? rOpenL : rOpenH
-            float p1715 = dRt > 0 ? nz(r1715L, rOpenL) : nz(r1715H, rOpenH)
-            bool  v1700 = not na(p1700) and dRt * (enRt - p1700) > 0
-            bool  v1715 = not na(p1715) and dRt * (enRt - p1715) > 0
-            slRt := p1700
-            if slType == 1
-                slRt := v1700 ? (dRt > 0 ? math.max(p1700, c1W) : math.min(p1700, c1W)) : c1W
-            else if slType == 2
-                slRt := v1715 ? (dRt > 0 ? math.min(p1715, c1W) : math.max(p1715, c1W)) : c1W
-            else if slType == 3
-                float rb17 = v1700 ? p1700 : c1W
-                slRt := (v1700 and not na(atr14) and atr14 > 0.0 and dRt * (enRt - rb17) < 0.6 * atr14) ? (dRt > 0 ? math.min(p1700, c1W) : math.max(p1700, c1W)) : rb17
-            else if slType == 4
-                float rc17 = v1700 ? (dRt > 0 ? math.max(p1700, c1W) : math.min(p1700, c1W)) : c1W
-                slRt := (v1700 and not na(atr14) and atr14 > 0.0 and dRt * (enRt - rc17) < 0.6 * atr14) ? (dRt > 0 ? math.min(p1700, c1W) : math.max(p1700, c1W)) : rc17
-            float rPts = dRt * (enRt - slRt)
-            bool wide  = not na(atr14) and atr14 > 0.0 and rPts > 4.0 * atr14
-            bool tight = minSlAtr > 0.0 and not na(atr14) and atr14 > 0.0 and rPts < minSlAtr * atr14
-            if not na(rPts) and rPts > 0 and not wide and not tight
-                evRt := 1
-                trRt := calcTargetR(rPts, atr14, useStretch)
-                tpRt := enRt + dRt * trRt * rPts
+            eDir := -1
+            eC1  := high[2]
+            eGW  := low[2] - high
+        if eDir != 0
+            float eEnt  = close
+            float p1700 = eDir > 0 ? openL : openH
+            float p1715 = eDir > 0 ? nz(s1715L, openL) : nz(s1715H, openH)
+            bool  v1700 = not na(p1700) and eDir * (eEnt - p1700) > 0
+            bool  v1715 = not na(p1715) and eDir * (eEnt - p1715) > 0
+            float eSl   = pickStop(slType, eDir, eEnt, eC1, p1700, p1715, v1700, v1715, atr14)
+            float eRisk = eDir * (eEnt - eSl)
+            bool eWide  = not na(atr14) and atr14 > 0.0 and eRisk > 4.0 * atr14
+            bool eTight = minSlAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk < minSlAtr * atr14
+            if not na(eRisk) and eRisk > 0 and not eWide and not eTight
+                int eAgree = (eDir > 0 ? (close > e15 ? 1 : 0) + (close > e1h ? 1 : 0) + (close > e4h ? 1 : 0) : (close < e15 ? 1 : 0) + (close < e1h ? 1 : 0) + (close < e4h ? 1 : 0))
+                if not isCrypto or (cOk and eDir == domDir and eAgree == 3)
+                    float eTpR = calcTargetR(eRisk, atr14, useStretch)
+                    outTs   := time
+                    outType := 1
+                    outDir  := eDir
+                    outEnt  := eEnt
+                    outSl   := eSl
+                    outTp   := eEnt + eDir * eTpR * eRisk
+                    outTpR  := eTpR
+                    outGapA := (not na(atr14) and atr14 > 0) ? eGW / atr14 : na
 
-    [time, float(evRt), float(dRt), enRt, slRt, tpRt, trRt]
+    MktSnap.new(l10R, l5R, long10R, short10R, lStrk, nCl, liveOpen, outTs, outType, outDir, outEnt, outSl, outTp, outTpR, outGapA)
 
-// ----------------------- Fetch All 10 Pool Markets --------------------------
-[t1,  l10_1,  l5_1,  ls_1,  nc_1,  ev_1,  d_1,  en_1,  sl_1,  tp_1,  tr_1,  ga_1]  = request.security(sym1,  "15", simMarket(true,  1, true,  1.2, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t2,  l10_2,  l5_2,  ls_2,  nc_2,  ev_2,  d_2,  en_2,  sl_2,  tp_2,  tr_2,  ga_2]  = request.security(sym2,  "15", simMarket(true,  2, true,  1.2, false, 11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t3,  l10_3,  l5_3,  ls_3,  nc_3,  ev_3,  d_3,  en_3,  sl_3,  tp_3,  tr_3,  ga_3]  = request.security(sym3,  "15", simMarket(false, 3, true,  0.0, false, 11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t4,  l10_4,  l5_4,  ls_4,  nc_4,  ev_4,  d_4,  en_4,  sl_4,  tp_4,  tr_4,  ga_4]  = request.security(sym4,  "15", simMarket(false, 4, false, 0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t5,  l10_5,  l5_5,  ls_5,  nc_5,  ev_5,  d_5,  en_5,  sl_5,  tp_5,  tr_5,  ga_5]  = request.security(sym5,  "15", simMarket(false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t6,  l10_6,  l5_6,  ls_6,  nc_6,  ev_6,  d_6,  en_6,  sl_6,  tp_6,  tr_6,  ga_6]  = request.security(sym6,  "15", simMarket(false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t7,  l10_7,  l5_7,  ls_7,  nc_7,  ev_7,  d_7,  en_7,  sl_7,  tp_7,  tr_7,  ga_7]  = request.security(sym7,  "15", simMarket(false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t8,  l10_8,  l5_8,  ls_8,  nc_8,  ev_8,  d_8,  en_8,  sl_8,  tp_8,  tr_8,  ga_8]  = request.security(sym8,  "15", simMarket(false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t9,  l10_9,  l5_9,  ls_9,  nc_9,  ev_9,  d_9,  en_9,  sl_9,  tp_9,  tr_9,  ga_9]  = request.security(sym9,  "15", simMarket(false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t10, l10_10, l5_10, ls_10, nc_10, ev_10, d_10, en_10, sl_10, tp_10, tr_10, ga_10] = request.security(sym10, "15", simMarket(false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+// ----------------------- Fetch All 36 Pool Markets (36 <= 40 limit) ---------
+MktSnap m1  = request.security(sym1,  "15", simMarket(false, true,  1, true,  1.2, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m2  = request.security(sym2,  "15", simMarket(false, true,  2, true,  1.2, false, 11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m3  = request.security(sym3,  "15", simMarket(false, false, 3, true,  0.0, false, 11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m4  = request.security(sym4,  "15", simMarket(false, false, 4, false, 0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m5  = request.security(sym5,  "15", simMarket(false, false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m6  = request.security(sym6,  "15", simMarket(false, false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m7  = request.security(sym7,  "15", simMarket(false, false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m8  = request.security(sym8,  "15", simMarket(false, false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m9  = request.security(sym9,  "15", simMarket(false, false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m10 = request.security(sym10, "15", simMarket(false, false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m11 = request.security(sym11, "15", simMarket(false, false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m12 = request.security(sym12, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m13 = request.security(sym13, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m14 = request.security(sym14, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m15 = request.security(sym15, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m16 = request.security(sym16, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m17 = request.security(sym17, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m18 = request.security(sym18, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m19 = request.security(sym19, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m20 = request.security(sym20, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m21 = request.security(sym21, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m22 = request.security(sym22, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m23 = request.security(sym23, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m24 = request.security(sym24, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m25 = request.security(sym25, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m26 = request.security(sym26, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m27 = request.security(sym27, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m28 = request.security(sym28, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m29 = request.security(sym29, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m30 = request.security(sym30, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m31 = request.security(sym31, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m32 = request.security(sym32, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m33 = request.security(sym33, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m34 = request.security(sym34, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m35 = request.security(sym35, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+MktSnap m36 = request.security(sym36, "15", simMarket(true,  false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
 
-[rtT1,  rtEv1,  rtD1,  rtEn1,  rtSl1,  rtTp1,  rtTr1]  = request.security(sym1,  "15", rtEarlyCheck(true,  1, true,  1.2), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT2,  rtEv2,  rtD2,  rtEn2,  rtSl2,  rtTp2,  rtTr2]  = request.security(sym2,  "15", rtEarlyCheck(true,  2, true,  1.2), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT3,  rtEv3,  rtD3,  rtEn3,  rtSl3,  rtTp3,  rtTr3]  = request.security(sym3,  "15", rtEarlyCheck(false, 3, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT4,  rtEv4,  rtD4,  rtEn4,  rtSl4,  rtTp4,  rtTr4]  = request.security(sym4,  "15", rtEarlyCheck(false, 4, false, 0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT5,  rtEv5,  rtD5,  rtEn5,  rtSl5,  rtTp5,  rtTr5]  = request.security(sym5,  "15", rtEarlyCheck(false, 4, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT6,  rtEv6,  rtD6,  rtEn6,  rtSl6,  rtTp6,  rtTr6]  = request.security(sym6,  "15", rtEarlyCheck(false, 4, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT7,  rtEv7,  rtD7,  rtEn7,  rtSl7,  rtTp7,  rtTr7]  = request.security(sym7,  "15", rtEarlyCheck(false, 4, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT8,  rtEv8,  rtD8,  rtEn8,  rtSl8,  rtTp8,  rtTr8]  = request.security(sym8,  "15", rtEarlyCheck(false, 4, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT9,  rtEv9,  rtD9,  rtEn9,  rtSl9,  rtTp9,  rtTr9]  = request.security(sym9,  "15", rtEarlyCheck(false, 4, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT10, rtEv10, rtD10, rtEn10, rtSl10, rtTp10, rtTr10] = request.security(sym10, "15", rtEarlyCheck(false, 4, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+// ----------------------------- Pack & Rank 36 -------------------------------
+array<string>  mNames  = array.from("SILVER", "GOLD", "INTC", "CRWV", "NBIS", "GOOGL", "SNDK", "MU", "SKHY", "TSLA", "NVDA", "ETH", "BTC", "SOL", "XRP", "BNB", "ADA", "AVAX", "LINK", "SUI", "LTC", "DOT", "NEAR", "APT", "ARB", "OP", "AAVE", "UNI", "TRX", "HYPE", "BCH", "XLM", "ATOM", "INJ", "RENDER", "TAO")
+array<bool>    mCore   = array.from(true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false)
+array<bool>    mCrypto = array.from(false, false, false, false, false, false, false, false, false, false, false, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true)
+array<MktSnap> snaps   = array.from(m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35, m36)
 
-// ----------------------------- Pack Arrays ----------------------------------
-array<string> mNames  = array.from("SILVER", "GOLD", "INTC", "CRWV", "NBIS", "GOOGL", "SNDK", "MU", "SKHY", "ETH")
-array<bool>   mCore   = array.from(true, true, true, true, false, false, false, false, false, false)
-array<int>    mTime   = array.from(t1, t2, t3, t4, t5, t6, t7, t8, t9, t10)
-array<float>  mL10    = array.from(nz(l10_1, 0), nz(l10_2, 0), nz(l10_3, 0), nz(l10_4, 0), nz(l10_5, 0), nz(l10_6, 0), nz(l10_7, 0), nz(l10_8, 0), nz(l10_9, 0), nz(l10_10, 0))
-array<float>  mL5     = array.from(nz(l5_1, 0),  nz(l5_2, 0),  nz(l5_3, 0),  nz(l5_4, 0),  nz(l5_5, 0),  nz(l5_6, 0),  nz(l5_7, 0),  nz(l5_8, 0),  nz(l5_9, 0),  nz(l5_10, 0))
-array<int>    mLossS  = array.from(int(nz(ls_1, 0)), int(nz(ls_2, 0)), int(nz(ls_3, 0)), int(nz(ls_4, 0)), int(nz(ls_5, 0)), int(nz(ls_6, 0)), int(nz(ls_7, 0)), int(nz(ls_8, 0)), int(nz(ls_9, 0)), int(nz(ls_10, 0)))
-array<int>    mClosed = array.from(int(nz(nc_1, 0)), int(nz(nc_2, 0)), int(nz(nc_3, 0)), int(nz(nc_4, 0)), int(nz(nc_5, 0)), int(nz(nc_6, 0)), int(nz(nc_7, 0)), int(nz(nc_8, 0)), int(nz(nc_9, 0)), int(nz(nc_10, 0)))
-array<int>    mEv     = array.from(int(nz(ev_1, 0)), int(nz(ev_2, 0)), int(nz(ev_3, 0)), int(nz(ev_4, 0)), int(nz(ev_5, 0)), int(nz(ev_6, 0)), int(nz(ev_7, 0)), int(nz(ev_8, 0)), int(nz(ev_9, 0)), int(nz(ev_10, 0)))
-array<int>    mDir    = array.from(int(nz(d_1, 0)),  int(nz(d_2, 0)),  int(nz(d_3, 0)),  int(nz(d_4, 0)),  int(nz(d_5, 0)),  int(nz(d_6, 0)),  int(nz(d_7, 0)),  int(nz(d_8, 0)),  int(nz(d_9, 0)),  int(nz(d_10, 0)))
-array<float>  mEnt    = array.from(en_1, en_2, en_3, en_4, en_5, en_6, en_7, en_8, en_9, en_10)
-array<float>  mSl     = array.from(sl_1, sl_2, sl_3, sl_4, sl_5, sl_6, sl_7, sl_8, sl_9, sl_10)
-array<float>  mTp     = array.from(tp_1, tp_2, tp_3, tp_4, tp_5, tp_6, tp_7, tp_8, tp_9, tp_10)
-array<float>  mTpR    = array.from(tr_1, tr_2, tr_3, tr_4, tr_5, tr_6, tr_7, tr_8, tr_9, tr_10)
-array<float>  mGapA   = array.from(ga_1, ga_2, ga_3, ga_4, ga_5, ga_6, ga_7, ga_8, ga_9, ga_10)
-array<int>    rtTime  = array.from(rtT1, rtT2, rtT3, rtT4, rtT5, rtT6, rtT7, rtT8, rtT9, rtT10)
-array<int>    rtEv    = array.from(int(nz(rtEv1, 0)), int(nz(rtEv2, 0)), int(nz(rtEv3, 0)), int(nz(rtEv4, 0)), int(nz(rtEv5, 0)), int(nz(rtEv6, 0)), int(nz(rtEv7, 0)), int(nz(rtEv8, 0)), int(nz(rtEv9, 0)), int(nz(rtEv10, 0)))
-array<int>    rtDir   = array.from(int(nz(rtD1, 0)), int(nz(rtD2, 0)), int(nz(rtD3, 0)), int(nz(rtD4, 0)), int(nz(rtD5, 0)), int(nz(rtD6, 0)), int(nz(rtD7, 0)), int(nz(rtD8, 0)), int(nz(rtD9, 0)), int(nz(rtD10, 0)))
-array<float>  rtEnt   = array.from(rtEn1, rtEn2, rtEn3, rtEn4, rtEn5, rtEn6, rtEn7, rtEn8, rtEn9, rtEn10)
-array<float>  rtSl    = array.from(rtSl1, rtSl2, rtSl3, rtSl4, rtSl5, rtSl6, rtSl7, rtSl8, rtSl9, rtSl10)
-array<float>  rtTp    = array.from(rtTp1, rtTp2, rtTp3, rtTp4, rtTp5, rtTp6, rtTp7, rtTp8, rtTp9, rtTp10)
-array<float>  rtTpR   = array.from(rtTr1, rtTr2, rtTr3, rtTr4, rtTr5, rtTr6, rtTr7, rtTr8, rtTr9, rtTr10)
+int coreHealthy = 0
+for i = 0 to 3
+    MktSnap s = snaps.get(i)
+    float l10 = nz(s.l10R, 0), float l5 = nz(s.l5R, 0), int ls = nz(s.lStrk, 0)
+    if l10 >= 0.0 and l5 > -2.5 and ls < 4
+        coreHealthy += 1
 
-// ----------------------- Eligibility & Top-4 Ranking ------------------------
-array<bool>  isEligible = array.new<bool>(10, false)
-array<bool>  isHeater   = array.new<bool>(10, false)
-array<bool>  isCold     = array.new<bool>(10, false)
-array<bool>  isCooling  = array.new<bool>(10, false)
-array<float> effScore   = array.new<float>(10, -999.0)
+array<bool>  isEligible = array.new<bool>(36, false)
+array<bool>  isHeater   = array.new<bool>(36, false)
+array<bool>  isCooling  = array.new<bool>(36, false)
+array<bool>  isCold     = array.new<bool>(36, false)
+array<int>   cDomDir    = array.new<int>(36, 0)
+array<float> cDomR      = array.new<float>(36, 0.0)
+array<float> effScore   = array.new<float>(36, -999.0)
 
-int coreHealthyCnt = 0
-for i = 0 to 9
-    float l10  = mL10.get(i)
-    float l5   = mL5.get(i)
-    int   ls   = mLossS.get(i)
-    int   nc   = mClosed.get(i)
-    bool  core = mCore.get(i)
-    bool  cold = nc >= 3 and (l10 <= -4.0 or ls >= 5)
-    bool  cool = not cold and nc >= 3 and (l5 <= -2.5 or l10 < 0.0 or ls == 4)
-    bool  heat = not cold and not cool and l10 >= backupMinHeaterR
-    isCold.set(i, cold)
-    isCooling.set(i, cool)
-    isHeater.set(i, heat)
-    bool healthy = nc >= 1 and not cold and not cool
-    if core and healthy
-        coreHealthyCnt += 1
+for i = 0 to 35
+    MktSnap s = snaps.get(i)
+    float l10 = nz(s.l10R, 0), float l5 = nz(s.l5R, 0), int ls = nz(s.lStrk, 0)
+    float lg10 = nz(s.long10R, 0), float sh10 = nz(s.short10R, 0)
+    int nc = nz(s.nClosed, 0)
+    bool isCr = mCrypto.get(i)
+    bool isCo = mCore.get(i)
+    if isCr
+        int dd = (nc >= 10 and lg10 >= 5.0 and lg10 >= sh10) ? 1 : ((nc >= 10 and sh10 >= 5.0) ? -1 : 0)
+        float dr = dd == 1 ? lg10 : (dd == -1 ? sh10 : math.max(lg10, sh10))
+        cDomDir.set(i, dd)
+        cDomR.set(i, dr)
+        bool cold = l10 <= -4.0 or ls >= 5
+        bool cool = not cold and (l5 <= -2.5 or ls >= 3 or (dd != 0 and dr > 8.5))
+        bool elig = dd != 0 and dr <= 8.5 and l10 >= 0.0 and l5 > -2.5 and ls < 3
+        isCold.set(i, cold)
+        isCooling.set(i, cool)
+        isHeater.set(i, elig)
+        isEligible.set(i, elig)
+        effScore.set(i, elig ? dr : (dr - 100.0))
+    else
+        bool cold = l10 <= -4.0 or ls >= 5
+        bool cool = not cold and (l5 <= -2.5 or l10 < 0.0 or ls >= 3)
+        bool heat = not cold and not cool and l10 >= stockMinHeaterR
+        bool elig = not cold and not cool and (isCo or heat or coreHealthy < maxSlots)
+        isCold.set(i, cold)
+        isCooling.set(i, cool)
+        isHeater.set(i, heat)
+        isEligible.set(i, elig)
+        effScore.set(i, elig ? (l10 + (isCo ? coreBonusR : 0.0)) : (l10 - 100.0))
 
-for i = 0 to 9
-    float l10  = mL10.get(i)
-    bool  core = mCore.get(i)
-    bool  cold = isCold.get(i)
-    bool  cool = isCooling.get(i)
-    bool  heat = isHeater.get(i)
-    bool  elig = mClosed.get(i) >= 1 and not cold and not cool and (core or heat or coreHealthyCnt < maxSlots)
-    isEligible.set(i, elig)
-    effScore.set(i, elig ? (l10 + (core ? coreBonusR : 0.0)) : (l10 - 100.0))
-
-// Sort indices 0..9 descending by effScore
-array<int> rankOrder = array.from(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
-for a = 0 to 8
-    for b = a + 1 to 9
+array<int> rankOrder = array.new<int>(36, 0)
+for i = 0 to 35
+    rankOrder.set(i, i)
+for a = 0 to 34
+    for b = a + 1 to 35
         int ia = rankOrder.get(a)
         int ib = rankOrder.get(b)
         if effScore.get(ib) > effScore.get(ia)
             rankOrder.set(a, ib)
             rankOrder.set(b, ia)
 
-array<bool> isActive   = array.new<bool>(10, false)
-array<int>  rosterRank = array.new<int>(10, 0)
+array<bool> isActive   = array.new<bool>(36, false)
+array<int>  rosterRank = array.new<int>(36, 0)
 string      curRoster  = ""
 int         slotsTaken = 0
-for r = 0 to 9
+for r = 0 to 35
     int idx = rankOrder.get(r)
     if isEligible.get(idx) and slotsTaken < maxSlots
         slotsTaken += 1
         isActive.set(idx, true)
         rosterRank.set(idx, slotsTaken)
-        curRoster += (curRoster == "" ? "" : ", ") + "#" + str.tostring(slotsTaken) + " " + mNames.get(idx) + " (" + (mL10.get(idx) >= 0 ? "+" : "") + str.tostring(mL10.get(idx), "#.#") + "R)"
+        string dTag = mCrypto.get(idx) ? (cDomDir.get(idx) > 0 ? " LONGS" : " SHORTS") : ""
+        float  scR  = mCrypto.get(idx) ? cDomR.get(idx) : nz(snaps.get(idx).l10R, 0)
+        curRoster += (curRoster == "" ? "" : ", ") + "#" + str.tostring(slotsTaken) + " " + mNames.get(idx) + dTag + " (" + (scR >= 0 ? "+" : "") + str.tostring(scR, "#.#") + "R)"
 
 // ----------------------------- Master Alert Engine --------------------------
-var bool        prevActiveInit = false
-var array<bool> prevActive     = array.new<bool>(10, false)
-var array<bool> activeTrade = array.new<bool>(10, false)
-varip array<int> lastConfTs  = array.new<int>(10, 0)
-varip array<int> lastExitTs  = array.new<int>(10, 0)
-varip array<int> lastEarlyTs = array.new<int>(10, 0)
+var bool         prevActiveInit = false
+var array<bool>  prevActive     = array.new<bool>(36, false)
+var array<bool>  activeTrade    = array.new<bool>(36, false)
+varip array<int> lastConfTs     = array.new<int>(36, 0)
+varip array<int> lastExitTs     = array.new<int>(36, 0)
+varip array<int> lastEarlyTs    = array.new<int>(36, 0)
 
 if barstate.ishistory
-    for i = 0 to 9
-        int mt = mTime.get(i)
+    for i = 0 to 35
+        MktSnap s = snaps.get(i)
+        int mt = s.evTs
+        int ev = nz(s.evType, 0)
         if not na(mt)
-            if mEv.get(i) == 2 and mt > lastConfTs.get(i)
+            if ev == 2 and mt > lastConfTs.get(i)
                 lastConfTs.set(i, mt)
-            if mEv.get(i) == 3 and mt > lastExitTs.get(i)
+            if ev == 3 and mt > lastExitTs.get(i)
                 lastExitTs.set(i, mt)
-        int rtT = rtTime.get(i)
-        if not na(rtT) and rtT > lastEarlyTs.get(i)
-            lastEarlyTs.set(i, rtT)
+        if isActive.get(i) and nz(s.trOpenNow, false)
+            activeTrade.set(i, true)
+        else if not nz(s.trOpenNow, false)
+            activeTrade.set(i, false)
 
 if barstate.isrealtime
-    for i = 0 to 9
-        int mt = mTime.get(i)
-        int ev = mEv.get(i)
-        if ev == 2 and not na(mt) and mt > lastConfTs.get(i)
+    for i = 0 to 35
+        MktSnap s = snaps.get(i)
+        int mt = s.evTs
+        int ev = nz(s.evType, 0)
+        if ev == 1 and isActive.get(i) and not na(mt) and mt > lastEarlyTs.get(i) and (timenow - mt) <= 1200000
+            lastEarlyTs.set(i, mt)
+            int rk = rosterRank.get(i)
+            string dirStr = s.evDir > 0 ? "LONG" : "SHORT"
+            float  hVal   = mCrypto.get(i) ? cDomR.get(i) : nz(s.l10R, 0)
+            string hTag   = (hVal >= 0 ? "+" : "") + str.tostring(hVal, "#.#") + "R"
+            string eMsg   = str.format(
+                 "EARLY WARNING (UNCONFIRMED) Top-{0} {1} {2} (Heater {3})\nWait for 15m close · Est. Entry {4}  Stop {5}  Target {6} ({7}R)",
+                 str.tostring(rk), dirStr, mNames.get(i), hTag,
+                 str.tostring(s.evEnt), str.tostring(s.evSl),
+                 str.tostring(s.evTp), str.tostring(s.evTpR, "#.##"))
+            alert(eMsg, alert.freq_all)
+        else if ev == 2 and not na(mt) and mt > lastConfTs.get(i)
             lastConfTs.set(i, mt)
             if mt > lastEarlyTs.get(i)
                 lastEarlyTs.set(i, mt)
             if isActive.get(i) and (timenow - mt) <= 2700000
                 activeTrade.set(i, true)
                 int rk = rosterRank.get(i)
-                string dirStr = mDir.get(i) > 0 ? "LONG" : "SHORT"
-                string hTag   = (mL10.get(i) >= 0 ? "+" : "") + str.tostring(mL10.get(i), "#.#") + "R"
+                string dirStr = s.evDir > 0 ? "LONG" : "SHORT"
+                float  hVal   = mCrypto.get(i) ? cDomR.get(i) : nz(s.l10R, 0)
+                string hTag   = (hVal >= 0 ? "+" : "") + str.tostring(hVal, "#.#") + "R"
                 string cMsg   = str.format(
                      "CONFIRMED Top-{0} {1} {2} (Roster #{0} · Heater {3})\nEntry {4}  Stop {5}  Target {6} ({7}R)\nGap {8} ATR - enter now on next candle open",
                      str.tostring(rk), dirStr, mNames.get(i), hTag,
-                     str.tostring(mEnt.get(i)), str.tostring(mSl.get(i)),
-                     str.tostring(mTp.get(i)), str.tostring(mTpR.get(i), "#.##"),
-                     na(mGapA.get(i)) ? "n/a" : str.tostring(mGapA.get(i), "#.##"))
+                     str.tostring(s.evEnt), str.tostring(s.evSl),
+                     str.tostring(s.evTp), str.tostring(s.evTpR, "#.##"),
+                     na(s.evGapA) ? "n/a" : str.tostring(s.evGapA, "#.##"))
                 alert(cMsg, alert.freq_all)
         else if ev == 3 and not na(mt) and mt > lastExitTs.get(i)
             lastExitTs.set(i, mt)
             if (isActive.get(i) or activeTrade.get(i)) and (timenow - mt) <= 2700000
                 activeTrade.set(i, false)
-                string dirStr = mDir.get(i) > 0 ? "LONG" : "SHORT"
+                int cutH = int(nz(s.evSl, 11))
+                string cutLbl = (cutH < 10 ? "0" : "") + str.tostring(cutH) + ":00"
+                string dirStr = s.evDir > 0 ? "LONG" : "SHORT"
                 string tMsg   = str.format(
-                     "TIME EXIT (11:00) Top-4 {0} {1}\nClose trade now at {2} ({3}R)",
-                     dirStr, mNames.get(i),
-                     str.tostring(mGapA.get(i)),
-                     (mTpR.get(i) >= 0 ? "+" : "") + str.tostring(mTpR.get(i), "#.##"))
+                     "TIME EXIT ({0}) Top-4 {1} {2}\nClose trade now at {3} ({4}R)",
+                     cutLbl, dirStr, mNames.get(i),
+                     str.tostring(s.evEnt),
+                     (s.evTpR >= 0 ? "+" : "") + str.tostring(s.evTpR, "#.##"))
                 alert(tMsg, alert.freq_all)
-
-        int rtT = rtTime.get(i)
-        if isActive.get(i) and rtEv.get(i) == 1 and not na(rtT) and rtT > lastEarlyTs.get(i) and (timenow - rtT) <= 1200000
-            lastEarlyTs.set(i, rtT)
-            int rk = rosterRank.get(i)
-            string dirStr = rtDir.get(i) > 0 ? "LONG" : "SHORT"
-            string hTag   = (mL10.get(i) >= 0 ? "+" : "") + str.tostring(mL10.get(i), "#.#") + "R"
-            string eMsg   = str.format(
-                 "EARLY WARNING (UNCONFIRMED) Top-{0} {1} {2} (Heater {3})\nWait for 15m close · Est. Entry {4}  Stop {5}  Target {6} ({7}R)",
-                 str.tostring(rk), dirStr, mNames.get(i), hTag,
-                 str.tostring(rtEnt.get(i)), str.tostring(rtSl.get(i)),
-                 str.tostring(rtTp.get(i)), str.tostring(rtTpR.get(i), "#.##"))
-            alert(eMsg, alert.freq_all)
 
 if barstate.isconfirmed
     if barstate.isrealtime and prevActiveInit
         string enteredStr = ""
         string exitedStr  = ""
-        for i = 0 to 9
+        for i = 0 to 35
             bool nowAct = isActive.get(i)
             bool wasAct = prevActive.get(i)
             if nowAct and not wasAct
-                enteredStr += (enteredStr == "" ? "" : ", ") + mNames.get(i)
+                string dSuffix = mCrypto.get(i) ? (cDomDir.get(i) > 0 ? " (LONGS)" : " (SHORTS)") : ""
+                enteredStr += (enteredStr == "" ? "" : ", ") + mNames.get(i) + dSuffix
             else if wasAct and not nowAct
                 exitedStr  += (exitedStr == "" ? "" : ", ") + mNames.get(i)
         if enteredStr != ""
             string swapHdr = "NEW TOP-4 ROTATION -> IN: " + enteredStr + (exitedStr != "" ? " (OUT: " + exitedStr + ")" : "")
             alert(swapHdr + "\nActive Top 4: " + curRoster, alert.freq_all)
-    for i = 0 to 9
+    for i = 0 to 35
         prevActive.set(i, isActive.get(i))
     prevActiveInit := true
 
 // ----------------------- Bottom-Right Roster Table --------------------------
-var table rTbl = table.new(position.bottom_right, 4, 11,
+var table rTbl = table.new(position.bottom_right, 4, 12,
      bgcolor=color.new(color.black, 18), border_color=color.new(color.gray, 55), border_width=1)
 
 if barstate.islast and showRosterTbl
-    table.cell(rTbl, 0, 0, "Top-4 Rotator", text_color=color.white, text_size=size.small)
-    table.cell(rTbl, 1, 0, "Market",        text_color=color.white, text_size=size.small)
-    table.cell(rTbl, 2, 0, "Last 10 / 5",   text_color=color.white, text_size=size.small)
-    table.cell(rTbl, 3, 0, "Streak",        text_color=color.white, text_size=size.small)
-    for r = 0 to 9
+    table.cell(rTbl, 0, 0, "Top-4 Rotator (36)", text_color=color.white, text_size=size.small)
+    table.cell(rTbl, 1, 0, "Market",             text_color=color.white, text_size=size.small)
+    table.cell(rTbl, 2, 0, "Score / L5",         text_color=color.white, text_size=size.small)
+    table.cell(rTbl, 3, 0, "Streak",             text_color=color.white, text_size=size.small)
+    for r = 0 to 10
         int row = r + 1
         int idx = rankOrder.get(r)
+        MktSnap s = snaps.get(idx)
         bool act  = isActive.get(idx)
         bool heat = isHeater.get(idx)
         bool cool = isCooling.get(idx)
         bool cold = isCold.get(idx)
+        bool isCr = mCrypto.get(idx)
         string stLbl = act ? ("ACTIVE #" + str.tostring(rosterRank.get(idx))) : (cold ? "ICE COLD" : (cool ? "COOLING" : (heat ? "HEATER BENCH" : "ON DECK")))
         color  stCol = act ? (heat ? color.lime : color.aqua) : (cold ? color.red : (cool ? color.orange : (heat ? color.green : color.silver)))
-        string lStr  = (mL10.get(idx) >= 0 ? "+" : "") + str.tostring(mL10.get(idx), "#.#") + "R / " + (mL5.get(idx) >= 0 ? "+" : "") + str.tostring(mL5.get(idx), "#.#") + "R"
-        string skStr = mLossS.get(idx) > 0 ? (str.tostring(mLossS.get(idx)) + "L") : "OK"
+        string dirBadge = isCr and cDomDir.get(idx) != 0 ? (cDomDir.get(idx) > 0 ? " (L)" : " (S)") : ""
+        float  scVal = isCr ? cDomR.get(idx) : nz(s.l10R, 0)
+        float  l5Val = nz(s.l5R, 0)
+        int    lsVal = nz(s.lStrk, 0)
+        string lStr  = (scVal >= 0 ? "+" : "") + str.tostring(scVal, "#.#") + "R" + (isCr and cDomDir.get(idx) != 0 ? (cDomDir.get(idx) > 0 ? "L" : "S") : "") + " / " + (l5Val >= 0 ? "+" : "") + str.tostring(l5Val, "#.#") + "R"
+        string skStr = lsVal > 0 ? (str.tostring(lsVal) + "L") : "OK"
         table.cell(rTbl, 0, row, stLbl, text_color=stCol, text_size=size.tiny)
-        table.cell(rTbl, 1, row, mNames.get(idx) + (mCore.get(idx) ? "" : "*"), text_color=color.white, text_size=size.tiny)
-        table.cell(rTbl, 2, row, lStr, text_color=mL10.get(idx) >= 0 ? color.lime : color.red, text_size=size.tiny)
-        table.cell(rTbl, 3, row, skStr, text_color=mLossS.get(idx) >= 3 ? color.orange : color.silver, text_size=size.tiny)
+        table.cell(rTbl, 1, row, mNames.get(idx) + (mCore.get(idx) ? "" : "*") + dirBadge, text_color=color.white, text_size=size.tiny)
+        table.cell(rTbl, 2, row, lStr, text_color=scVal >= 0 ? color.lime : color.red, text_size=size.tiny)
+        table.cell(rTbl, 3, row, skStr, text_color=lsVal >= 3 ? color.orange : color.silver, text_size=size.tiny)

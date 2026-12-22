@@ -66,6 +66,7 @@ useCutoff    = input.bool(true, "Morning time exit if TP/SL not hit", group=grpT
 cutoffHour   = input.int(11, "Morning cutoff hour (session TZ)", minval=0, maxval=16, group=grpTrade)
 onlyFirst    = input.bool(true, "Only first signal per session", group=grpTrade)
 earlyWarn    = input.bool(true, "Early warning alert (intrabar while Candle 3 forms)", group=grpTrade)
+cryptoHeaterGate = input.bool(true, "Crypto Auto: only signal on One-Way +5..8.5R Heater + 3/3 EMA50", group=grpTrade)
 
 grpDisplay = "Display"
 showAgree    = input.bool(true, "Show EMA50 agreement (log only)", group=grpDisplay)
@@ -77,24 +78,27 @@ extendBars   = input.int(48, "Extend FVG box & lines (bars)", minval=1, maxval=5
 
 // ----------------------- Effective Per-Ticker Rules -------------------------
 string tkrUpper     = str.upper(syminfo.ticker)
+string pfxUpper     = str.upper(syminfo.prefix)
 bool   isSilverAuto = str.contains(tkrUpper, "SILVER") or tkrUpper == "XAGUSD"
 bool   isGoldAuto   = str.contains(tkrUpper, "GOLD")   or tkrUpper == "XAUUSD"
 bool   isMetalAuto  = isSilverAuto or isGoldAuto
 bool   isIntcAuto   = str.contains(tkrUpper, "INTC")
 bool   isCrwvAuto   = str.contains(tkrUpper, "CRWV")
-bool   isBackupAuto = str.contains(tkrUpper, "NBIS") or str.contains(tkrUpper, "GOOGL") or str.contains(tkrUpper, "SNDK") or str.contains(tkrUpper, "MU") or str.contains(tkrUpper, "SKHY") or str.contains(tkrUpper, "ETH")
-bool   useAuto      = rulePreset == "Auto by ticker (INTC / CRWV / SILVER / GOLD)" and (isMetalAuto or isIntcAuto or isCrwvAuto or isBackupAuto)
+bool   isRwaOther   = pfxUpper == "HIP3XYZ" and (str.contains(tkrUpper, "COPPER") or tkrUpper == "CLUSDC.P" or str.contains(tkrUpper, "BRENTOIL") or str.contains(tkrUpper, "NATGAS") or str.contains(tkrUpper, "SP500") or str.contains(tkrUpper, "XYZ100"))
+bool   isStockAuto  = pfxUpper == "HIP3XYZ" and not isMetalAuto and not isIntcAuto and not isCrwvAuto and not isRwaOther
+bool   isCryptoAuto = pfxUpper != "HIP3XYZ" and not isMetalAuto and (syminfo.type == "crypto" or str.contains(tkrUpper, "USDT"))
+bool   useAuto      = rulePreset == "Auto by ticker (INTC / CRWV / SILVER / GOLD)" and (isMetalAuto or isIntcAuto or isCrwvAuto or isRwaOther or isStockAuto or isCryptoAuto)
 
-bool   effWaitOneBar = useAuto ? isMetalAuto : waitOneBar
+bool   effWaitOneBar = useAuto ? (isMetalAuto or isRwaOther) : waitOneBar
 string effStopMode   = useAuto ? (
-     isSilverAuto ? "Closer of (17:00 vs FVG C1)" :
-     isGoldAuto   ? "Further of (17:15 vs FVG C1)" :
-     (isCrwvAuto or isBackupAuto) ? "Closer(17:00,C1) (>=0.6 ATR)" :
-                    "17:00 open (C1 if <0.6 ATR)") : stopMode
-bool   effUseStretch = useAuto ? (isMetalAuto or isIntcAuto or isBackupAuto) : useTightStretch
-float  effMinStopAtr = useAuto ? (isMetalAuto ? 1.2 : 0.0) : minStopAtr
+     (isSilverAuto or isRwaOther)     ? "Closer of (17:00 vs FVG C1)" :
+     isGoldAuto                       ? "Further of (17:15 vs FVG C1)" :
+     (isCrwvAuto or isStockAuto or isCryptoAuto) ? "Closer(17:00,C1) (>=0.6 ATR)" :
+                                        "17:00 open (C1 if <0.6 ATR)") : stopMode
+bool   effUseStretch = useAuto ? not isCrwvAuto : useTightStretch
+float  effMinStopAtr = useAuto ? ((isMetalAuto or isRwaOther) ? 1.2 : 0.0) : minStopAtr
 float  effMaxStopAtr = useAuto ? 4.0 : maxStopAtr
-bool   effUseCutoff  = useAuto ? (isSilverAuto or isCrwvAuto or isBackupAuto) : useCutoff
+bool   effUseCutoff  = useAuto ? (not isGoldAuto and not isIntcAuto) : useCutoff
 int    effCutoffHour = useAuto ? 11 : cutoffHour
 
 // ----------------------------- Global Series --------------------------------
@@ -205,6 +209,40 @@ var float  openTarget     = na
 var int    openDateKey    = na
 var int    openSignalTime = na
 
+var bool   bgOpen         = false
+var int    bgDir          = 0
+var float  bgEnt          = na
+var float  bgSl           = na
+var float  bgTp           = na
+var int    bgDate         = na
+var int    bgTime         = na
+var array<float> cHistR   = array.new<float>()
+var array<int>   cHistD   = array.new<int>()
+
+calcCryptoGate() =>
+    int cN = cHistR.size()
+    float cL10 = 0.0, float cL5 = 0.0, float cLong10 = 0.0, float cShort10 = 0.0
+    int cLossS = 0
+    if cN > 0
+        for idx = math.max(0, cN - 10) to cN - 1
+            float r = cHistR.get(idx)
+            cL10 += r
+            if cHistD.get(idx) > 0
+                cLong10 += r
+            else
+                cShort10 += r
+        for idx = math.max(0, cN - 5) to cN - 1
+            cL5 += cHistR.get(idx)
+        for idx = cN - 1 to 0
+            if cHistR.get(idx) <= 0.0
+                cLossS += 1
+            else
+                break
+    int cDomDir = (cN >= 10 and cLong10 >= 5.0 and cLong10 >= cShort10) ? 1 : ((cN >= 10 and cShort10 >= 5.0) ? -1 : 0)
+    float cDomR = cDomDir == 1 ? cLong10 : (cDomDir == -1 ? cShort10 : math.max(cLong10, cShort10))
+    bool cGateOk = cDomDir != 0 and cDomR <= 8.5 and cL10 >= 0.0 and cL5 > -2.5 and cLossS < 3
+    [cGateOk, cDomDir, cDomR, cLong10, cShort10]
+
 var table tbl = table.new(position.top_right, 2, 12,
      bgcolor=color.new(color.black, 20), border_color=color.new(color.gray, 50), border_width=1)
 
@@ -214,6 +252,22 @@ varip int earlyAlertBar = na
 
 // --------------------- Stage 2: CONFIRMED (Candle 3 close) ------------------
 if is15m and barstate.isconfirmed
+    if bgOpen
+        float bgRisk = math.abs(bgEnt - bgSl)
+        bool bHitS = bgDir > 0 ? low <= bgSl : high >= bgSl
+        bool bHitT = bgDir > 0 ? high >= bgTp : low <= bgTp
+        bool bHitCut = effUseCutoff and ((closeDateKey > bgDate and closeHour >= effCutoffHour) or (time_close - bgTime >= 86400000))
+        bool bHit48h = time_close - bgTime >= 172800000
+        if bHitS or bHitT or bHitCut or bHit48h
+            float bEx = bHitS ? bgSl : (bHitT ? bgTp : close)
+            float bNetR = bgRisk > 0.0 ? ((bgDir * (bEx - bgEnt)) - (bgEnt + bEx) * 0.0002) / bgRisk : 0.0
+            cHistR.push(bNetR)
+            cHistD.push(bgDir)
+            if cHistR.size() > 20
+                cHistR.shift()
+                cHistD.shift()
+            bgOpen := false
+
     if tradeOpen
         bool hitS = openDir > 0 ? low <= openStop : high >= openStop
         bool hitT = openDir > 0 ? high >= openTarget : low <= openTarget
@@ -310,75 +364,90 @@ if is15m and barstate.isconfirmed
                     agree += (candDir > 0 ? close > ema1h : close < ema1h) ? 1 : 0
                     agree += (candDir > 0 ? close > ema4h : close < ema4h) ? 1 : 0
 
-                    lastDir    := candDir
-                    lastEntry  := entry
-                    lastStop   := stop
-                    lastTarget := target
-                    lastTpR    := effTpR
-                    lastAgree  := agree
-                    lastGapPts := gapWidth
-                    lastGapAtr := gapAtr
-                    lastWhen   := str.format_time(time, "yyyy-MM-dd HH:mm", tzInput)
+                    [cGateOk, cDomDir, cDomR, _cL10, _cS10] = calcCryptoGate()
+                    bgOpen := true
+                    bgDir  := candDir
+                    bgEnt  := entry
+                    bgSl   := stop
+                    bgTp   := target
+                    bgDate := dateKey
+                    bgTime := time_close
 
-                    tradeOpen      := true
-                    openDir        := candDir
-                    openEntry      := entry
-                    openStop       := stop
-                    openTarget     := target
-                    openDateKey    := dateKey
-                    openSignalTime := time_close
+                    bool useCryptoGate = useAuto and isCryptoAuto and cryptoHeaterGate
+                    bool passCrypto    = not useCryptoGate or (cGateOk and candDir == cDomDir and agree == 3)
 
-                    longSignal  := candDir > 0
-                    shortSignal := candDir < 0
+                    if not passCrypto
+                        lastSkippedDate := dateKey
+                    else
+                        lastDir    := candDir
+                        lastEntry  := entry
+                        lastStop   := stop
+                        lastTarget := target
+                        lastTpR    := effTpR
+                        lastAgree  := agree
+                        lastGapPts := gapWidth
+                        lastGapAtr := gapAtr
+                        lastWhen   := str.format_time(time, "yyyy-MM-dd HH:mm", tzInput)
 
-                    if drawings.size() >= 95
-                        SignalDrawings old = drawings.shift()
-                        box.delete(old.b)
-                        line.delete(old.lEntry)
-                        line.delete(old.lStop)
-                        line.delete(old.lTarget)
-                        label.delete(old.lblEntry)
-                        label.delete(old.lblStop)
-                        label.delete(old.lblTarget)
-                        label.delete(old.lblSignal)
-                        if not na(old.lblExit)
-                            label.delete(old.lblExit)
+                        tradeOpen      := true
+                        openDir        := candDir
+                        openEntry      := entry
+                        openStop       := stop
+                        openTarget     := target
+                        openDateKey    := dateKey
+                        openSignalTime := time_close
 
-                    color dirColor = candDir > 0 ? color.green : color.red
-                    color boxCol   = candDir > 0 ? #1E90FF : color.orange
-                    int   x2       = bar_index + extendBars
-                    box bZone = box.new(bar_index - 2, candGh, x2, candGl,
-                         border_color=color.new(boxCol, 0),
-                         bgcolor=color.new(boxCol, 84))
-                    line  lEnt    = line.new(bar_index, entry,  x2, entry,  color=color.white, width=2)
-                    line  lStp    = line.new(bar_index, stop,   x2, stop,   color=color.red,   width=2, style=line.style_dashed)
-                    line  lTgt    = line.new(bar_index, target, x2, target, color=color.green, width=2, style=line.style_dashed)
-                    label lblEnt  = label.new(x2, entry,  "Entry "  + str.tostring(entry,  format.mintick),
-                         style=label.style_label_left, color=color.new(color.gray, 20), textcolor=color.white, size=size.small)
-                    label lblStp  = label.new(x2, stop,   "Stop "   + str.tostring(stop,   format.mintick),
-                         style=label.style_label_left, color=color.new(color.red, 20), textcolor=color.white, size=size.small)
-                    label lblTgt  = label.new(x2, target, "Target " + str.tostring(target, format.mintick) + " (" + str.tostring(effTpR, "#.##") + "R)",
-                         style=label.style_label_left, color=color.new(color.green, 20), textcolor=color.white, size=size.small)
-                    label lblSig  = label.new(bar_index, entry,
-                         (candDir > 0 ? "LONG" : "SHORT") + "\n" + str.tostring(entry, format.mintick),
-                         style=candDir > 0 ? label.style_label_up : label.style_label_down,
-                         color=dirColor, textcolor=color.white, size=size.normal)
-                    drawings.push(SignalDrawings.new(bZone, lEnt, lStp, lTgt, lblEnt, lblStp, lblTgt, lblSig, na))
+                        longSignal  := candDir > 0
+                        shortSignal := candDir < 0
 
-                    string gapStr = na(gapAtr) ? "n/a" : str.tostring(gapAtr, "#.##") + " ATR"
-                    string msg = str.format(
-                         "CONFIRMED Asian FVG {0} {1}\nEntry {2}  Stop {3}  Target {4} ({5}R)\nRisk {6} pts ({7}%)  EMA agree {8}/3  Gap size {9}\n{10} {11} - enter now on next candle open",
-                         candDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
-                         str.tostring(entry, format.mintick),
-                         str.tostring(stop, format.mintick),
-                         str.tostring(target, format.mintick),
-                         str.tostring(effTpR, "#.##"),
-                         str.tostring(risk, format.mintick),
-                         str.tostring(riskPct, "#.##"),
-                         str.tostring(agree),
-                         gapStr,
-                         lastWhen, tzInput)
-                    alert(msg, alert.freq_once_per_bar_close)
+                        if drawings.size() >= 95
+                            SignalDrawings old = drawings.shift()
+                            box.delete(old.b)
+                            line.delete(old.lEntry)
+                            line.delete(old.lStop)
+                            line.delete(old.lTarget)
+                            label.delete(old.lblEntry)
+                            label.delete(old.lblStop)
+                            label.delete(old.lblTarget)
+                            label.delete(old.lblSignal)
+                            if not na(old.lblExit)
+                                label.delete(old.lblExit)
+
+                        color dirColor = candDir > 0 ? color.green : color.red
+                        color boxCol   = candDir > 0 ? #1E90FF : color.orange
+                        int   x2       = bar_index + extendBars
+                        box bZone = box.new(bar_index - 2, candGh, x2, candGl,
+                             border_color=color.new(boxCol, 0),
+                             bgcolor=color.new(boxCol, 84))
+                        line  lEnt    = line.new(bar_index, entry,  x2, entry,  color=color.white, width=2)
+                        line  lStp    = line.new(bar_index, stop,   x2, stop,   color=color.red,   width=2, style=line.style_dashed)
+                        line  lTgt    = line.new(bar_index, target, x2, target, color=color.green, width=2, style=line.style_dashed)
+                        label lblEnt  = label.new(x2, entry,  "Entry "  + str.tostring(entry,  format.mintick),
+                             style=label.style_label_left, color=color.new(color.gray, 20), textcolor=color.white, size=size.small)
+                        label lblStp  = label.new(x2, stop,   "Stop "   + str.tostring(stop,   format.mintick),
+                             style=label.style_label_left, color=color.new(color.red, 20), textcolor=color.white, size=size.small)
+                        label lblTgt  = label.new(x2, target, "Target " + str.tostring(target, format.mintick) + " (" + str.tostring(effTpR, "#.##") + "R)",
+                             style=label.style_label_left, color=color.new(color.green, 20), textcolor=color.white, size=size.small)
+                        label lblSig  = label.new(bar_index, entry,
+                             (candDir > 0 ? "LONG" : "SHORT") + "\n" + str.tostring(entry, format.mintick),
+                             style=candDir > 0 ? label.style_label_up : label.style_label_down,
+                             color=dirColor, textcolor=color.white, size=size.normal)
+                        drawings.push(SignalDrawings.new(bZone, lEnt, lStp, lTgt, lblEnt, lblStp, lblTgt, lblSig, na))
+
+                        string gapStr = na(gapAtr) ? "n/a" : str.tostring(gapAtr, "#.##") + " ATR"
+                        string msg = str.format(
+                             "CONFIRMED Asian FVG {0} {1}\nEntry {2}  Stop {3}  Target {4} ({5}R)\nRisk {6} pts ({7}%)  EMA agree {8}/3  Gap size {9}\n{10} {11} - enter now on next candle open",
+                             candDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
+                             str.tostring(entry, format.mintick),
+                             str.tostring(stop, format.mintick),
+                             str.tostring(target, format.mintick),
+                             str.tostring(effTpR, "#.##"),
+                             str.tostring(risk, format.mintick),
+                             str.tostring(riskPct, "#.##"),
+                             str.tostring(agree),
+                             gapStr,
+                             lastWhen, tzInput)
+                        alert(msg, alert.freq_once_per_bar_close)
 
 // ------------------ Stage 1: EARLY WARNING (intrabar Candle 3) --------------
 int curSessBarRt = (not na(sessDateKey) and sessDateKey == dateKey) ? sessBarCount + 1 : 0
@@ -413,27 +482,30 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
         bool eStopTooWide  = (effMaxStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk > effMaxStopAtr * atr14) or (maxStopPts > 0.0 and eRisk > maxStopPts)
         bool eStopTooTight = (effMinStopAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk < effMinStopAtr * atr14)
         if not na(eRisk) and eRisk > 0 and not eStopTooWide and not eStopTooTight
-            earlyAlertBar := bar_index
-            float eTpR    = calcTargetR(eRisk, atr14)
-            float eTarget = eEntry + eDir * eTpR * eRisk
-            float eGapAtr = (not na(atr14) and atr14 > 0) ? (eGh - eGl) / atr14 : na
             int eAgree = 0
             eAgree += (eDir > 0 ? close > ema15 : close < ema15) ? 1 : 0
             eAgree += (eDir > 0 ? close > ema1h : close < ema1h) ? 1 : 0
             eAgree += (eDir > 0 ? close > ema4h : close < ema4h) ? 1 : 0
-            string eGapStr = na(eGapAtr) ? "n/a" : str.tostring(eGapAtr, "#.##") + " ATR"
-            string eMsg = str.format(
-                 "EARLY WARNING (UNCONFIRMED) Asian FVG forming {0} {1}\nWait for 15m candle close to confirm gap stays open.\nEst. entry {2}  Est. stop {3}  Est. target {4} ({5}R)\nEst. risk {6} pts ({7}%)  EMA agree {8}/3  Gap size {9}",
-                 eDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
-                 str.tostring(eEntry, format.mintick),
-                 str.tostring(eStop, format.mintick),
-                 str.tostring(eTarget, format.mintick),
-                 str.tostring(eTpR, "#.##"),
-                 str.tostring(eRisk, format.mintick),
-                 str.tostring(100.0 * eRisk / eEntry, "#.##"),
-                 str.tostring(eAgree),
-                 eGapStr)
-            alert(eMsg, alert.freq_once_per_bar)
+            [eCGateOk, eCDomDir, _eCDomR, _eCL10, _eCS10] = calcCryptoGate()
+            bool ePassCrypto = not (useAuto and isCryptoAuto and cryptoHeaterGate) or (eCGateOk and eDir == eCDomDir and eAgree == 3)
+            if ePassCrypto
+                earlyAlertBar := bar_index
+                float eTpR    = calcTargetR(eRisk, atr14)
+                float eTarget = eEntry + eDir * eTpR * eRisk
+                float eGapAtr = (not na(atr14) and atr14 > 0) ? (eGh - eGl) / atr14 : na
+                string eGapStr = na(eGapAtr) ? "n/a" : str.tostring(eGapAtr, "#.##") + " ATR"
+                string eMsg = str.format(
+                     "EARLY WARNING (UNCONFIRMED) Asian FVG forming {0} {1}\nWait for 15m candle close to confirm gap stays open.\nEst. entry {2}  Est. stop {3}  Est. target {4} ({5}R)\nEst. risk {6} pts ({7}%)  EMA agree {8}/3  Gap size {9}",
+                     eDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
+                     str.tostring(eEntry, format.mintick),
+                     str.tostring(eStop, format.mintick),
+                     str.tostring(eTarget, format.mintick),
+                     str.tostring(eTpR, "#.##"),
+                     str.tostring(eRisk, format.mintick),
+                     str.tostring(100.0 * eRisk / eEntry, "#.##"),
+                     str.tostring(eAgree),
+                     eGapStr)
+                alert(eMsg, alert.freq_once_per_bar)
 
 // ----------------------------- Table (Live on Last Bar) ---------------------
 if barstate.islast
@@ -455,7 +527,9 @@ if barstate.islast
          effStopMode == "17:00 open (C1 if <0.6 ATR)" ? "17:00/C1 (>=0.6)" :
          effStopMode == "Closer(17:00,C1) (>=0.6 ATR)" ? "Closer/C1 (>=0.6)" :
          effStopMode == "FVG Candle 1 wick" ? "C1 Wick SL" : "Swing SL"
-    string ruleSummary = (useAuto ? "Auto: " : "Manual: ") + (effWaitOneBar ? "Skip 1st · " : "From 17:00 · ") + slShortLbl + (effMinStopAtr > 0 ? " · min " + str.tostring(effMinStopAtr, "#.#") + " ATR" : "") + (effUseCutoff ? " · " + str.tostring(effCutoffHour) + "am exit" : " · Hold")
+    [hGateOk, hDomDir, hDomR, hLong10, hShort10] = calcCryptoGate()
+    string cGateLbl = (useAuto and isCryptoAuto and cryptoHeaterGate) ? (" · " + (hGateOk ? (hDomDir > 0 ? "LONG" : "SHORT") + " Heater +" + str.tostring(hDomR, "#.#") + "R" : "Gate OFF (L:" + str.tostring(hLong10, "#.#") + "/S:" + str.tostring(hShort10, "#.#") + ")")) : ""
+    string ruleSummary = (useAuto ? "Auto: " : "Manual: ") + (effWaitOneBar ? "Skip 1st · " : "From 17:00 · ") + slShortLbl + (effMinStopAtr > 0 ? " · min " + str.tostring(effMinStopAtr, "#.#") + " ATR" : "") + (effUseCutoff ? " · " + str.tostring(effCutoffHour) + "am exit" : " · Hold") + cGateLbl
     table.cell(tbl, 0, 0,  titleStr, text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 0,  status, text_color=not is15m ? color.red : (hasEarlyNow ? color.orange : color.yellow), text_size=size.small)
     table.cell(tbl, 0, 1,  "Rules", text_color=color.white, text_size=size.small)
