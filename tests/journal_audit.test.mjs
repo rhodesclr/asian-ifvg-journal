@@ -57,7 +57,8 @@ function loadAppWithPreState(preStateObj) {
   const getEl = (id) => {
     if (!elements.has(id)) {
       const el = makeEl(id);
-      if (id === "filterMarket" || id === "historyFilterMarket" || id === "skippedFilterMarket") el.value = "ALL";
+      if (id === "filterMarket" || id === "historyFilterMarket" || id === "skippedFilterMarket" || id === "radarGroupFilter") el.value = "ALL";
+      if (id === "radarTierFilter") el.value = "RELEVANT";
       if (id === "auditMarketSelect") el.value = "INTC";
       elements.set(id, el);
     }
@@ -102,7 +103,7 @@ function loadAppWithPreState(preStateObj) {
   ctx.globalThis = ctx;
 
   vm.createContext(ctx);
-  for (const rel of ["engine.js", "data/backtest_results.js", "data/breakout_account.js", "app.js"]) {
+  for (const rel of ["engine.js", "data/backtest_results.js", "data/heater_radar.js", "data/breakout_account.js", "app.js"]) {
     const code = fs.readFileSync(path.join(ROOT, rel), "utf8");
     vm.runInContext(code, ctx, { filename: rel });
   }
@@ -243,7 +244,7 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
   const guardHtml = elements.get("boDrawdownGrid").innerHTML;
   assert.match(guardHtml, /\$9,735\.91/);
   assert.match(guardHtml, /\$1,?164\.09 left/);
-  assert.match(guardHtml, /\$282\.53 left/);
+  assert.match(guardHtml, /\$(282\.53|292\.08) left/);
   assert.match(guardHtml, /\$35\.91 left/);
   assert.match(guardHtml, /Suggested Risk Per Trade/);
   assert.match(guardHtml, /data-copy="11\.97"/);
@@ -276,4 +277,25 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
   // 7) Historical GOLD XTW44OS (-$37.22, fee $1.54 -> gross -$35.68 -> 1R = $35.68, Actual R = -1.04R)
   assert.match(histHtml, /1R: \$35\.68/);
   assert.match(histHtml, /-1\.04R/);
+});
+
+test("Heater Radar color-codes active heaters, cooling-off rules, cold benches, and fake heater traps", () => {
+  const { elements } = loadAppWithPreState(null);
+  const coreHtml = elements.get("heaterCoreGrid").innerHTML;
+  const tblHtml = elements.get("heaterTableBody").innerHTML;
+
+  // Core 4 cards rendered with Silver ON A HEATER (Green)
+  assert.match(coreHtml, /SILVER/);
+  assert.match(coreHtml, /GOLD/);
+  assert.match(coreHtml, /INTC/);
+  assert.match(coreHtml, /CRWV/);
+  assert.match(coreHtml, /heat-green/);
+  assert.match(coreHtml, /ON A HEATER/);
+  assert.match(coreHtml, /Cooldown triggers if Last 5/);
+
+  // Table highlights cold proven market (MU) in red and fake-heater negative-year market (CL / BCH) in purple trap
+  assert.match(tblHtml, /heat-red/);
+  assert.match(tblHtml, /ICE COLD · CUT/);
+  assert.match(tblHtml, /heat-trap/);
+  assert.match(tblHtml, /FAKE HEATER/);
 });

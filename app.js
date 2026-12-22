@@ -1016,6 +1016,7 @@
     renderCalendar(filteredForStats);
     renderBreakoutGuard();
     renderTradeTable();
+    renderHeaterRadar();
   }
 
   function getTradeDateIso(t) {
@@ -1930,6 +1931,276 @@
   }
 
   $("auditMarketSelect").addEventListener("change", (e) => renderAuditDetail(e.target.value));
+
+  // -------------------- Tab 2B: Heater Radar --------------------
+  let liveRadarCache = null;
+
+  function classifyHeater(m) {
+    const proven = Number(m.yearAvgR || 0) >= 0.15 && Number(m.yearTrades || 0) >= 25;
+    const l10 = Number(m.last10R || 0);
+    const l5 = Number(m.last5R || 0);
+    const l30 = Number(m.last30R || 0);
+    const ls = Number(m.lossStreak || 0);
+    const vr = Number(m.volRatio || 1);
+    const eff = Number(m.eff5d || 0);
+    const boost = vr >= 1.10 || eff >= 0.22;
+
+    if (!proven) {
+      if (l10 >= 4.0 || l30 >= 6.0) {
+        return {
+          tier: "TRAP",
+          order: 4,
+          cls: "heat-trap",
+          dot: "🟣",
+          label: "FAKE HEATER",
+          action: "DO NOT CHASE · Negative full-year edge",
+          reason: `Hot recently (${fmtSignedR(l30)} 30d), but ${fmtSignedR(m.yearAvgR)}/trade over ${m.yearTrades} trades`,
+        };
+      }
+      return {
+        tier: "NO_EDGE",
+        order: 5,
+        cls: "heat-gray",
+        dot: "⚪",
+        label: "NO EDGE",
+        action: "Ignore · Weak full-year baseline",
+        reason: `Full year ${fmtSignedR(m.yearAvgR)}/trade`,
+      };
+    }
+
+    if (l10 <= -4.0 || ls >= 5) {
+      const why = ls >= 5 ? `${ls} losses in a row` : `Last 10 at ${fmtSignedR(l10)} (${m.last10Wins}/10 wins)`;
+      return {
+        tier: "COLD",
+        order: 3,
+        cls: "heat-red",
+        dot: "🔴",
+        label: "ICE COLD · CUT",
+        action: "CUT / BENCH · Pause live until Last 5 ≥ +2.0R",
+        reason: why,
+      };
+    }
+
+    const coolReasons = [];
+    if (l5 <= -2.5) coolReasons.push(`Last 5 at ${fmtSignedR(l5)} (${m.last5Wins}/5 wins)`);
+    if (ls >= 3 && vr < 0.85) coolReasons.push(`${ls} losses + shrinking candles (${vr.toFixed(2)}x)`);
+    if (l10 < 0) coolReasons.push(`Last 10 slipped negative (${fmtSignedR(l10)})`);
+    if (ls === 4) coolReasons.push("4 straight losses (1 away from bench)");
+    if (coolReasons.length > 0) {
+      return {
+        tier: "COOLING",
+        order: 2,
+        cls: "heat-yellow",
+        dot: "🟡",
+        label: "COOLING OFF",
+        action: "Warning · Cut risk 50% or require 1h candle match",
+        reason: coolReasons[0],
+      };
+    }
+
+    if (l10 >= 4.0) {
+      return {
+        tier: "HEATER",
+        order: 0,
+        cls: "heat-green",
+        dot: "🟢",
+        label: "ON A HEATER",
+        action: m.isCore ? "Active · Full Safe Risk" : "Promote / Paper-Test Candidate",
+        reason: `${fmtSignedR(l10)} last 10 (${m.last10Wins}/10)${boost ? " · Vol/Trend Boost" : ""}`,
+      };
+    }
+
+    return {
+      tier: "STEADY",
+      order: 1,
+      cls: "heat-blue",
+      dot: "🔵",
+      label: "STEADY",
+      action: m.isCore ? "Active · Normal Rules" : "Watchlist · Wait for Last 10 ≥ +4.0R",
+      reason: `${fmtSignedR(l10)} last 10 (${m.last10Wins}/10)`,
+    };
+  }
+
+  function renderDotsHtml(dots) {
+    if (!Array.isArray(dots) || !dots.length) return `<span class="muted small">-</span>`;
+    return `<span class="form-dots">${dots
+      .map((d) => `<span class="f-dot ${d.netR > 0 ? "w" : "l"}" title="${esc(d.date)} ${esc(d.dir)} ${fmtSignedR(d.netR)}"></span>`)
+      .join("")}</span>`;
+  }
+
+  function renderHeaterRadar() {
+    const coreEl = $("heaterCoreGrid");
+    const tbodyEl = $("heaterTableBody");
+    if (!coreEl || !tbodyEl) return;
+    const base = liveRadarCache || (window.HEATER_RADAR_DATA && Array.isArray(window.HEATER_RADAR_DATA.markets) ? window.HEATER_RADAR_DATA.markets : []);
+    if (!base.length) {
+      coreEl.innerHTML = `<div class="muted small">Run scripts/build_heater_radar.mjs to populate Heater Radar.</div>`;
+      tbodyEl.innerHTML = "";
+      return;
+    }
+
+    const enriched = base.map((m) => ({ ...m, status: classifyHeater(m) }));
+    const coreMap = new Map(enriched.filter((m) => m.isCore).map((m) => [m.sym, m]));
+    const coreOrder = ["SILVER", "GOLD", "INTC", "CRWV"].filter((k) => coreMap.has(k));
+
+    let warnCount = 0;
+    coreEl.innerHTML = coreOrder
+      .map((k) => {
+        const m = coreMap.get(k);
+        const st = m.status;
+        if (st.tier === "COOLING" || st.tier === "COLD") warnCount++;
+        const streakTxt = m.lossStreak > 0 ? `${m.lossStreak}L streak` : `${m.winStreak}W streak`;
+        const triggerHint = st.tier === "HEATER" || st.tier === "STEADY"
+          ? `Cooldown triggers if Last 5 ≤ -2.5R (now ${fmtSignedR(m.last5R)}) or 3L on low vol`
+          : st.reason;
+        return `<div class="heater-card ${st.cls}">
+          <div class="heater-card-top">
+            <div><strong>${esc(m.sym)}</strong> <span class="muted small">(${esc(m.coin)})</span></div>
+            <span class="heat-pill ${st.cls}">${st.dot} ${esc(st.label)}</span>
+          </div>
+          <div class="heater-metrics mono">
+            <span>Last 10: <strong class="${m.last10R >= 0 ? "good" : "bad"}">${fmtSignedR(m.last10R)}</strong> (${m.last10Wins}/10)</span>
+            <span>Last 5: <strong class="${m.last5R >= 0 ? "good" : "bad"}">${fmtSignedR(m.last5R)}</strong></span>
+          </div>
+          <div class="heater-metrics">
+            ${renderDotsHtml(m.last10Dots)}
+            <span class="mono small muted">${streakTxt} · Vol ${Number(m.volRatio || 1).toFixed(2)}x</span>
+          </div>
+          <div class="small"><strong>${esc(st.action)}</strong></div>
+          <div class="small muted">${esc(triggerHint)}</div>
+        </div>`;
+      })
+      .join("");
+
+    if ($("radarTabBtn")) {
+      $("radarTabBtn").textContent = warnCount > 0 ? `Heater Radar (⚠ ${warnCount})` : "Heater Radar";
+    }
+
+    const grp = $("radarGroupFilter") ? $("radarGroupFilter").value : "ALL";
+    const tierF = $("radarTierFilter") ? $("radarTierFilter").value : "RELEVANT";
+    const filtered = enriched
+      .filter((m) => {
+        if (grp !== "ALL" && m.group !== grp) return false;
+        if (tierF === "RELEVANT") return m.status.tier !== "NO_EDGE" || m.isCore;
+        if (tierF === "HEATER") return m.status.tier === "HEATER";
+        if (tierF === "WARN") return m.status.tier === "COOLING" || m.status.tier === "COLD";
+        return true;
+      })
+      .sort((a, b) => (a.status.order - b.status.order) || (b.last10R - a.last10R));
+
+    if (!filtered.length) {
+      tbodyEl.innerHTML = `<tr><td colspan="9" class="muted" style="text-align:center;padding:16px">No Breakout markets match this filter.</td></tr>`;
+      return;
+    }
+
+    tbodyEl.innerHTML = filtered
+      .map((m) => {
+        const st = m.status;
+        const streakStr = m.lossStreak > 0 ? `<span class="bad">${m.lossStreak}L</span>` : `<span class="good">${m.winStreak}W</span>`;
+        return `<tr>
+          <td><span class="heat-pill ${st.cls}">${st.dot} ${esc(st.label)}</span></td>
+          <td class="mono"><strong>${esc(m.sym)}</strong> ${m.isCore ? `<span class="badge in">ACTIVE</span>` : `<span class="muted small">${esc(m.group)}</span>`}</td>
+          <td><div style="display:flex;align-items:center;gap:6px">${renderDotsHtml(m.last10Dots)} <span class="mono small ${m.last10R >= 0 ? "good" : "bad"}"><strong>${fmtSignedR(m.last10R)}</strong> (${m.last10Wins}/10)</span></div></td>
+          <td class="mono small ${m.last5R >= 0 ? "good" : "bad"}">${fmtSignedR(m.last5R)} (${m.last5Wins}/5)</td>
+          <td class="mono small">${streakStr}</td>
+          <td class="mono small ${m.last30R >= 0 ? "good" : "bad"}">${fmtSignedR(m.last30R)} <span class="muted">(${m.last30N})</span></td>
+          <td class="mono small">${Number(m.volRatio || 1).toFixed(2)}x · ${Math.round(Number(m.eff5d || 0) * 100)}%</td>
+          <td class="mono small ${m.yearAvgR >= 0 ? "good" : "bad"}">${fmtSignedR(m.yearTotalR)} <span class="muted">(${fmtSignedR(m.yearAvgR)}/tr · ${m.yearWinRate}%)</span></td>
+          <td class="small"><strong>${esc(st.action)}</strong><br><span class="muted">${esc(st.reason)}</span></td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  async function refreshHeaterRadarLive() {
+    const base = window.HEATER_RADAR_DATA && Array.isArray(window.HEATER_RADAR_DATA.markets) ? window.HEATER_RADAR_DATA.markets : [];
+    if (!base.length) return;
+    const statusEl = $("radarUpdated");
+    if (statusEl) statusEl.textContent = "Scanning live Breakout 15m feeds…";
+    const updated = [];
+    for (let i = 0; i < base.length; i += 6) {
+      const batch = base.slice(i, i + 6);
+      const resBatch = await Promise.all(
+        batch.map(async (m) => {
+          try {
+            const c15 = await fetchCandles(m.coin, "15m", 2400);
+            if (!Array.isArray(c15) || c15.length < 200) return m;
+            const bars = c15.map(Engine.normalizeCandle).filter(Boolean).sort((a, b) => a.t - b.t);
+            const sim = Engine.runAsianFvgSimulation(bars, [], [], {
+              tpR: 2.0,
+              minGapAtr: 0.30,
+              maxStopAtr: 4.0,
+              minStopAtr: m.ruleOpts?.minStopAtr ?? 0.0,
+              waitCandles: m.ruleOpts?.waitCandles ?? 0,
+              stopCandle: m.ruleOpts?.stopCandle || "closer_1700_c1",
+              useTightStretch: m.ruleOpts?.useTightStretch ?? true,
+              morningCutoffHour: m.ruleOpts?.morningCutoffHour !== undefined ? m.ruleOpts.morningCutoffHour : 11,
+            });
+            const cl = sim.signals.filter((s) => s.status !== "OPEN");
+            if (!cl.length) return m;
+            const maxT = bars[bars.length - 1].t;
+            const last30 = cl.filter((s) => s.t >= maxT - 30 * 86400_000);
+            const last10 = cl.slice(-10);
+            const last5 = cl.slice(-5);
+            const sumR = (arr) => arr.reduce((a, x) => a + Number(x.netR || 0), 0);
+            const winsOf = (arr) => arr.filter((x) => Number(x.netR || 0) > 0).length;
+            let ls = 0, ws = 0;
+            for (let j = cl.length - 1; j >= 0; j--) {
+              const r = Number(cl[j].netR || 0);
+              if (j === cl.length - 1) { if (r <= 0) ls = 1; else ws = 1; }
+              else if (ls > 0 && r <= 0) ls++;
+              else if (ws > 0 && r > 0) ws++;
+              else break;
+            }
+            const atr = Engine.computeAtrSeries(bars, 14);
+            const bIdx = bars.length - 1;
+            let atrMean = 0, cnt = 0;
+            for (let k = Math.max(20, bIdx - 1920); k < bIdx; k += 16) {
+              if (Number.isFinite(atr[k])) { atrMean += atr[k]; cnt++; }
+            }
+            atrMean = cnt ? atrMean / cnt : atr[bIdx];
+            const volRatio = atrMean > 0 && Number.isFinite(atr[bIdx]) ? Number((atr[bIdx] / atrMean).toFixed(2)) : m.volRatio;
+            let eff5d = m.eff5d;
+            if (bIdx > 480) {
+              const netMove = Math.abs(bars[bIdx].c - bars[bIdx - 480].c);
+              let pathSum = 0;
+              for (let c = bIdx - 480; c < bIdx; c += 16) {
+                let hi = -Infinity, lo = Infinity;
+                for (let z = c; z < Math.min(bIdx, c + 16); z++) { hi = Math.max(hi, bars[z].h); lo = Math.min(lo, bars[z].l); }
+                pathSum += hi - lo;
+              }
+              eff5d = pathSum > 0 ? Number((netMove / pathSum).toFixed(2)) : eff5d;
+            }
+            return {
+              ...m,
+              last30N: last30.length,
+              last30R: Number(sumR(last30).toFixed(2)),
+              last30WR: last30.length ? Number(((100 * winsOf(last30)) / last30.length).toFixed(1)) : 0,
+              last10R: Number(sumR(last10).toFixed(2)),
+              last10Wins: winsOf(last10),
+              last10Dots: last10.map((s) => ({ dir: s.direction, netR: Number(Number(s.netR || 0).toFixed(2)), date: String(s.timePt || "").slice(5, 10) })),
+              last5R: Number(sumR(last5).toFixed(2)),
+              last5Wins: winsOf(last5),
+              lossStreak: ls,
+              winStreak: ws,
+              volRatio,
+              eff5d,
+            };
+          } catch {
+            return m;
+          }
+        })
+      );
+      updated.push(...resBatch);
+    }
+    liveRadarCache = updated;
+    if (statusEl) statusEl.textContent = `Live scan updated ${Engine.vancouverParts(Date.now()).label} PT`;
+    renderHeaterRadar();
+  }
+
+  $("refreshRadarBtn")?.addEventListener("click", refreshHeaterRadarLive);
+  $("radarGroupFilter")?.addEventListener("change", renderHeaterRadar);
+  $("radarTierFilter")?.addEventListener("change", renderHeaterRadar);
 
   $("copyPineBtn").addEventListener("click", async () => {
     try {

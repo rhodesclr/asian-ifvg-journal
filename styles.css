@@ -347,3 +347,46 @@ input.qty-inline:focus { border-color: var(--accent); outline: none; }
 }
 .mini-copy:hover { border-color: var(--border); background: var(--surface-2); opacity: 1; }
 .mini-copy.copied { color: var(--good) !important; border-color: var(--good) !important; }
+
+/* Heater Radar */
+.heater-core-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.heater-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.heater-card.heat-green { border-left-color: #3ecf8e; }
+.heater-card.heat-blue { border-left-color: #5b8cff; }
+.heater-card.heat-yellow { border-left-color: #f6c177; }
+.heater-card.heat-red { border-left-color: #f0605b; }
+.heater-card.heat-trap { border-left-color: #c792ea; }
+.heater-card.heat-gray { border-left-color: #566074; }
+.heater-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.heater-metrics { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.radar-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.heat-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; font-family: var(--mono); white-space: nowrap;
+}
+.heat-pill.heat-green { background: rgba(62, 207, 142, 0.16); color: #3ecf8e; border: 1px solid rgba(62, 207, 142, 0.45); }
+.heat-pill.heat-blue { background: rgba(91, 140, 255, 0.16); color: #5b8cff; border: 1px solid rgba(91, 140, 255, 0.45); }
+.heat-pill.heat-yellow { background: rgba(246, 193, 119, 0.18); color: #f6c177; border: 1px solid rgba(246, 193, 119, 0.45); }
+.heat-pill.heat-red { background: rgba(240, 96, 91, 0.18); color: #f0605b; border: 1px solid rgba(240, 96, 91, 0.45); }
+.heat-pill.heat-trap { background: rgba(199, 146, 234, 0.18); color: #c792ea; border: 1px solid rgba(199, 146, 234, 0.45); }
+.heat-pill.heat-gray { background: rgba(138, 147, 166, 0.14); color: var(--muted); border: 1px solid var(--border); }
+.form-dots { display: inline-flex; align-items: center; gap: 3px; flex-wrap: nowrap; }
+.f-dot {
+  width: 9px; height: 9px; border-radius: 2px; display: inline-block;
+}
+.f-dot.w { background: #3ecf8e; }
+.f-dot.l { background: #f0605b; opacity: 0.85; }

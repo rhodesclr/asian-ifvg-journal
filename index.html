@@ -6,7 +6,7 @@
   <title>Asian FVG 2R — Breakout Trading Journal &amp; Audit</title>
   <link rel="preconnect" href="https://api.fontshare.com">
   <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=jet-brains-mono@400,500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261221_v10">
+  <link rel="stylesheet" href="styles.css?v=20261221_v11">
 </head>
 <body>
   <header class="top">
@@ -36,6 +36,7 @@
     <button data-tab="history">Past Trades</button>
     <button data-tab="skipped" id="skippedTabBtn">Archived Skips</button>
     <button data-tab="calendar">P&amp;L Calendar</button>
+    <button data-tab="radar" id="radarTabBtn">Heater Radar</button>
     <button data-tab="scanner">Live Breakout Scanner</button>
     <button data-tab="audit">Backtest Audit (xyz:)</button>
     <button data-tab="setup">Pine v6 &amp; Alert Setup</button>
@@ -433,6 +434,70 @@
       </div>
     </section>
 
+    <!-- ==================== TAB 2B: HEATER RADAR ==================== -->
+    <section id="tab-radar" class="tab-panel">
+      <div class="card">
+        <div class="card-h">
+          <div>
+            <h2>Your 4 Active Markets — Live Temperature &amp; Cooldown Cut Triggers</h2>
+            <p class="small muted">Yellow = Last 5 ≤ -2.5R, Last 10 &lt; 0R, or 3 losses + dead candles (&lt;0.85x) · Red = 5 losses in a row or Last 10 ≤ -4.0R (pause live alerts)</p>
+          </div>
+          <div class="toolbar">
+            <span id="radarUpdated" class="small mono muted">Pre-loaded through latest audit</span>
+            <button id="refreshRadarBtn" class="btn primary" type="button">Scan Live Breakout Feeds</button>
+          </div>
+        </div>
+        <div id="heaterCoreGrid" class="heater-core-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">
+          <div>
+            <h2>Breakout 47-Market Heater Leaderboard</h2>
+            <div class="radar-legend small">
+              <span class="heat-pill heat-green">● ON A HEATER (Promote / Full Safe Risk)</span>
+              <span class="heat-pill heat-blue">● STEADY (Normal Rules)</span>
+              <span class="heat-pill heat-yellow">● COOLING OFF (Cut Risk 50%)</span>
+              <span class="heat-pill heat-red">● ICE COLD (Cut / Bench)</span>
+              <span class="heat-pill heat-trap">● FAKE HEATER (Trap — Negative Year)</span>
+            </div>
+          </div>
+          <div class="toolbar">
+            <select id="radarGroupFilter">
+              <option value="ALL">All Groups</option>
+              <option value="rwa">Metals / RWAs</option>
+              <option value="stock">Stocks</option>
+              <option value="crypto">Major Crypto</option>
+            </select>
+            <select id="radarTierFilter">
+              <option value="RELEVANT">Hide No-Edge (Show Active, Heaters, Cooling &amp; Traps)</option>
+              <option value="ALL">Show All 47 Markets</option>
+              <option value="HEATER">Heaters Only (Green)</option>
+              <option value="WARN">Cooling &amp; Cut Only (Yellow / Red)</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="log-tbl" id="heaterTable">
+            <thead>
+              <tr>
+                <th>Color / Status</th>
+                <th>Market</th>
+                <th>Last 10 Setups</th>
+                <th>Last 5</th>
+                <th>Streak</th>
+                <th>Last 30d</th>
+                <th>Vol / 5d Trend</th>
+                <th>Full-Year Edge</th>
+                <th>Action / Cooldown Reason</th>
+              </tr>
+            </thead>
+            <tbody id="heaterTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <!-- ==================== TAB 3: LIVE SCANNER ==================== -->
     <section id="tab-scanner" class="tab-panel">
       <div class="card">
@@ -536,9 +601,10 @@
     </section>
   </main>
 
-  <script src="engine.js?v=20261221_v10"></script>
-  <script src="data/backtest_results.js?v=20261221_v10"></script>
-  <script src="data/breakout_account.js?v=20261221_v10"></script>
-  <script src="app.js?v=20261221_v10"></script>
+  <script src="engine.js?v=20261221_v11"></script>
+  <script src="data/backtest_results.js?v=20261221_v11"></script>
+  <script src="data/heater_radar.js?v=20261221_v11"></script>
+  <script src="data/breakout_account.js?v=20261221_v11"></script>
+  <script src="app.js?v=20261221_v11"></script>
 </body>
 </html>
