@@ -6,7 +6,7 @@
   <title>Asian FVG 2R — Breakout Trading Journal &amp; Audit</title>
   <link rel="preconnect" href="https://api.fontshare.com">
   <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=jet-brains-mono@400,500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261221_v11">
+  <link rel="stylesheet" href="styles.css?v=20261221_v12">
 </head>
 <body>
   <header class="top">
@@ -34,12 +34,17 @@
   <nav class="tabs" aria-label="Views">
     <button data-tab="journal" class="on">Today's Trades</button>
     <button data-tab="history">Past Trades</button>
-    <button data-tab="skipped" id="skippedTabBtn">Archived Skips</button>
     <button data-tab="calendar">P&amp;L Calendar</button>
     <button data-tab="radar" id="radarTabBtn">Heater Radar</button>
-    <button data-tab="scanner">Live Breakout Scanner</button>
-    <button data-tab="audit">Backtest Audit (xyz:)</button>
-    <button data-tab="setup">Pine v6 &amp; Alert Setup</button>
+    <details class="more-tabs" id="moreTabsMenu">
+      <summary id="moreTabsSummary">More / Archive ▾</summary>
+      <div class="more-tabs-pop">
+        <button data-tab="skipped" id="skippedTabBtn" type="button">Archived Skips</button>
+        <button data-tab="scanner" type="button">Live Breakout Scanner</button>
+        <button data-tab="audit" type="button">Backtest Audit (xyz:)</button>
+        <button data-tab="setup" type="button">Pine v6 &amp; Alert Setup</button>
+      </div>
+    </details>
   </nav>
 
   <main>
@@ -601,10 +606,10 @@
     </section>
   </main>
 
-  <script src="engine.js?v=20261221_v11"></script>
-  <script src="data/backtest_results.js?v=20261221_v11"></script>
-  <script src="data/heater_radar.js?v=20261221_v11"></script>
-  <script src="data/breakout_account.js?v=20261221_v11"></script>
-  <script src="app.js?v=20261221_v11"></script>
+  <script src="engine.js?v=20261221_v12"></script>
+  <script src="data/backtest_results.js?v=20261221_v12"></script>
+  <script src="data/heater_radar.js?v=20261221_v12"></script>
+  <script src="data/breakout_account.js?v=20261221_v12"></script>
+  <script src="app.js?v=20261221_v12"></script>
 </body>
 </html>

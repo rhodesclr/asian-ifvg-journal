@@ -298,4 +298,12 @@ test("Heater Radar color-codes active heaters, cooling-off rules, cold benches, 
   assert.match(tblHtml, /ICE COLD · CUT/);
   assert.match(tblHtml, /heat-trap/);
   assert.match(tblHtml, /FAKE HEATER/);
+
+  // Secondary tabs (skipped, scanner, audit, setup) are tucked inside #moreTabsMenu
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const menuMatch = html.match(/<details class="more-tabs" id="moreTabsMenu">([\s\S]*?)<\/details>/);
+  assert.ok(menuMatch, "#moreTabsMenu exists in index.html");
+  for (const k of ["skipped", "scanner", "audit", "setup"]) {
+    assert.match(menuMatch[1], new RegExp(`data-tab="${k}"`));
+  }
 });

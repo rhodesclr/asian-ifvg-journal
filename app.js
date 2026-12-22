@@ -140,14 +140,36 @@
     });
   });
 
-  document.querySelectorAll(".tabs button").forEach((btn) => {
+  const MORE_TAB_KEYS = new Set(["skipped", "scanner", "audit", "setup"]);
+  document.querySelectorAll(".tabs button[data-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".tabs button").forEach((b) => b.classList.remove("on"));
+      document.querySelectorAll(".tabs button[data-tab]").forEach((b) => b.classList.remove("on"));
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("on");
       $(`tab-${btn.dataset.tab}`).classList.add("active");
+      const menu = $("moreTabsMenu");
+      const sum = $("moreTabsSummary");
+      if (menu) {
+        menu.open = false;
+        if (MORE_TAB_KEYS.has(btn.dataset.tab)) {
+          menu.classList.add("has-active");
+          if (sum) sum.textContent = `More: ${btn.textContent} ▾`;
+        } else {
+          menu.classList.remove("has-active");
+          if (sum) sum.textContent = "More / Archive ▾";
+        }
+      }
     });
   });
+
+  if (typeof document.addEventListener === "function") {
+    document.addEventListener("click", (e) => {
+      const m = $("moreTabsMenu");
+      if (m && m.open && e.target && typeof e.target.closest === "function" && !e.target.closest("#moreTabsMenu")) {
+        m.open = false;
+      }
+    });
+  }
 
   // -------------------- Position Size & Fee Guard --------------------
   function updateSizeCalc() {
