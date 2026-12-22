@@ -420,7 +420,8 @@ for r = 0 to 9
         curRoster += (curRoster == "" ? "" : ", ") + "#" + str.tostring(slotsTaken) + " " + mNames.get(idx) + " (" + (mL10.get(idx) >= 0 ? "+" : "") + str.tostring(mL10.get(idx), "#.#") + "R)"
 
 // ----------------------------- Master Alert Engine --------------------------
-var string      prevRoster  = ""
+var bool        prevActiveInit = false
+var array<bool> prevActive     = array.new<bool>(10, false)
 var array<bool> activeTrade = array.new<bool>(10, false)
 varip array<int> lastConfTs  = array.new<int>(10, 0)
 varip array<int> lastExitTs  = array.new<int>(10, 0)
@@ -484,9 +485,22 @@ if barstate.isrealtime
             alert(eMsg, alert.freq_all)
 
 if barstate.isconfirmed
-    if barstate.isrealtime and prevRoster != "" and curRoster != prevRoster
-        alert("ROSTER SWAP -> Active Top 4:\n" + curRoster, alert.freq_all)
-    prevRoster := curRoster
+    if barstate.isrealtime and prevActiveInit
+        string enteredStr = ""
+        string exitedStr  = ""
+        for i = 0 to 9
+            bool nowAct = isActive.get(i)
+            bool wasAct = prevActive.get(i)
+            if nowAct and not wasAct
+                enteredStr += (enteredStr == "" ? "" : ", ") + mNames.get(i)
+            else if wasAct and not nowAct
+                exitedStr  += (exitedStr == "" ? "" : ", ") + mNames.get(i)
+        if enteredStr != ""
+            string swapHdr = "NEW TOP-4 ROTATION -> IN: " + enteredStr + (exitedStr != "" ? " (OUT: " + exitedStr + ")" : "")
+            alert(swapHdr + "\nActive Top 4: " + curRoster, alert.freq_all)
+    for i = 0 to 9
+        prevActive.set(i, isActive.get(i))
+    prevActiveInit := true
 
 // ----------------------- Bottom-Right Roster Table --------------------------
 var table rTbl = table.new(position.bottom_right, 4, 11,
