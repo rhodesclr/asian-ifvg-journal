@@ -8,8 +8,8 @@
 
   const MARKET_LIMITS = {
     INTC:   { coin: "xyz:INTC",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P",   waitCandles: 0, stopCandle: "1700",           useStretch: true,  minStopAtr: 0.0, cutoff: null, ruleLabel: "17:00 SL · Stretch 2.0-3.5R · Hold" },
-    CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1", useStretch: false, minStopAtr: 0.0, cutoff: 6,    ruleLabel: "Closer(17:00, FVG C1) SL · Flat 2.0R · 6:00 a.m. Exit" },
-    SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "closer_1700_c1", useStretch: true,  minStopAtr: 1.2, cutoff: null, ruleLabel: "Wait 1 · Closer(17:00, FVG C1) SL · Stretch (min 1.2 ATR) · Hold" },
+    CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1", useStretch: false, minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Closer(17:00, FVG C1) SL · Flat 2.0R · 11:00 a.m. Exit" },
+    SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "closer_1700_c1", useStretch: true,  minStopAtr: 1.2, cutoff: 11,   ruleLabel: "Wait 1 · Closer(17:00, FVG C1) SL · Stretch (min 1.2 ATR) · 11:00 a.m. Exit" },
     GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   waitCandles: 1, stopCandle: "further_1715_c1", useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "Wait 1 · Further(17:15, FVG C1) SL · Stretch (min 1.2 ATR) · Hold" },
   };
   const ACTIVE_MARKETS = ["INTC", "CRWV", "SILVER", "GOLD"];
@@ -1333,7 +1333,7 @@
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-stop" data-id="${esc(t.id)}" value="${esc(stopClean || "")}" placeholder="-" title="Type to update stop price">${stopClean ? `<button type="button" class="mini-copy" data-copy="${esc(stopClean)}" title="Click to copy stop">⧉</button>` : ""}</div></td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-target" data-id="${esc(t.id)}" value="${esc(tgtClean || "")}" placeholder="-" title="Type to update target price">${tgtClean ? `<button type="button" class="mini-copy" data-copy="${esc(tgtClean)}" title="Click to copy target">⧉</button>` : ""}<span class="muted small">${tpLabel}</span></div></td>
           <td class="mono small">${szStr}</td>
-          <td class="mono small">${esc(t.outcome)}</td>
+          <td class="mono small">${esc(t.outcome === "TIME_6AM" ? (MARKET_LIMITS[t.market]?.cutoff ? `TIME_${MARKET_LIMITS[t.market].cutoff}AM` : "TIME_EXIT") : t.outcome)}</td>
           <td>
             <div class="net-cell">
               <button type="button" class="btn-sign" data-act="flip-sign" data-id="${esc(t.id)}" title="Flip between positive (+) and negative (-)">±</button>

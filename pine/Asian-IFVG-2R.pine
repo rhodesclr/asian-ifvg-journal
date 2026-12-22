@@ -40,7 +40,7 @@ tzInput       = input.string("America/Vancouver", "Timezone", group=grpSession)
 grpTrade = "Trade"
 rulePreset      = input.string("Auto by ticker (INTC / CRWV / SILVER / GOLD)", "Market rule preset",
      options=["Auto by ticker (INTC / CRWV / SILVER / GOLD)", "Manual (use inputs below)"], group=grpTrade,
-     tooltip="Auto mode applies Skip-1st + Closer(17:00,C1) + Stretch + 1.2x ATR min-stop + Hold on SILVER, Skip-1st + Further(17:15,C1) + Stretch + 1.2x ATR min-stop + Hold on GOLD, 17:00 stop + Stretch + Hold on INTC, and Closer(17:00,C1) + Flat 2.0R + 6:00 a.m. exit on CRWV.")
+     tooltip="Auto mode applies Skip-1st + Closer(17:00,C1) + Stretch + 1.2x ATR min-stop + 11:00 a.m. exit on SILVER, Skip-1st + Further(17:15,C1) + Stretch + 1.2x ATR min-stop + Hold on GOLD, 17:00 stop + Stretch + Hold on INTC, and Closer(17:00,C1) + Flat 2.0R + 11:00 a.m. exit on CRWV.")
 tpR             = input.float(2.0, "Target (R)", minval=0.1, step=0.1, group=grpTrade)
 useTightStretch = input.bool(false, "Tight-Stop Stretch target", group=grpTrade,
      tooltip="Stretches target above Target (R) when stop distance is below Stretch threshold (x ATR14).")
@@ -61,9 +61,9 @@ minStopAtr      = input.float(0.0, "Minimum stop distance (x ATR14, 0 = off)", m
 maxStopAtr   = input.float(4.0, "Maximum stop distance (x ATR14, 0 = off)", minval=0.0, step=0.1, group=grpTrade,
      tooltip="Skips the session setup and blocks both alerts when stop is further than N x ATR14 from entry (e.g. Nov 22 Gold).")
 maxStopPts   = input.float(0.0, "Maximum stop distance (price points, 0 = off)", minval=0.0, step=0.1, group=grpTrade)
-useCutoff    = input.bool(true, "6:00 a.m. time exit if TP/SL not hit", group=grpTrade,
-     tooltip="Closes open overnight trade at the morning cutoff hour if neither stop nor 2R target has hit.")
-cutoffHour   = input.int(6, "Morning cutoff hour (session TZ)", minval=0, maxval=16, group=grpTrade)
+useCutoff    = input.bool(true, "Morning time exit if TP/SL not hit", group=grpTrade,
+     tooltip="Closes open overnight trade at the morning cutoff hour if neither stop nor target has hit.")
+cutoffHour   = input.int(11, "Morning cutoff hour (session TZ)", minval=0, maxval=16, group=grpTrade)
 onlyFirst    = input.bool(true, "Only first signal per session", group=grpTrade)
 earlyWarn    = input.bool(true, "Early warning alert (intrabar while Candle 3 forms)", group=grpTrade)
 
@@ -93,7 +93,8 @@ string effStopMode   = useAuto ? (
 bool   effUseStretch = useAuto ? (isMetalAuto or isIntcAuto) : useTightStretch
 float  effMinStopAtr = useAuto ? (isMetalAuto ? 1.2 : 0.0) : minStopAtr
 float  effMaxStopAtr = useAuto ? 4.0 : maxStopAtr
-bool   effUseCutoff  = useAuto ? isCrwvAuto : useCutoff
+bool   effUseCutoff  = useAuto ? (isSilverAuto or isCrwvAuto) : useCutoff
+int    effCutoffHour = useAuto ? 11 : cutoffHour
 
 // ----------------------------- Global Series --------------------------------
 htfConfirmedEma(int len) =>
@@ -211,12 +212,13 @@ if is15m and barstate.isconfirmed
         bool hitT = openDir > 0 ? high >= openTarget : low <= openTarget
         if hitS or hitT
             tradeOpen := false
-        else if effUseCutoff and ((closeDateKey > openDateKey and closeHour >= cutoffHour) or (time_close - openSignalTime >= 86400000))
+        else if effUseCutoff and ((closeDateKey > openDateKey and closeHour >= effCutoffHour) or (time_close - openSignalTime >= 86400000))
             tradeOpen := false
             float openRisk = math.abs(openEntry - openStop)
             float curR = openRisk > 0 ? (openDir * (close - openEntry)) / openRisk : 0.0
+            string cutTag = (effCutoffHour < 12 ? str.tostring(effCutoffHour) + "AM" : (effCutoffHour == 12 ? "12PM" : str.tostring(effCutoffHour - 12) + "PM")) + " EXIT"
             label lblEx = label.new(bar_index, close,
-                 "6AM EXIT (" + (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##") + "R)\n" + str.tostring(close, format.mintick),
+                 cutTag + " (" + (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##") + "R)\n" + str.tostring(close, format.mintick),
                  style=openDir > 0 ? label.style_label_down : label.style_label_up,
                  color=color.new(color.purple, 15), textcolor=color.white, size=size.small)
             if drawings.size() > 0
@@ -227,7 +229,7 @@ if is15m and barstate.isconfirmed
             string exitWhen = str.format_time(time_close, "yyyy-MM-dd HH:mm", tzInput)
             string exitMsg = str.format(
                  "TIME EXIT ({0}:00) Asian FVG {1} {2}\nTP/SL not hit by morning cutoff - close trade now at {3} ({4}R)\nOrig Entry {5}  Stop {6}  Target {7}\n{8} {9}",
-                 str.tostring(cutoffHour),
+                 str.tostring(effCutoffHour),
                  openDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
                  str.tostring(close, format.mintick),
                  (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##"),
@@ -444,7 +446,7 @@ if barstate.islast
          effStopMode == "Closer of (17:15 vs FVG C1)" ? "Closer(17:15,C1)" :
          effStopMode == "Further of (17:15 vs FVG C1)" ? "Further(17:15,C1)" :
          effStopMode == "FVG Candle 1 wick" ? "C1 Wick SL" : "Swing SL"
-    string ruleSummary = (useAuto ? "Auto: " : "Manual: ") + (effWaitOneBar ? "Skip 1st · " : "From 17:00 · ") + slShortLbl + (effMinStopAtr > 0 ? " · min " + str.tostring(effMinStopAtr, "#.#") + " ATR" : "") + (effUseCutoff ? " · " + str.tostring(cutoffHour) + "am exit" : " · Hold")
+    string ruleSummary = (useAuto ? "Auto: " : "Manual: ") + (effWaitOneBar ? "Skip 1st · " : "From 17:00 · ") + slShortLbl + (effMinStopAtr > 0 ? " · min " + str.tostring(effMinStopAtr, "#.#") + " ATR" : "") + (effUseCutoff ? " · " + str.tostring(effCutoffHour) + "am exit" : " · Hold")
     table.cell(tbl, 0, 0,  titleStr, text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 0,  status, text_color=not is15m ? color.red : (hasEarlyNow ? color.orange : color.yellow), text_size=size.small)
     table.cell(tbl, 0, 1,  "Rules", text_color=color.white, text_size=size.small)
