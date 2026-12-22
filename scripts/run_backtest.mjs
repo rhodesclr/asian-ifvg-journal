@@ -13,9 +13,9 @@ const OUT_JSON = path.resolve(__dirname, "..", "data", "backtest_results.json");
 const OUT_JS = path.resolve(__dirname, "..", "data", "backtest_results.js");
 
 const MARKET_CONFIGS = {
-  INTC:   { coin: "xyz:INTC",   role: "Active (17:00 SL · Stretch 2-3.5R · Hold)",                              waitCandles: 0, stopCandle: "1700",            useTightStretch: true,  minStopAtr: 0.0, morningCutoffHour: null },
-  CRWV:   { coin: "xyz:CRWV",   role: "Active (Closer(17:00, FVG C1) SL · Flat 2R · 11:00 a.m. Exit)",               waitCandles: 0, stopCandle: "closer_1700_c1",  useTightStretch: false, minStopAtr: 0.0, morningCutoffHour: 11 },
-  SILVER: { coin: "xyz:SILVER", role: "Active (Wait 1 · Closer(17:00, FVG C1) SL · Stretch · Min 1.2 · 11:00 a.m. Exit)", waitCandles: 1, stopCandle: "closer_1700_c1",  useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: 11 },
+  INTC:   { coin: "xyz:INTC",   role: "Active (17:00 SL / C1 if <0.6 ATR · Stretch 2-3.5R · Hold)",                           waitCandles: 0, stopCandle: "1700_c1_min06",        useTightStretch: true,  minStopAtr: 0.0, morningCutoffHour: null },
+  CRWV:   { coin: "xyz:CRWV",   role: "Active (Closer(17:00, C1) >=0.6 ATR SL · Flat 2R · 11:00 a.m. Exit)",                 waitCandles: 0, stopCandle: "closer_1700_c1_min06", useTightStretch: false, minStopAtr: 0.0, morningCutoffHour: 11 },
+  SILVER: { coin: "xyz:SILVER", role: "Active (Wait 1 · Closer(17:00, FVG C1) SL · Stretch · Min 1.2 · 11:00 a.m. Exit)", waitCandles: 1, stopCandle: "closer_1700_c1",       useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: 11 },
   GOLD:   { coin: "xyz:GOLD",   role: "Active (Wait 1 · Further(17:15, FVG C1) SL · Stretch · Min 1.2 ATR)",waitCandles: 1, stopCandle: "further_1715_c1", useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: null },
 };
 

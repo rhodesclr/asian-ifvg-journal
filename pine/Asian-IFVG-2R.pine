@@ -50,7 +50,7 @@ stretchSlopeR   = input.float(0.5, "Extra R added per 1.0 ATR tighter", minval=0
 stretchMaxR     = input.float(3.5, "Maximum stretched target (R)", minval=0.5, step=0.1, group=grpTrade)
 waitOneBar      = input.bool(false, "Wait 1 candle after 17:00 open (skip 17:30 fakeout)", group=grpTrade,
      tooltip="Ignores an immediate [17:00, 17:15, 17:30] opening FVG so the earliest 3-candle FVG starts at 17:15 (entering 17:45 close).")
-stopMode        = input.string("17:00 opening candle", "Stop placement", options=["17:00 opening candle", "17:15 second candle", "Closer of (17:00 vs FVG C1)", "Further of (17:00 vs FVG C1)", "Closer of (17:15 vs FVG C1)", "Further of (17:15 vs FVG C1)", "Session swing low/high", "FVG Candle 1 wick"], group=grpTrade)
+stopMode        = input.string("17:00 opening candle", "Stop placement", options=["17:00 opening candle", "17:15 second candle", "Closer of (17:00 vs FVG C1)", "Further of (17:00 vs FVG C1)", "Closer of (17:15 vs FVG C1)", "Further of (17:15 vs FVG C1)", "17:00 open (C1 if <0.6 ATR)", "Closer(17:00,C1) (>=0.6 ATR)", "Session swing low/high", "FVG Candle 1 wick"], group=grpTrade)
 stopBuffer      = input.float(0.0, "Stop buffer (price points)", minval=0.0, step=0.01, group=grpTrade)
 minGapAtr       = input.float(0.30, "Minimum gap width (x ATR14)", minval=0.0, step=0.05, group=grpTrade,
      tooltip="Filters out tiny 1-tick micro-gaps. 0.30 = gap must be at least 30% of 15m ATR14.")
@@ -89,8 +89,8 @@ bool   effWaitOneBar = useAuto ? isMetalAuto : waitOneBar
 string effStopMode   = useAuto ? (
      isSilverAuto ? "Closer of (17:00 vs FVG C1)" :
      isGoldAuto   ? "Further of (17:15 vs FVG C1)" :
-     (isCrwvAuto or isBackupAuto) ? "Closer of (17:00 vs FVG C1)" :
-                    "17:00 opening candle") : stopMode
+     (isCrwvAuto or isBackupAuto) ? "Closer(17:00,C1) (>=0.6 ATR)" :
+                    "17:00 open (C1 if <0.6 ATR)") : stopMode
 bool   effUseStretch = useAuto ? (isMetalAuto or isIntcAuto or isBackupAuto) : useTightStretch
 float  effMinStopAtr = useAuto ? (isMetalAuto ? 1.2 : 0.0) : minStopAtr
 float  effMaxStopAtr = useAuto ? 4.0 : maxStopAtr
@@ -110,7 +110,7 @@ calcTargetR(float riskPts, float atrVal) =>
             rMult := math.min(stretchMaxR, tpR + stretchSlopeR * (stretchStartAtr - sAtr))
     rMult
 
-resolveStopBase(int dir, float entryPx, float c1Wick, string mode, float openL, float openH, float s1715L, float s1715H, float swL, float swH) =>
+resolveStopBase(int dir, float entryPx, float c1Wick, string mode, float openL, float openH, float s1715L, float s1715H, float swL, float swH, float atrVal) =>
     float p1700 = dir > 0 ? openL : openH
     float p1715 = dir > 0 ? nz(s1715L, openL) : nz(s1715H, openH)
     bool  v1700 = not na(p1700) and dir * (entryPx - p1700) > 0
@@ -128,6 +128,12 @@ resolveStopBase(int dir, float entryPx, float c1Wick, string mode, float openL, 
         res := v1715 ? (dir > 0 ? math.max(p1715, c1Wick) : math.min(p1715, c1Wick)) : c1Wick
     else if mode == "Further of (17:15 vs FVG C1)"
         res := v1715 ? (dir > 0 ? math.min(p1715, c1Wick) : math.max(p1715, c1Wick)) : c1Wick
+    else if mode == "17:00 open (C1 if <0.6 ATR)"
+        float base17 = v1700 ? p1700 : c1Wick
+        res := (v1700 and not na(atrVal) and atrVal > 0.0 and dir * (entryPx - base17) < 0.6 * atrVal) ? (dir > 0 ? math.min(p1700, c1Wick) : math.max(p1700, c1Wick)) : base17
+    else if mode == "Closer(17:00,C1) (>=0.6 ATR)"
+        float closer17 = v1700 ? (dir > 0 ? math.max(p1700, c1Wick) : math.min(p1700, c1Wick)) : c1Wick
+        res := (v1700 and not na(atrVal) and atrVal > 0.0 and dir * (entryPx - closer17) < 0.6 * atrVal) ? (dir > 0 ? math.min(p1700, c1Wick) : math.max(p1700, c1Wick)) : closer17
     else if mode == "Session swing low/high"
         if dir > 0
             res := (not na(swL) and entryPx > swL and swL <= c1Wick) ? swL : c1Wick
@@ -280,7 +286,7 @@ if is15m and barstate.isconfirmed
 
         if candDir != 0
             float entry = close
-            float rawStopBase = resolveStopBase(candDir, entry, candC1Wick, effStopMode, sessOpenLow, sessOpenHigh, sess1715Low, sess1715High, sessSwingLow, sessSwingHigh)
+            float rawStopBase = resolveStopBase(candDir, entry, candC1Wick, effStopMode, sessOpenLow, sessOpenHigh, sess1715Low, sess1715High, sessSwingLow, sessSwingHigh, atr14)
 
             float stop = candDir > 0 ? rawStopBase - stopBuffer : rawStopBase + stopBuffer
             float risk = candDir * (entry - stop)
@@ -400,7 +406,7 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
 
     if eDir != 0
         float eEntry = close
-        float eStopBase = resolveStopBase(eDir, eEntry, eC1, effStopMode, sessOpenLow, sessOpenHigh, sess1715Low, sess1715High, sessSwingLow, sessSwingHigh)
+        float eStopBase = resolveStopBase(eDir, eEntry, eC1, effStopMode, sessOpenLow, sessOpenHigh, sess1715Low, sess1715High, sessSwingLow, sessSwingHigh, atr14)
 
         float eStop = eDir > 0 ? eStopBase - stopBuffer : eStopBase + stopBuffer
         float eRisk = eDir * (eEntry - eStop)
@@ -446,6 +452,8 @@ if barstate.islast
          effStopMode == "Further of (17:00 vs FVG C1)" ? "Further(17:00,C1)" :
          effStopMode == "Closer of (17:15 vs FVG C1)" ? "Closer(17:15,C1)" :
          effStopMode == "Further of (17:15 vs FVG C1)" ? "Further(17:15,C1)" :
+         effStopMode == "17:00 open (C1 if <0.6 ATR)" ? "17:00/C1 (>=0.6)" :
+         effStopMode == "Closer(17:00,C1) (>=0.6 ATR)" ? "Closer/C1 (>=0.6)" :
          effStopMode == "FVG Candle 1 wick" ? "C1 Wick SL" : "Swing SL"
     string ruleSummary = (useAuto ? "Auto: " : "Manual: ") + (effWaitOneBar ? "Skip 1st · " : "From 17:00 · ") + slShortLbl + (effMinStopAtr > 0 ? " · min " + str.tostring(effMinStopAtr, "#.#") + " ATR" : "") + (effUseCutoff ? " · " + str.tostring(effCutoffHour) + "am exit" : " · Hold")
     table.cell(tbl, 0, 0,  titleStr, text_color=color.white, text_size=size.small)

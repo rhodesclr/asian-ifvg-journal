@@ -519,6 +519,16 @@
             stopBase = v1715 ? (candDir > 0 ? Math.max(p1715, candC1Wick) : Math.min(p1715, candC1Wick)) : candC1Wick;
           } else if (stopCandle === "further_1715_c1") {
             stopBase = v1715 ? (candDir > 0 ? Math.min(p1715, candC1Wick) : Math.max(p1715, candC1Wick)) : candC1Wick;
+          } else if (stopCandle === "1700_c1_min06") {
+            const base17 = v1700 ? p1700 : candC1Wick;
+            stopBase = (v1700 && Number.isFinite(atrVal) && atrVal > 0 && candDir * (entry - base17) < 0.6 * atrVal)
+              ? (candDir > 0 ? Math.min(p1700, candC1Wick) : Math.max(p1700, candC1Wick))
+              : base17;
+          } else if (stopCandle === "closer_1700_c1_min06") {
+            const closer17 = v1700 ? (candDir > 0 ? Math.max(p1700, candC1Wick) : Math.min(p1700, candC1Wick)) : candC1Wick;
+            stopBase = (v1700 && Number.isFinite(atrVal) && atrVal > 0 && candDir * (entry - closer17) < 0.6 * atrVal)
+              ? (candDir > 0 ? Math.min(p1700, candC1Wick) : Math.max(p1700, candC1Wick))
+              : closer17;
           }
           const stop = candDir > 0 ? stopBase - stopBuffer : stopBase + stopBuffer;
           const risk = candDir * (entry - stop);

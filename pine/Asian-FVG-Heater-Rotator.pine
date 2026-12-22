@@ -144,6 +144,12 @@ simMarket(bool waitOne, int slType, bool useStretch, float minSlAtr, bool useCut
                     slPx := v1700 ? (cDir > 0 ? math.max(p1700, c1Wick) : math.min(p1700, c1Wick)) : c1Wick
                 else if slType == 2
                     slPx := v1715 ? (cDir > 0 ? math.min(p1715, c1Wick) : math.max(p1715, c1Wick)) : c1Wick
+                else if slType == 3
+                    float b17 = v1700 ? p1700 : c1Wick
+                    slPx := (v1700 and not na(atr14) and atr14 > 0.0 and cDir * (ent - b17) < 0.6 * atr14) ? (cDir > 0 ? math.min(p1700, c1Wick) : math.max(p1700, c1Wick)) : b17
+                else if slType == 4
+                    float c17 = v1700 ? (cDir > 0 ? math.max(p1700, c1Wick) : math.min(p1700, c1Wick)) : c1Wick
+                    slPx := (v1700 and not na(atr14) and atr14 > 0.0 and cDir * (ent - c17) < 0.6 * atr14) ? (cDir > 0 ? math.min(p1700, c1Wick) : math.max(p1700, c1Wick)) : c17
 
                 float riskPts = cDir * (ent - slPx)
                 bool tooWide  = not na(atr14) and atr14 > 0.0 and riskPts > 4.0 * atr14
@@ -195,6 +201,12 @@ simMarket(bool waitOne, int slType, bool useStretch, float minSlAtr, bool useCut
                     eSl := v1700 ? (eDir > 0 ? math.max(p1700, eC1) : math.min(p1700, eC1)) : eC1
                 else if slType == 2
                     eSl := v1715 ? (eDir > 0 ? math.min(p1715, eC1) : math.max(p1715, eC1)) : eC1
+                else if slType == 3
+                    float eb17 = v1700 ? p1700 : eC1
+                    eSl := (v1700 and not na(atr14) and atr14 > 0.0 and eDir * (eEnt - eb17) < 0.6 * atr14) ? (eDir > 0 ? math.min(p1700, eC1) : math.max(p1700, eC1)) : eb17
+                else if slType == 4
+                    float ec17 = v1700 ? (eDir > 0 ? math.max(p1700, eC1) : math.min(p1700, eC1)) : eC1
+                    eSl := (v1700 and not na(atr14) and atr14 > 0.0 and eDir * (eEnt - ec17) < 0.6 * atr14) ? (eDir > 0 ? math.min(p1700, eC1) : math.max(p1700, eC1)) : ec17
                 float eRisk = eDir * (eEnt - eSl)
                 bool eWide  = not na(atr14) and atr14 > 0.0 and eRisk > 4.0 * atr14
                 bool eTight = minSlAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk < minSlAtr * atr14
@@ -289,6 +301,12 @@ rtEarlyCheck(bool waitOne, int slType, bool useStretch, float minSlAtr) =>
                 slRt := v1700 ? (dRt > 0 ? math.max(p1700, c1W) : math.min(p1700, c1W)) : c1W
             else if slType == 2
                 slRt := v1715 ? (dRt > 0 ? math.min(p1715, c1W) : math.max(p1715, c1W)) : c1W
+            else if slType == 3
+                float rb17 = v1700 ? p1700 : c1W
+                slRt := (v1700 and not na(atr14) and atr14 > 0.0 and dRt * (enRt - rb17) < 0.6 * atr14) ? (dRt > 0 ? math.min(p1700, c1W) : math.max(p1700, c1W)) : rb17
+            else if slType == 4
+                float rc17 = v1700 ? (dRt > 0 ? math.max(p1700, c1W) : math.min(p1700, c1W)) : c1W
+                slRt := (v1700 and not na(atr14) and atr14 > 0.0 and dRt * (enRt - rc17) < 0.6 * atr14) ? (dRt > 0 ? math.min(p1700, c1W) : math.max(p1700, c1W)) : rc17
             float rPts = dRt * (enRt - slRt)
             bool wide  = not na(atr14) and atr14 > 0.0 and rPts > 4.0 * atr14
             bool tight = minSlAtr > 0.0 and not na(atr14) and atr14 > 0.0 and rPts < minSlAtr * atr14
@@ -302,25 +320,25 @@ rtEarlyCheck(bool waitOne, int slType, bool useStretch, float minSlAtr) =>
 // ----------------------- Fetch All 10 Pool Markets --------------------------
 [t1,  l10_1,  l5_1,  ls_1,  nc_1,  ev_1,  d_1,  en_1,  sl_1,  tp_1,  tr_1,  ga_1]  = request.security(sym1,  "15", simMarket(true,  1, true,  1.2, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
 [t2,  l10_2,  l5_2,  ls_2,  nc_2,  ev_2,  d_2,  en_2,  sl_2,  tp_2,  tr_2,  ga_2]  = request.security(sym2,  "15", simMarket(true,  2, true,  1.2, false, 11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t3,  l10_3,  l5_3,  ls_3,  nc_3,  ev_3,  d_3,  en_3,  sl_3,  tp_3,  tr_3,  ga_3]  = request.security(sym3,  "15", simMarket(false, 0, true,  0.0, false, 11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t4,  l10_4,  l5_4,  ls_4,  nc_4,  ev_4,  d_4,  en_4,  sl_4,  tp_4,  tr_4,  ga_4]  = request.security(sym4,  "15", simMarket(false, 1, false, 0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t5,  l10_5,  l5_5,  ls_5,  nc_5,  ev_5,  d_5,  en_5,  sl_5,  tp_5,  tr_5,  ga_5]  = request.security(sym5,  "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t6,  l10_6,  l5_6,  ls_6,  nc_6,  ev_6,  d_6,  en_6,  sl_6,  tp_6,  tr_6,  ga_6]  = request.security(sym6,  "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t7,  l10_7,  l5_7,  ls_7,  nc_7,  ev_7,  d_7,  en_7,  sl_7,  tp_7,  tr_7,  ga_7]  = request.security(sym7,  "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t8,  l10_8,  l5_8,  ls_8,  nc_8,  ev_8,  d_8,  en_8,  sl_8,  tp_8,  tr_8,  ga_8]  = request.security(sym8,  "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t9,  l10_9,  l5_9,  ls_9,  nc_9,  ev_9,  d_9,  en_9,  sl_9,  tp_9,  tr_9,  ga_9]  = request.security(sym9,  "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-[t10, l10_10, l5_10, ls_10, nc_10, ev_10, d_10, en_10, sl_10, tp_10, tr_10, ga_10] = request.security(sym10, "15", simMarket(false, 1, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t3,  l10_3,  l5_3,  ls_3,  nc_3,  ev_3,  d_3,  en_3,  sl_3,  tp_3,  tr_3,  ga_3]  = request.security(sym3,  "15", simMarket(false, 3, true,  0.0, false, 11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t4,  l10_4,  l5_4,  ls_4,  nc_4,  ev_4,  d_4,  en_4,  sl_4,  tp_4,  tr_4,  ga_4]  = request.security(sym4,  "15", simMarket(false, 4, false, 0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t5,  l10_5,  l5_5,  ls_5,  nc_5,  ev_5,  d_5,  en_5,  sl_5,  tp_5,  tr_5,  ga_5]  = request.security(sym5,  "15", simMarket(false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t6,  l10_6,  l5_6,  ls_6,  nc_6,  ev_6,  d_6,  en_6,  sl_6,  tp_6,  tr_6,  ga_6]  = request.security(sym6,  "15", simMarket(false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t7,  l10_7,  l5_7,  ls_7,  nc_7,  ev_7,  d_7,  en_7,  sl_7,  tp_7,  tr_7,  ga_7]  = request.security(sym7,  "15", simMarket(false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t8,  l10_8,  l5_8,  ls_8,  nc_8,  ev_8,  d_8,  en_8,  sl_8,  tp_8,  tr_8,  ga_8]  = request.security(sym8,  "15", simMarket(false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t9,  l10_9,  l5_9,  ls_9,  nc_9,  ev_9,  d_9,  en_9,  sl_9,  tp_9,  tr_9,  ga_9]  = request.security(sym9,  "15", simMarket(false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[t10, l10_10, l5_10, ls_10, nc_10, ev_10, d_10, en_10, sl_10, tp_10, tr_10, ga_10] = request.security(sym10, "15", simMarket(false, 4, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
 
 [rtT1,  rtEv1,  rtD1,  rtEn1,  rtSl1,  rtTp1,  rtTr1]  = request.security(sym1,  "15", rtEarlyCheck(true,  1, true,  1.2), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
 [rtT2,  rtEv2,  rtD2,  rtEn2,  rtSl2,  rtTp2,  rtTr2]  = request.security(sym2,  "15", rtEarlyCheck(true,  2, true,  1.2), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT3,  rtEv3,  rtD3,  rtEn3,  rtSl3,  rtTp3,  rtTr3]  = request.security(sym3,  "15", rtEarlyCheck(false, 0, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT4,  rtEv4,  rtD4,  rtEn4,  rtSl4,  rtTp4,  rtTr4]  = request.security(sym4,  "15", rtEarlyCheck(false, 1, false, 0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT5,  rtEv5,  rtD5,  rtEn5,  rtSl5,  rtTp5,  rtTr5]  = request.security(sym5,  "15", rtEarlyCheck(false, 1, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT6,  rtEv6,  rtD6,  rtEn6,  rtSl6,  rtTp6,  rtTr6]  = request.security(sym6,  "15", rtEarlyCheck(false, 1, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT7,  rtEv7,  rtD7,  rtEn7,  rtSl7,  rtTp7,  rtTr7]  = request.security(sym7,  "15", rtEarlyCheck(false, 1, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT8,  rtEv8,  rtD8,  rtEn8,  rtSl8,  rtTp8,  rtTr8]  = request.security(sym8,  "15", rtEarlyCheck(false, 1, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT9,  rtEv9,  rtD9,  rtEn9,  rtSl9,  rtTp9,  rtTr9]  = request.security(sym9,  "15", rtEarlyCheck(false, 1, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
-[rtT10, rtEv10, rtD10, rtEn10, rtSl10, rtTp10, rtTr10] = request.security(sym10, "15", rtEarlyCheck(false, 1, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT3,  rtEv3,  rtD3,  rtEn3,  rtSl3,  rtTp3,  rtTr3]  = request.security(sym3,  "15", rtEarlyCheck(false, 3, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT4,  rtEv4,  rtD4,  rtEn4,  rtSl4,  rtTp4,  rtTr4]  = request.security(sym4,  "15", rtEarlyCheck(false, 4, false, 0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT5,  rtEv5,  rtD5,  rtEn5,  rtSl5,  rtTp5,  rtTr5]  = request.security(sym5,  "15", rtEarlyCheck(false, 4, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT6,  rtEv6,  rtD6,  rtEn6,  rtSl6,  rtTp6,  rtTr6]  = request.security(sym6,  "15", rtEarlyCheck(false, 4, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT7,  rtEv7,  rtD7,  rtEn7,  rtSl7,  rtTp7,  rtTr7]  = request.security(sym7,  "15", rtEarlyCheck(false, 4, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT8,  rtEv8,  rtD8,  rtEn8,  rtSl8,  rtTp8,  rtTr8]  = request.security(sym8,  "15", rtEarlyCheck(false, 4, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT9,  rtEv9,  rtD9,  rtEn9,  rtSl9,  rtTp9,  rtTr9]  = request.security(sym9,  "15", rtEarlyCheck(false, 4, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[rtT10, rtEv10, rtD10, rtEn10, rtSl10, rtTp10, rtTr10] = request.security(sym10, "15", rtEarlyCheck(false, 4, true,  0.0), lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
 
 // ----------------------------- Pack Arrays ----------------------------------
 array<string> mNames  = array.from("SILVER", "GOLD", "INTC", "CRWV", "NBIS", "GOOGL", "SNDK", "MU", "SKHY", "ETH")

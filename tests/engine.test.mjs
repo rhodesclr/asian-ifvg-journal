@@ -326,3 +326,42 @@ test("runAsianFvgSimulation supports closer_1700_c1 and further_1715_c1 rotating
   assert.equal(resFurther2.signals.length, 1);
   assert.equal(resFurther2.signals[0].stop, 96); // further of (96 vs 99) = 96
 });
+
+test("1700_c1_min06 and closer_1700_c1_min06 fall back to wider wick when stop is < 0.6 ATR", () => {
+  const t0 = Date.UTC(2026, 2, 16, 0, 0, 0); // 17:00 PT (UTC-7)
+  const MIN15 = 15 * 60 * 1000;
+  // Bars with ATR ~ 2.0, 17:00 low = 104.5 (0.25 ATR below entry 105.0 -> < 0.6 ATR), C1 low = 102.0 (1.5 ATR below)
+  const bars = [
+    makeBar(t0 + 0 * MIN15, 105, 106.5, 104.5, 105.2), // 17:00 C1 (low=104.5)
+    makeBar(t0 + 1 * MIN15, 105.2, 106.8, 102.0, 106.0), // 17:15
+    makeBar(t0 + 2 * MIN15, 106.0, 107.0, 105.8, 106.5), // 17:30 -> Wait, C1 is 17:00 so 17:30 FVG needs low > 17:00 high (106.5)
+  ];
+  // Build clean scenario: 17:00 low=104.5, 17:15 low=102.0, 17:30 C1=102.0, 17:45 C2, 18:00 C3 entry=105.0
+  const barsMin06 = [
+    makeBar(t0 + 0 * MIN15, 105.0, 105.5, 104.6, 105.0), // 17:00 (low=104.6, range 0.9)
+    makeBar(t0 + 1 * MIN15, 105.0, 105.5, 102.0, 103.0), // 17:15 (C1 low=102.0, range 3.5)
+    makeBar(t0 + 2 * MIN15, 103.0, 105.0, 102.8, 104.2), // 17:30 (overlaps 17:00 low, no bearish FVG)
+    makeBar(t0 + 3 * MIN15, 104.2, 106.5, 105.6, 105.7), // 17:45 (17:15 high=105.5 < 17:45 low=105.6 -> bullish FVG! entry=105.7 -> 1.1 < 0.6*ATR)
+  ];
+  const res1700Fallback = runAsianFvgSimulation(barsMin06, [], [], {
+    atrPeriod: 2,
+    minGapAtr: 0.01,
+    maxStopAtr: 10.0,
+    waitCandles: 0,
+    stopCandle: "1700_c1_min06",
+    feeRatePerSide: 0,
+  });
+  assert.equal(res1700Fallback.signals.length, 1);
+  assert.equal(res1700Fallback.signals[0].stop, 102.0);
+
+  const resCloserFallback = runAsianFvgSimulation(barsMin06, [], [], {
+    atrPeriod: 2,
+    minGapAtr: 0.01,
+    maxStopAtr: 10.0,
+    waitCandles: 0,
+    stopCandle: "closer_1700_c1_min06",
+    feeRatePerSide: 0,
+  });
+  assert.equal(resCloserFallback.signals.length, 1);
+  assert.equal(resCloserFallback.signals[0].stop, 102.0);
+});
