@@ -2251,11 +2251,38 @@
     };
   }
 
-  function renderDotsHtml(dots) {
+  function renderDotsHtml(dots, activeDir = null) {
     if (!Array.isArray(dots) || !dots.length) return `<span class="muted small">-</span>`;
     return `<span class="form-dots">${dots
-      .map((d) => `<span class="f-dot ${d.netR > 0 ? "w" : "l"}" title="${esc(d.date)} ${esc(d.dir)} ${fmtSignedR(d.netR)}"></span>`)
+      .map((d) => {
+        const skipped = activeDir && d.dir !== activeDir;
+        const tip = `${d.date} ${d.dir} ${fmtSignedR(d.netR)}${skipped ? ` (skipped — ${activeDir}S only)` : ""}`;
+        return `<span class="f-dot ${d.netR > 0 ? "w" : "l"}"${skipped ? ' style="opacity:0.25"' : ""} title="${esc(tip)}"></span>`;
+      })
       .join("")}</span>`;
+  }
+
+  function formatHeaterL10Html(m, isCard = false) {
+    if (m.group === "crypto") {
+      const { long10R, short10R, domDir, domR } = getCryptoDirStats(m);
+      const dots = Array.isArray(m.last10Dots) ? m.last10Dots : [];
+      if (domDir) {
+        const dirDots = dots.filter((d) => d.dir === domDir);
+        const dirWins = dirDots.filter((d) => Number(d.netR) > 0).length;
+        if (isCard) {
+          return `<span>${domDir} 10: <strong class="good">${fmtSignedR(domR)}</strong> (${dirWins}/${dirDots.length} · All ${fmtSignedR(m.last10R)})</span>`;
+        }
+        return `<span class="mono small good"><strong>${domDir} ${fmtSignedR(domR)}</strong> (${dirWins}/${dirDots.length}) <span class="muted">· All ${fmtSignedR(m.last10R)}</span></span>`;
+      }
+      if (isCard) {
+        return `<span>Last 10: <strong class="${m.last10R >= 0 ? "good" : "bad"}">${fmtSignedR(m.last10R)}</strong> (L:${fmtSignedR(long10R)} / S:${fmtSignedR(short10R)})</span>`;
+      }
+      return `<span class="mono small ${m.last10R >= 0 ? "good" : "bad"}"><strong>${fmtSignedR(m.last10R)}</strong> <span class="muted">(L:${fmtSignedR(long10R)} / S:${fmtSignedR(short10R)})</span></span>`;
+    }
+    if (isCard) {
+      return `<span>Last 10: <strong class="${m.last10R >= 0 ? "good" : "bad"}">${fmtSignedR(m.last10R)}</strong> (${m.last10Wins}/10)</span>`;
+    }
+    return `<span class="mono small ${m.last10R >= 0 ? "good" : "bad"}"><strong>${fmtSignedR(m.last10R)}</strong> (${m.last10Wins}/10)</span>`;
   }
 
   function computeActiveRoster(radarList) {
@@ -2347,17 +2374,18 @@
         const triggerHint = st.tier === "HEATER" || st.tier === "STEADY"
           ? `Cooldown triggers if Last 5 ≤ -2.5R (now ${fmtSignedR(m.last5R)}) or 3L on low vol`
           : st.reason;
+        const actDir = m.group === "crypto" ? getCryptoDirStats(m).domDir : null;
         return `<div class="heater-card ${st.cls}">
           <div class="heater-card-top">
             <div><span class="badge in">ROSTER #${m.rosterSlot}</span> <strong>${esc(m.sym)}</strong> <span class="muted small">(${esc(m.coin)})</span></div>
             <span class="heat-pill ${st.cls}">${st.dot} ${esc(st.label)}</span>
           </div>
           <div class="heater-metrics mono">
-            <span>Last 10: <strong class="${m.last10R >= 0 ? "good" : "bad"}">${fmtSignedR(m.last10R)}</strong> (${m.last10Wins}/10)</span>
+            ${formatHeaterL10Html(m, true)}
             <span>Last 5: <strong class="${m.last5R >= 0 ? "good" : "bad"}">${fmtSignedR(m.last5R)}</strong></span>
           </div>
           <div class="heater-metrics">
-            ${renderDotsHtml(m.last10Dots)}
+            ${renderDotsHtml(m.last10Dots, actDir)}
             <span class="mono small muted">${streakTxt} · Vol ${Number(m.volRatio || 1).toFixed(2)}x</span>
           </div>
           <div class="small"><strong>${esc(st.action)}</strong></div>
@@ -2383,7 +2411,9 @@
       .sort((a, b) => {
         if ((a.rosterSlot > 0) !== (b.rosterSlot > 0)) return a.rosterSlot > 0 ? -1 : 1;
         if (a.rosterSlot > 0 && b.rosterSlot > 0) return a.rosterSlot - b.rosterSlot;
-        return (a.status.order - b.status.order) || (b.last10R - a.last10R);
+        const sa = a.group === "crypto" && getCryptoDirStats(a).domDir ? getCryptoDirStats(a).domR : a.last10R;
+        const sb = b.group === "crypto" && getCryptoDirStats(b).domDir ? getCryptoDirStats(b).domR : b.last10R;
+        return (a.status.order - b.status.order) || (sb - sa);
       });
 
     if (!filtered.length) {
@@ -2398,10 +2428,11 @@
         const tagHtml = m.rosterSlot > 0
           ? `<span class="badge in">ROSTER #${m.rosterSlot}</span>`
           : (POOL_SET.has(m.sym) ? `<span class="badge off">BACKUP POOL</span>` : `<span class="muted small">${esc(m.group)}</span>`);
+        const actDir = m.group === "crypto" ? getCryptoDirStats(m).domDir : null;
         return `<tr>
           <td><span class="heat-pill ${st.cls}">${st.dot} ${esc(st.label)}</span></td>
           <td class="mono"><strong>${esc(m.sym)}</strong> ${tagHtml}</td>
-          <td><div style="display:flex;align-items:center;gap:6px">${renderDotsHtml(m.last10Dots)} <span class="mono small ${m.last10R >= 0 ? "good" : "bad"}"><strong>${fmtSignedR(m.last10R)}</strong> (${m.last10Wins}/10)</span></div></td>
+          <td><div style="display:flex;align-items:center;gap:6px">${renderDotsHtml(m.last10Dots, actDir)} ${formatHeaterL10Html(m, false)}</div></td>
           <td class="mono small ${m.last5R >= 0 ? "good" : "bad"}">${fmtSignedR(m.last5R)} (${m.last5Wins}/5)</td>
           <td class="mono small">${streakStr}</td>
           <td class="mono small ${m.last30R >= 0 ? "good" : "bad"}">${fmtSignedR(m.last30R)} <span class="muted">(${m.last30N})</span></td>

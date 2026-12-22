@@ -330,11 +330,13 @@ test("Top-4 Rotating Roster enforces Crypto One-Way +5..8.5R Heater rules across
   assert.match(coreHtmlInit, /ROSTER #1.*SILVER/);
   assert.match(coreHtmlInit, /ROSTER #4.*DOT/);
   assert.match(coreHtmlInit, /ON A HEATER \(LONG\)/);
+  assert.match(coreHtmlInit, /LONG 10: <strong class="good">\+6\.46R<\/strong>/);
   assert.match(elements.get("onDeckNote").innerHTML, /On Deck:.*BCH/);
-  // Mixed-chop NEAR (+6.8R) and LTC (+4.5R) are flagged FAKE HEATER, not active
+  // Mixed-chop NEAR (+6.8R) and LTC (+4.5R) are flagged FAKE HEATER, not active; BCH shows SHORT +6.12R
   const tblInit = elements.get("heaterTableBody").innerHTML;
-  assert.match(tblInit, /NEAR[\s\S]*FAKE HEATER/);
-  assert.match(tblInit, /LTC[\s\S]*FAKE HEATER/);
+  assert.match(tblInit, /SHORT \+6\.12R/);
+  assert.match(tblInit, /FAKE HEATER[\s\S]{0,400}NEAR[\s\S]{0,2000}L:\+[\d.]+R \/ S:\+[\d.]+R/);
+  assert.match(tblInit, /FAKE HEATER[\s\S]{0,400}LTC/);
 
   // Simulate NBIS heating up to +7.0R (beating DOT's +6.5R)
   const mutated = JSON.parse(JSON.stringify(ctx.HEATER_RADAR_DATA.markets));
