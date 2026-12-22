@@ -914,6 +914,12 @@
         })
       );
 
+      reconcileBreakoutAutoDuplicates();
+      const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
+      if (Array.isArray(snapOpen) && snapOpen.length) {
+        applyBreakoutLiveSnapshot(true);
+      }
+
       saveState();
       renderAll();
 
@@ -1430,6 +1436,12 @@
       } else if (t.actualNetDollars == null) {
         clearTradeLock(t);
       }
+      reconcileBreakoutAutoDuplicates();
+      const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
+      if (Array.isArray(snapOpen) && snapOpen.length) {
+        applyBreakoutLiveSnapshot(true);
+      }
+
       saveState();
       renderAll();
     } else if (act === "skip") {
@@ -1439,10 +1451,22 @@
       } else if (t.outcome === "SKIPPED") {
         t.outcome = "OPEN";
       }
+      reconcileBreakoutAutoDuplicates();
+      const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
+      if (Array.isArray(snapOpen) && snapOpen.length) {
+        applyBreakoutLiveSnapshot(true);
+      }
+
       saveState();
       renderAll();
     } else if (act === "toggle-mode") {
       t.mode = t.mode === "LIVE" ? "PAPER" : "LIVE";
+      reconcileBreakoutAutoDuplicates();
+      const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
+      if (Array.isArray(snapOpen) && snapOpen.length) {
+        applyBreakoutLiveSnapshot(true);
+      }
+
       saveState();
       renderAll();
     } else if (act === "flip-sign") {
@@ -1456,6 +1480,12 @@
       }
     } else if (act === "del") {
       state.trades = state.trades.filter((x) => x.id !== id);
+      reconcileBreakoutAutoDuplicates();
+      const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
+      if (Array.isArray(snapOpen) && snapOpen.length) {
+        applyBreakoutLiveSnapshot(true);
+      }
+
       saveState();
       renderAll();
     } else if (act === "edit") {
@@ -1519,6 +1549,12 @@
       t.customRiskDollars = null;
       recalcActualRiskFromBoQty(t);
       t.lockedQty = String(Number(num.toFixed(4)));
+      reconcileBreakoutAutoDuplicates();
+      const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
+      if (Array.isArray(snapOpen) && snapOpen.length) {
+        applyBreakoutLiveSnapshot(true);
+      }
+
       saveState();
       renderAll();
       return;
@@ -1549,6 +1585,12 @@
       if (riskPts > 0 && Number(t.target) > 0) {
         t.tpR = Number(((dir * (Number(t.target) - Number(t.fill || t.entry))) / riskPts).toFixed(4));
       }
+      reconcileBreakoutAutoDuplicates();
+      const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
+      if (Array.isArray(snapOpen) && snapOpen.length) {
+        applyBreakoutLiveSnapshot(true);
+      }
+
       saveState();
       renderAll();
       return;
@@ -1579,6 +1621,12 @@
         t.feePct = state.feePct;
       }
       freezeTradeOnEnter(t);
+      reconcileBreakoutAutoDuplicates();
+      const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
+      if (Array.isArray(snapOpen) && snapOpen.length) {
+        applyBreakoutLiveSnapshot(true);
+      }
+
       saveState();
       renderAll();
       return;
@@ -1609,6 +1657,12 @@
         t.feePct = state.feePct;
       }
       freezeTradeOnEnter(t, null, true);
+      reconcileBreakoutAutoDuplicates();
+      const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
+      if (Array.isArray(snapOpen) && snapOpen.length) {
+        applyBreakoutLiveSnapshot(true);
+      }
+
       saveState();
       renderAll();
       return;
@@ -1622,6 +1676,12 @@
     const cleaned = raw.replace(/[$,\s]/g, "");
     if (!cleaned) {
       t.actualNetDollars = null;
+      reconcileBreakoutAutoDuplicates();
+      const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
+      if (Array.isArray(snapOpen) && snapOpen.length) {
+        applyBreakoutLiveSnapshot(true);
+      }
+
       saveState();
       renderAll();
       return;
@@ -1767,6 +1827,12 @@
           }
         }
       }
+      reconcileBreakoutAutoDuplicates();
+      const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
+      if (Array.isArray(snapOpen) && snapOpen.length) {
+        applyBreakoutLiveSnapshot(true);
+      }
+
       saveState();
       renderAll();
       $("openCheckMsg").textContent = `Checked ${openTrades.length} open trade(s). Updated ${updated}.`;
@@ -2517,8 +2583,8 @@
             autoMatch.entry = Number(st.entry);
             autoMatch.fill = Number(st.entry);
           }
-          if (!autoMatch.userEditedPrices && !autoMatch.stop && Number(st.stop) > 0) autoMatch.stop = Number(st.stop);
-          if (!autoMatch.userEditedPrices && !autoMatch.target && Number(st.target) > 0) autoMatch.target = Number(st.target);
+          if (!autoMatch.userEditedPrices && Number(st.stop) > 0) autoMatch.stop = Number(st.stop);
+          if (!autoMatch.userEditedPrices && Number(st.target) > 0) autoMatch.target = Number(st.target);
           if (!autoMatch.userEditedPnl && Number.isFinite(netUsd)) {
             autoMatch.actualNetDollars = netUsd;
             autoMatch.outcome = netUsd >= 0 ? "WIN" : "LOSS";
@@ -2642,8 +2708,8 @@
         const st = snapTradeById.get(boId);
         if (!t.userCustomQty && Number(st.qty) > 0 && t.boQty !== Number(st.qty)) { t.boQty = Number(st.qty); changed = true; }
         if (!t.userEditedPrices && Number(st.entry) > 0 && t.entry !== Number(st.entry)) { t.entry = Number(st.entry); t.fill = Number(st.entry); changed = true; }
-        if (!t.userEditedPrices && Number(st.stop) > 0 && !t.stop) { t.stop = Number(st.stop); changed = true; }
-        if (!t.userEditedPrices && Number(st.target) > 0 && !t.target) { t.target = Number(st.target); changed = true; }
+        if (!t.userEditedPrices && Number(st.stop) > 0 && t.stop !== Number(st.stop)) { t.stop = Number(st.stop); changed = true; }
+        if (!t.userEditedPrices && Number(st.target) > 0 && t.target !== Number(st.target)) { t.target = Number(st.target); changed = true; }
         if (st.timePt && t.timePt !== st.timePt) { t.timePt = st.timePt; changed = true; }
       }
     }
