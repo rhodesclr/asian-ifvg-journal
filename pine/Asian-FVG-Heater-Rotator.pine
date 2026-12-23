@@ -26,6 +26,8 @@ maxSlots         = input.int(4, "Max active markets", minval=1, maxval=10, group
 coreBonusR       = input.float(1.5, "Core incumbent tie-breaker (R)", minval=0.0, step=0.25, group=grpSess)
 stockMinHeaterR  = input.float(4.0, "Stock backup promotion threshold (Last-10 R)", minval=0.0, step=0.5, group=grpSess)
 showRosterTbl    = input.bool(true, "Show Top-4 Roster table (bottom-right)", group=grpSess)
+use3Plus1Rule    = input.bool(true, "3+1 Rule: Max 1 Stock + 1 Crypto + 1 Metal + 1 Wildcard/night", group=grpSess)
+allowWildcard    = input.bool(true, "Allow #4 Wildcard slot (uncheck if cushion < $150)", group=grpSess)
 
 grpPool = "35-Market Breakout Pool (No Gold)"
 sym1  = input.symbol("HIP3XYZ:SILVERUSDC.P",   "Core 1 (Silver)",    group=grpPool)
@@ -427,6 +429,7 @@ MktSnap m35 = request.security(sym35, "15", simMarket(true,  false, 4, 0.00, tru
 array<string>  mNames  = array.from("SILVER", "INTC", "CRWV", "NBIS", "GOOGL", "SNDK", "MU", "SKHY", "TSLA", "NVDA", "ETH", "BTC", "SOL", "XRP", "BNB", "ADA", "AVAX", "LINK", "SUI", "LTC", "DOT", "NEAR", "APT", "ARB", "OP", "AAVE", "UNI", "TRX", "HYPE", "BCH", "XLM", "ATOM", "INJ", "RENDER", "TAO")
 array<bool>    mCore   = array.from(true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false)
 array<bool>    mCrypto = array.from(false, false, false, false, false, false, false, false, false, false, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true)
+array<int>     mCat    = array.from(0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2)
 array<MktSnap> snaps   = array.from(m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33, m34, m35)
 
 int coreHealthy = 0
@@ -509,6 +512,53 @@ var array<bool>  activeTrade    = array.new<bool>(35, false)
 varip array<int> lastConfTs     = array.new<int>(35, 0)
 varip array<int> lastExitTs     = array.new<int>(35, 0)
 varip array<int> lastEarlyTs    = array.new<int>(35, 0)
+var int          nightDKey      = na
+var array<int>   nightCatCnt    = array.new<int>(3, 0)
+var bool         nightWildUsed  = false
+var int          nightTakenCnt  = 0
+var array<int>   nightLastSigTs = array.new<int>(35, 0)
+var array<int>   nightDecision  = array.new<int>(35, 0)
+
+int hostDKey = year(time, tzInput) * 10000 + month(time, tzInput) * 100 + dayofmonth(time, tzInput)
+int hostHr   = hour(time, tzInput)
+if barstate.isconfirmed and (na(nightDKey) or (hostDKey > nightDKey and hostHr >= 17))
+    nightDKey := hostDKey
+    for c = 0 to 2
+        nightCatCnt.set(c, 0)
+    nightWildUsed := false
+    nightTakenCnt := 0
+    for j = 0 to 34
+        nightDecision.set(j, 0)
+
+if barstate.isconfirmed
+    for r = 0 to 34
+        int i = rankOrder.get(r)
+        MktSnap s = snaps.get(i)
+        int mt = s.evTs
+        int ev = nz(s.evType, 0)
+        if not na(mt) and ev == 2 and isActive.get(i) and mt > nightLastSigTs.get(i)
+            nightLastSigTs.set(i, mt)
+            int mtDKey = year(mt, tzInput) * 10000 + month(mt, tzInput) * 100 + dayofmonth(mt, tzInput)
+            if mtDKey == nightDKey and nightDecision.get(i) == 0
+                int cat = mCat.get(i)
+                int cUsed = nightCatCnt.get(cat)
+                if not use3Plus1Rule
+                    nightCatCnt.set(cat, cUsed + 1)
+                    nightTakenCnt += 1
+                    nightDecision.set(i, 1)
+                else if nightTakenCnt >= 4
+                    nightDecision.set(i, -1)
+                else if cUsed == 0
+                    nightCatCnt.set(cat, 1)
+                    nightTakenCnt += 1
+                    nightDecision.set(i, 1)
+                else if allowWildcard and not nightWildUsed
+                    nightCatCnt.set(cat, cUsed + 1)
+                    nightWildUsed := true
+                    nightTakenCnt += 1
+                    nightDecision.set(i, 2)
+                else
+                    nightDecision.set(i, -1)
 
 if barstate.ishistory
     for i = 0 to 34
@@ -527,34 +577,50 @@ if barstate.ishistory
             activeTrade.set(i, false)
 
 if barstate.isrealtime
-    for i = 0 to 34
+    array<int> rtCatPend = array.copy(nightCatCnt)
+    bool rtWildPend = nightWildUsed
+    int rtTakenPend = nightTakenCnt
+    for r = 0 to 34
+        int i = rankOrder.get(r)
         MktSnap s = snaps.get(i)
         int mt = s.evTs
         int ev = nz(s.evType, 0)
         if ev == 1 and isActive.get(i) and not na(mt) and mt > lastEarlyTs.get(i) and (timenow - mt) <= 1200000
             lastEarlyTs.set(i, mt)
-            int rk = rosterRank.get(i)
-            string dirStr = s.evDir > 0 ? "LONG" : "SHORT"
-            float  hVal   = mCrypto.get(i) ? cDomR.get(i) : nz(s.l10R, 0)
-            string hTag   = (hVal >= 0 ? "+" : "") + str.tostring(hVal, "#.#") + "R"
-            string gTag   = gradeTag(nz(s.evAgree, 2), mCrypto.get(i), mNames.get(i) == "INTC")
-            string eMsg   = str.format(
-                 "EARLY WARNING (UNCONFIRMED) Top-{0} {1} {2} {8} (Heater {3})\nWait for 15m close · Est. Entry {4}  Stop {5}  Target {6} ({7}R)",
-                 str.tostring(rk), dirStr, mNames.get(i), hTag,
-                 fmtPx(s.evEnt), fmtPx(s.evSl),
-                 fmtPx(s.evTp), str.tostring(s.evTpR, "#.##"), gTag)
-            alert(eMsg, alert.freq_all)
-        else if ev == 2 and not na(mt) and mt > lastConfTs.get(i)
-            lastConfTs.set(i, mt)
-            if mt > lastEarlyTs.get(i)
-                lastEarlyTs.set(i, mt)
-            if isActive.get(i) and (timenow - mt) <= 2700000
-                activeTrade.set(i, true)
+            int wCat = mCat.get(i)
+            int wUsed = rtCatPend.get(wCat)
+            bool wAllowed = not use3Plus1Rule or (rtTakenPend < 4 and (wUsed == 0 or (allowWildcard and not rtWildPend)))
+            if wAllowed
+                if use3Plus1Rule
+                    if wUsed >= 1
+                        rtWildPend := true
+                    rtCatPend.set(wCat, wUsed + 1)
+                    rtTakenPend += 1
+                string wSlotTag = (use3Plus1Rule and wUsed >= 1) ? " [WILDCARD #4]" : ""
                 int rk = rosterRank.get(i)
                 string dirStr = s.evDir > 0 ? "LONG" : "SHORT"
                 float  hVal   = mCrypto.get(i) ? cDomR.get(i) : nz(s.l10R, 0)
                 string hTag   = (hVal >= 0 ? "+" : "") + str.tostring(hVal, "#.#") + "R"
-                string gTag   = gradeTag(nz(s.evAgree, 2), mCrypto.get(i), mNames.get(i) == "INTC")
+                string gTag   = gradeTag(nz(s.evAgree, 2), mCrypto.get(i), mNames.get(i) == "INTC") + wSlotTag
+                string eMsg   = str.format(
+                     "EARLY WARNING (UNCONFIRMED) Top-{0} {1} {2} {8} (Heater {3})\nWait for 15m close · Est. Entry {4}  Stop {5}  Target {6} ({7}R)",
+                     str.tostring(rk), dirStr, mNames.get(i), hTag,
+                     fmtPx(s.evEnt), fmtPx(s.evSl),
+                     fmtPx(s.evTp), str.tostring(s.evTpR, "#.##"), gTag)
+                alert(eMsg, alert.freq_all)
+        else if ev == 2 and not na(mt) and mt > lastConfTs.get(i)
+            lastConfTs.set(i, mt)
+            if mt > lastEarlyTs.get(i)
+                lastEarlyTs.set(i, mt)
+            int nDec = nightDecision.get(i)
+            if isActive.get(i) and (not use3Plus1Rule or nDec >= 0) and (timenow - mt) <= 2700000
+                activeTrade.set(i, true)
+                string cSlotTag = (use3Plus1Rule and nDec == 2) ? " [WILDCARD #4]" : ""
+                int rk = rosterRank.get(i)
+                string dirStr = s.evDir > 0 ? "LONG" : "SHORT"
+                float  hVal   = mCrypto.get(i) ? cDomR.get(i) : nz(s.l10R, 0)
+                string hTag   = (hVal >= 0 ? "+" : "") + str.tostring(hVal, "#.#") + "R"
+                string gTag   = gradeTag(nz(s.evAgree, 2), mCrypto.get(i), mNames.get(i) == "INTC") + cSlotTag
                 string cMsg   = str.format(
                      "CONFIRMED Top-{0} {1} {2} {9} (Roster #{0} · Heater {3})\nEntry {4}  Stop {5}  Target {6} ({7}R)\nGap {8} ATR - enter now on next candle open",
                      str.tostring(rk), dirStr, mNames.get(i), hTag,
@@ -600,7 +666,7 @@ var table rTbl = table.new(position.bottom_right, 4, 12,
      bgcolor=color.new(color.black, 18), border_color=color.new(color.gray, 55), border_width=1)
 
 if barstate.islast and showRosterTbl
-    table.cell(rTbl, 0, 0, "Top-4 Rotator (35)", text_color=color.white, text_size=size.small)
+    table.cell(rTbl, 0, 0, "Top-4 (3+1 Wildcard)", text_color=color.white, text_size=size.small)
     table.cell(rTbl, 1, 0, "Market",             text_color=color.white, text_size=size.small)
     table.cell(rTbl, 2, 0, "Score / L5",         text_color=color.white, text_size=size.small)
     table.cell(rTbl, 3, 0, "Streak",             text_color=color.white, text_size=size.small)

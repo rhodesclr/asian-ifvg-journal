@@ -460,6 +460,13 @@ input.qty-inline:focus { border-color: var(--accent); outline: none; }
 .grade-pill.grade-a { background: rgba(91, 140, 255, 0.18); color: #5b8cff; border: 1px solid rgba(91, 140, 255, 0.45); }
 .grade-pill.grade-b { background: rgba(246, 193, 119, 0.16); color: #f6c177; border: 1px solid rgba(246, 193, 119, 0.4); }
 .grade-pill.grade-c { background: rgba(240, 96, 91, 0.16); color: #f0605b; border: 1px solid rgba(240, 96, 91, 0.4); }
+.slot-pill {
+  display: inline-block; padding: 1px 6px; border-radius: 5px; margin-left: 4px;
+  font-size: 10px; font-weight: 700; font-family: var(--mono); vertical-align: middle;
+}
+.slot-pill.slot-primary { background: rgba(91, 140, 255, 0.12); color: #9eb9ff; border: 1px solid rgba(91, 140, 255, 0.35); }
+.slot-pill.slot-wildcard { background: rgba(246, 193, 119, 0.18); color: #f6c177; border: 1px solid rgba(246, 193, 119, 0.45); }
+.slot-pill.slot-blocked { background: rgba(240, 96, 91, 0.16); color: #f0605b; border: 1px solid rgba(240, 96, 91, 0.45); }
 
 /* Phone Cloud Sync Button & Modal */
 .cloud-btn { border-color: rgba(91, 140, 255, 0.45); color: var(--text); }

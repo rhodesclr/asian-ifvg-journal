@@ -380,6 +380,31 @@
     return 0;
   }
 
+  function getMarketCategory(market) {
+    const m = String(market || "").toUpperCase();
+    if (m === "SILVER" || m === "GOLD" || m === "COPPER") return "metal";
+    if (MARKET_LIMITS[m]?.isCrypto) return "crypto";
+    return "stock";
+  }
+
+  function getOpenCommittedRiskUsd() {
+    let sum = 0;
+    for (const t of state.trades) {
+      const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
+      if (dec !== "ENTERED" || t.mode !== "LIVE" || t.outcome !== "OPEN" || t.actualNetDollars != null) continue;
+      const qty = Number(t.boQty || t.lockedQty || 0);
+      const entry = Number(t.fill || t.entry || 0);
+      const stop = Number(t.stop || 0);
+      if (qty > 0 && entry > 0 && stop > 0) {
+        const feeRate = Number(t.feePct != null ? t.feePct : (state.feePct != null ? state.feePct : 0.02)) / 100;
+        sum += Math.abs(entry - stop) * qty + (entry + stop) * feeRate * qty;
+      } else {
+        sum += Number(t.boActualRiskUsd || t.lockedRiskUsd || t.customRiskDollars || 0);
+      }
+    }
+    return sum;
+  }
+
   function computeBreakoutStatus() {
     const plan = BREAKOUT_PLANS[state.boPlan] || BREAKOUT_PLANS.classic1;
     const startAcct = Number(state.acctSize || 2500);
@@ -423,14 +448,21 @@
       : startAcct * (1 + plan.targetPct / 100);
     const toTargetUsd = Math.max(0, targetUsd - liveBalance);
 
+    const openCommittedRiskUsd = Number(getOpenCommittedRiskUsd().toFixed(2));
+    const uncommittedDailyRoom = Math.max(0, dailyRoomLeft - openCommittedRiskUsd);
+    const uncommittedMaxDdRoom = Math.max(0, maxDdRoomLeft - openCommittedRiskUsd);
+
     const riskPct = Number(state.riskPct || 0.45);
     const baseRiskUsd = Math.max(0, liveBalance * (riskPct / 100));
-    const maxSafeUsd = Math.min(dailyRoomLeft / 2, maxDdRoomLeft / 3);
+    const maxSafeUsd = Math.min(uncommittedDailyRoom / 3, uncommittedMaxDdRoom / 4);
     const safeRiskUsd = Math.max(0, Math.min(baseRiskUsd, maxSafeUsd));
-    const effectiveRoomLeft = Math.min(dailyRoomLeft, maxDdRoomLeft);
-    const limitingFloorLbl = maxDdRoomLeft <= dailyRoomLeft ? "max DD left" : "daily left";
+    const effectiveRoomLeft = Math.min(uncommittedDailyRoom, uncommittedMaxDdRoom);
+    const limitingFloorLbl = uncommittedMaxDdRoom <= uncommittedDailyRoom ? "uncommitted DD left" : "uncommitted daily left";
     const safeStopsLeft = safeRiskUsd > 0 ? effectiveRoomLeft / safeRiskUsd : 0;
-    const lossesLeftToday = baseRiskUsd > 0 ? dailyRoomLeft / baseRiskUsd : 0;
+    const lossesLeftToday = baseRiskUsd > 0 ? uncommittedDailyRoom / baseRiskUsd : 0;
+    const wildcardReadyThreshold = Number(Math.min(150, 0.5 * maxDdUsd).toFixed(2));
+    const isBreached = maxDdRoomLeft <= 0 || window.BREAKOUT_LIVE_ACCOUNT?.accountStatus === "BREACHED";
+    const wildcardUnlocked = !isBreached && maxDdRoomLeft >= wildcardReadyThreshold;
 
     return {
       plan,
@@ -450,6 +482,12 @@
       maxDdUsedPct,
       targetUsd,
       toTargetUsd,
+      openCommittedRiskUsd,
+      uncommittedDailyRoom,
+      uncommittedMaxDdRoom,
+      wildcardReadyThreshold,
+      wildcardUnlocked,
+      isBreached,
       baseRiskUsd,
       safeRiskUsd,
       effectiveRoomLeft,
@@ -460,6 +498,110 @@
     };
   }
 
+  function evaluateNightly3Plus1(dateKey, boStatus = null, extraCandidate = null) {
+    const st = boStatus || computeBreakoutStatus();
+    const rosterKeys = getActiveRosterKeys();
+    const dkNum = Number(dateKey);
+    const list = state.trades.filter((t) => Number(t.dateKey) === dkNum && !isSkippedTrade(t));
+    if (extraCandidate && !list.some((t) => t.market === extraCandidate.market)) {
+      list.push(extraCandidate);
+    }
+
+    let earlyLossTs = null;
+    for (const t of list) {
+      const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
+      if (dec !== "ENTERED") continue;
+      if (t.outcome === "LOSS" || (t.actualNetDollars != null && Number(t.actualNetDollars) < 0)) {
+        const lTs = Number(t.closedTs || getTradeTimestampMs(t));
+        if (Number.isFinite(lTs) && lTs > 0) {
+          earlyLossTs = earlyLossTs == null ? lTs : Math.min(earlyLossTs, lTs);
+        }
+      }
+    }
+
+    const sorted = [...list].sort((a, b) => {
+      const da = (a.decision || "ENTERED") === "ENTERED" ? 0 : 1;
+      const db = (b.decision || "ENTERED") === "ENTERED" ? 0 : 1;
+      if (da !== db) return da - db;
+      if (da === 0) return String(a.timePt || "").localeCompare(String(b.timePt || ""));
+      const ra = rosterKeys.indexOf(a.market);
+      const rb = rosterKeys.indexOf(b.market);
+      const ia = ra >= 0 ? ra : 999;
+      const ib = rb >= 0 ? rb : 999;
+      if (ia !== ib) return ia - ib;
+      const tc = String(a.timePt || "").localeCompare(String(b.timePt || ""));
+      return tc !== 0 ? tc : String(a.market || "").localeCompare(String(b.market || ""));
+    });
+
+    const catCnt = { metal: 0, stock: 0, crypto: 0 };
+    let wildUsed = false;
+    let takenCnt = 0;
+    const decisions = new Map();
+
+    for (const t of sorted) {
+      const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
+      const cat = getMarketCategory(t.market);
+      if (dec === "ENTERED") {
+        const isWild = catCnt[cat] >= 1;
+        if (isWild) wildUsed = true;
+        catCnt[cat]++;
+        takenCnt++;
+        decisions.set(t.id, {
+          allowed: true,
+          slotType: isWild ? "WILDCARD" : "PRIMARY",
+          badge: isWild ? "WILDCARD #4" : `1 ${cat.toUpperCase()}`,
+          reason: "",
+        });
+        continue;
+      }
+      const sigTs = getTradeTimestampMs(t);
+      if (earlyLossTs != null && sigTs > 0 && earlyLossTs <= sigTs) {
+        decisions.set(t.id, {
+          allowed: false,
+          slotType: "BLOCKED",
+          badge: "NIGHT PAUSED (1L)",
+          reason: "Early stop-out tonight — pause remaining setups",
+        });
+      } else if (takenCnt >= 4) {
+        decisions.set(t.id, {
+          allowed: false,
+          slotType: "BLOCKED",
+          badge: "3+1 CAP",
+          reason: "Max 4 trades/night reached",
+        });
+      } else if (catCnt[cat] === 0) {
+        catCnt[cat]++;
+        takenCnt++;
+        decisions.set(t.id, {
+          allowed: true,
+          slotType: "PRIMARY",
+          badge: `1 ${cat.toUpperCase()}`,
+          reason: "",
+        });
+      } else if (st.wildcardUnlocked && !wildUsed) {
+        catCnt[cat]++;
+        wildUsed = true;
+        takenCnt++;
+        decisions.set(t.id, {
+          allowed: true,
+          slotType: "WILDCARD",
+          badge: "WILDCARD #4",
+          reason: `Uses #4 Wildcard slot (cushion >= $${st.wildcardReadyThreshold.toFixed(0)})`,
+        });
+      } else {
+        decisions.set(t.id, {
+          allowed: false,
+          slotType: "BLOCKED",
+          badge: "3+1 CAP",
+          reason: st.wildcardUnlocked
+            ? "Wildcard already used tonight"
+            : `Tight cushion (<$${st.wildcardReadyThreshold.toFixed(0)}): max 1 ${cat}/night`,
+        });
+      }
+    }
+    return decisions;
+  }
+
   function renderBreakoutGuard() {
     const grid = $("boDrawdownGrid");
     if (!grid) return;
@@ -467,14 +609,25 @@
     const pnlSign = st.liveBalance - st.startAcct >= 0 ? "+" : "-";
     const pnlAbs = Math.abs(st.liveBalance - st.startAcct).toFixed(2);
     const dailyBarCls = st.dailyUsedPct >= 75 ? "danger" : st.dailyUsedPct >= 45 ? "warn" : "ok";
-    const ddBarCls = st.maxDdUsedPct >= 75 ? "danger" : st.maxDdUsedPct >= 45 ? "warn" : "ok";
+    const ddBarCls = st.isBreached || st.maxDdUsedPct >= 75 ? "danger" : st.maxDdUsedPct >= 45 ? "warn" : "ok";
     const riskWarn = st.safeRiskUsd < st.baseRiskUsd - 0.01;
     const feePctLbl = Number(state.feePct != null ? state.feePct : 0.02).toFixed(2);
-    const riskSubHtml = st.baseRiskUsd > st.effectiveRoomLeft
-      ? `Incl. ${feePctLbl}%/side fees · 1/3 of $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl} · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops left (${Number(state.riskPct || 0.45).toFixed(2)}% = $${st.baseRiskUsd.toFixed(2)} exceeds buffer)`
-      : (riskWarn
-        ? `Incl. ${feePctLbl}%/side fees · Capped from <span class="copy-px mono" data-copy="${st.baseRiskUsd.toFixed(2)}" title="Click to copy $${st.baseRiskUsd.toFixed(2)}">$${st.baseRiskUsd.toFixed(2)}</span> · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}`
-        : `Incl. ${feePctLbl}%/side fees · ${Number(state.riskPct || 0.45).toFixed(2)}% of live balance · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> stops left in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}`);
+    const openNote = st.openCommittedRiskUsd > 0 ? ` · Open risk -$${st.openCommittedRiskUsd.toFixed(2)} deducted` : "";
+    const modeNote = st.wildcardUnlocked
+      ? "3+1 Wildcard READY"
+      : `3+1 Tight (<$${st.wildcardReadyThreshold.toFixed(0)}) · Max 1/cat`;
+    const riskSubHtml = st.isBreached
+      ? `Static floor breached ($${st.staticFloor.toFixed(2)}) · Pause live entries`
+      : (st.baseRiskUsd > st.effectiveRoomLeft
+        ? `Incl. ${feePctLbl}%/side fees · 1/4 of $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl} · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops left${openNote} · ${modeNote}`
+        : (riskWarn
+          ? `Incl. ${feePctLbl}%/side fees · Capped from <span class="copy-px mono" data-copy="${st.baseRiskUsd.toFixed(2)}" title="Click to copy $${st.baseRiskUsd.toFixed(2)}">$${st.baseRiskUsd.toFixed(2)}</span> (1/4 buf) · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`
+          : `Incl. ${feePctLbl}%/side fees · ${Number(state.riskPct || 0.45).toFixed(2)}% of live balance · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`));
+
+    const ddLeftTxt = st.isBreached ? "$0.00 left (FLOOR HIT)" : `$${st.maxDdRoomLeft.toFixed(2)} left`;
+    const pillTxt = st.isBreached
+      ? "Paused $0.00"
+      : `${riskWarn ? "Safe " : ""}$${st.safeRiskUsd.toFixed(2)} <span class="copy-ico">⧉</span>`;
 
     grid.innerHTML = `
       <div class="dd-card">
@@ -484,19 +637,19 @@
       </div>
       <div class="dd-card">
         <div class="dd-lbl">Daily Loss Buffer (${st.plan.dailyPct}% · resets 17:30 PT)</div>
-        <div class="dd-val ${st.dailyRoomLeft > st.baseRiskUsd * 2 ? "good" : "bad"}">$${st.dailyRoomLeft.toFixed(2)} left</div>
+        <div class="dd-val ${!st.isBreached && st.dailyRoomLeft > st.baseRiskUsd * 2 ? "good" : "bad"}">$${st.dailyRoomLeft.toFixed(2)} left</div>
         <div class="dd-meter"><div class="dd-bar ${dailyBarCls}" style="width:${st.dailyUsedPct.toFixed(1)}%"></div></div>
         <div class="dd-sub">Floor: $${st.dailyFloor.toFixed(2)} · Today: ${st.todayPnl >= 0 ? "+" : "-"}$${Math.abs(st.todayPnl).toFixed(2)} · Reset in ${st.resetCountdown}</div>
       </div>
       <div class="dd-card">
         <div class="dd-lbl">Max Static Drawdown (${st.plan.maxDdPct}%)</div>
-        <div class="dd-val ${st.maxDdRoomLeft > st.baseRiskUsd * 3 ? "good" : "bad"}">$${st.maxDdRoomLeft.toFixed(2)} left</div>
+        <div class="dd-val ${!st.isBreached && st.maxDdRoomLeft > st.baseRiskUsd * 3 ? "good" : "bad"}">${ddLeftTxt}</div>
         <div class="dd-meter"><div class="dd-bar ${ddBarCls}" style="width:${st.maxDdUsedPct.toFixed(1)}%"></div></div>
         <div class="dd-sub">Permanent floor: $${st.staticFloor.toFixed(2)} (${st.maxDdUsedPct.toFixed(1)}% used)</div>
       </div>
       <div class="dd-card">
         <div class="dd-lbl">Suggested Risk Per Trade</div>
-        <div><button type="button" class="risk-pill ${riskWarn ? "warn" : "ok"} mono" data-copy="${st.safeRiskUsd.toFixed(2)}" title="Click to copy $${st.safeRiskUsd.toFixed(2)} suggested risk">${riskWarn ? "Safe " : ""}$${st.safeRiskUsd.toFixed(2)} <span class="copy-ico">⧉</span></button></div>
+        <div><button type="button" class="risk-pill ${st.isBreached || riskWarn ? "warn" : "ok"} mono" data-copy="${st.isBreached ? "0.00" : st.safeRiskUsd.toFixed(2)}" title="Click to copy $${st.isBreached ? "0.00" : st.safeRiskUsd.toFixed(2)} suggested risk">${pillTxt}</button></div>
         <div class="dd-sub">${riskSubHtml}</div>
       </div>
     `;
@@ -984,6 +1137,18 @@
     if (state.trades.some((t) => t.market === key && Number(t.dateKey) === Number(sig.dateKey) && !isSkippedTrade(t))) return null;
 
     const boStatus = computeBreakoutStatus();
+    const previewId = `__preview_${key}_${sig.dateKey}`;
+    const nightlySlots = evaluateNightly3Plus1(sig.dateKey, boStatus, {
+      id: previewId,
+      market: key,
+      direction: sig.direction,
+      timePt: sig.timePt,
+      dateKey: sig.dateKey,
+      decision: "PENDING",
+      outcome: "OPEN",
+    });
+    const slotInfo = nightlySlots.get(previewId);
+    if (slotInfo && !slotInfo.allowed) return null;
     const tmpTrade = {
       market: key,
       direction: sig.direction,
@@ -1019,6 +1184,8 @@
       emaAgree: sig.emaAgree,
       grade: sug.grade,
       gradeMult: sug.gradeMult,
+      slotType: slotInfo?.slotType || "PRIMARY",
+      slotBadge: slotInfo?.badge || "",
       qtyStr,
       totalRiskUsd,
       feeUsd,
@@ -1045,6 +1212,7 @@
         const stopStr = fmtPrice(f.stop, fDir);
         const tgtStr = fmtPrice(f.target, fDir);
         const entStr = fmtPrice(f.entry);
+        const slotPill = f.slotType === "WILDCARD" ? `<span class="slot-pill slot-wildcard">WILDCARD #4</span>` : "";
         return `<div class="prestage-card">
           <div class="prestage-top">
             <div class="prestage-title">
@@ -1052,6 +1220,7 @@
               <strong class="mono">${esc(f.market)}</strong>
               <strong class="${dirCls} mono">${esc(f.direction)}</strong>
               <span class="grade-pill grade-${gCls}">${esc(f.grade)}</span>
+              ${slotPill}
               <span class="small muted">Do not submit until close</span>
             </div>
             <span class="mono prestage-cd" data-close-ts="${f.closeTs}">${cdTxt}</span>
@@ -1097,6 +1266,7 @@
 
   window.__detectFormingSignalForTest = detectFormingSignal;
   window.__renderEarlyWarnForTest = renderEarlyWarnBanner;
+  window.__evaluateNightly3Plus1ForTest = evaluateNightly3Plus1;
 
   let syncBusy = false;
   async function autoSyncLive() {
@@ -1157,6 +1327,24 @@
       const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
       if (Array.isArray(snapOpen) && snapOpen.length) {
         applyBreakoutLiveSnapshot(true);
+      }
+
+      const activeDateKeys = [...new Set(state.trades.filter((tr) => Number(tr.dateKey) >= 20261223 && !isSkippedTrade(tr)).map((tr) => Number(tr.dateKey)))];
+      const postSyncStatus = computeBreakoutStatus();
+      for (const dk of activeDateKeys) {
+        const slotsMap = evaluateNightly3Plus1(dk, postSyncStatus);
+        for (const tr of state.trades) {
+          if (Number(tr.dateKey) !== dk || !tr.auto || (tr.decision || "PENDING") !== "PENDING") continue;
+          const sl = slotsMap.get(tr.id);
+          if (sl && !sl.allowed) {
+            tr.decision = "SKIPPED";
+            tr.outcome = "SKIPPED";
+            tr.autoSkipped3Plus1 = true;
+            tr.notes = sl.reason || "3+1 Wildcard nightly rule";
+            tr.rowUpdatedAt = Date.now();
+            totalUpdated++;
+          }
+        }
       }
 
       saveState(false);
@@ -1550,6 +1738,13 @@
 
     const boStatus = computeBreakoutStatus();
     const acctRiskPct = Number(state.riskPct || 0.45);
+    const nightlySlotMaps = new Map();
+    const getRowSlot = (t) => {
+      if (Number(t.dateKey) < AUTO_ACTIVE_START_DATEKEY || isSkippedTrade(t)) return null;
+      const dk = Number(t.dateKey);
+      if (!nightlySlotMaps.has(dk)) nightlySlotMaps.set(dk, evaluateNightly3Plus1(dk, boStatus));
+      return nightlySlotMaps.get(dk).get(t.id) || null;
+    };
     const renderRowsHtml = (rows, emptyMsg) => {
       if (rows.length === 0) {
         return `<tr><td colspan="12" class="muted" style="text-align:center;padding:18px">${emptyMsg}</td></tr>`;
@@ -1604,6 +1799,9 @@
         const tpLabel = t.tpR ? ` (${Number(t.tpR).toFixed(2).replace(/\.?0+$/, "")}R)` : "";
         const gCls = sug.grade === "A+" ? "aplus" : sug.grade.toLowerCase();
         const gradeTip = `Setup Grade ${sug.grade} (${sug.gradeMult.toFixed(2)}x size${state.useGradedRisk === false ? " · graded scaling OFF" : ""}) · Safe $${sug.suggestedUsd.toFixed(2)}`;
+        const rowSlot = getRowSlot(t);
+        const slotCls = rowSlot ? (rowSlot.slotType === "WILDCARD" ? "slot-wildcard" : (rowSlot.slotType === "BLOCKED" ? "slot-blocked" : "slot-primary")) : "";
+        const slotHtml = rowSlot ? `<span class="slot-pill ${slotCls}" title="${esc(rowSlot.reason || rowSlot.badge)}">${esc(rowSlot.badge)}</span>` : "";
         return `<tr class="${rowCls}">
           <td>
             <div class="act-pills">
@@ -1613,7 +1811,7 @@
             </div>
           </td>
           <td class="mono small">${esc(t.timePt)}</td>
-          <td class="mono"><strong>${esc(t.market)}</strong> <span class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></span><span class="grade-pill grade-${gCls}" title="${esc(gradeTip)}">${esc(sug.grade)}</span></td>
+          <td class="mono"><strong>${esc(t.market)}</strong> <span class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></span><span class="grade-pill grade-${gCls}" title="${esc(gradeTip)}">${esc(sug.grade)}</span>${slotHtml}</td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-entry" data-id="${esc(t.id)}" value="${esc(entryClean)}" title="Type to update entry/fill price"><button type="button" class="mini-copy" data-copy="${esc(entryClean)}" title="Click to copy entry">⧉</button></div></td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-stop" data-id="${esc(t.id)}" value="${esc(stopClean || "")}" placeholder="-" title="Type to update stop price">${stopClean ? `<button type="button" class="mini-copy" data-copy="${esc(stopClean)}" title="Click to copy stop">⧉</button>` : ""}</div></td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-target" data-id="${esc(t.id)}" value="${esc(tgtClean || "")}" placeholder="-" title="Type to update target price">${tgtClean ? `<button type="button" class="mini-copy" data-copy="${esc(tgtClean)}" title="Click to copy target">⧉</button>` : ""}<span class="muted small">${tpLabel}</span></div></td>
@@ -3030,6 +3228,7 @@
     if (snap.plan && BREAKOUT_PLANS[snap.plan]) state.boPlan = snap.plan;
     if (snap.startAcct && Number(snap.startAcct) > 0) state.acctSize = Number(snap.startAcct);
 
+    const snapTs = Date.parse(snap.syncedAt) || Date.now();
     if (Array.isArray(snap.trades)) {
       const validBoIds = new Set(snap.trades.map((st) => `bo_live_${st.id}`));
       state.trades = state.trades.filter((t) => !t.id.startsWith("bo_live_") || validBoIds.has(t.id));
@@ -3049,6 +3248,7 @@
           autoMatch.mode = "LIVE";
           autoMatch.boMergedId = st.id;
           autoMatch.closedTs = st.closedTs || autoMatch.closedTs;
+          autoMatch.rowUpdatedAt = Math.max(Number(autoMatch.rowUpdatedAt || 0), snapTs);
           if (st.timePt) autoMatch.timePt = st.timePt;
           if (Number(st.qty) > 0) autoMatch.boQty = Number(st.qty);
           if (!autoMatch.userEditedPrices && Number(st.entry) > 0) {
@@ -3077,6 +3277,7 @@
           existingBo.timePt = st.timePt || existingBo.timePt;
           existingBo.dateKey = dk;
           existingBo.closedTs = st.closedTs || existingBo.closedTs;
+          existingBo.rowUpdatedAt = Math.max(Number(existingBo.rowUpdatedAt || 0), snapTs);
           if (!existingBo.userCustomQty && Number(st.qty) > 0) existingBo.boQty = Number(st.qty);
           if (!existingBo.userEditedPrices && Number(st.entry) > 0) {
             existingBo.entry = Number(st.entry);
@@ -3101,6 +3302,7 @@
             timePt: st.timePt || Engine.vancouverParts(st.closedTs || Date.now()).label,
             dateKey: dk,
             closedTs: st.closedTs || Date.now(),
+            rowUpdatedAt: snapTs,
             entry: Number(st.entry || 0),
             fill: Number(st.entry || 0),
             stop: Number(st.stop || 0),
@@ -3351,6 +3553,8 @@
     }
     if (changed) {
       state.trades = [...byId.values()].sort((a, b) => String(b.timePt || "").localeCompare(String(a.timePt || "")));
+      applyBreakoutLiveSnapshot(true);
+      reconcileBreakoutAutoDuplicates();
       saveState(false);
       syncModeUI();
       if ($("boPlan")) $("boPlan").value = state.boPlan || "classic1";

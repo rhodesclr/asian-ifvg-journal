@@ -53,7 +53,7 @@ function makeEl(id = "") {
   return el;
 }
 
-function loadAppWithPreState(preStateObj) {
+function loadAppWithPreState(preStateObj, overrideBoSnap = null) {
   const storageMap = new Map();
   if (preStateObj) {
     storageMap.set("asian_ifvg_journal_v1", JSON.stringify(preStateObj));
@@ -113,8 +113,12 @@ function loadAppWithPreState(preStateObj) {
 
   vm.createContext(ctx);
   for (const rel of ["engine.js", "data/backtest_results.js", "data/heater_radar.js", "data/breakout_account.js", "app.js"]) {
-    const code = fs.readFileSync(path.join(ROOT, rel), "utf8");
-    vm.runInContext(code, ctx, { filename: rel });
+    if (rel === "data/breakout_account.js" && overrideBoSnap) {
+      vm.runInContext(`window.BREAKOUT_LIVE_ACCOUNT = ${JSON.stringify(overrideBoSnap)};`, ctx, { filename: rel });
+    } else {
+      const code = fs.readFileSync(path.join(ROOT, rel), "utf8");
+      vm.runInContext(code, ctx, { filename: rel });
+    }
   }
   return { ctx, elements, storageMap, getState: () => JSON.parse(storageMap.get("asian_ifvg_journal_v1")) };
 }
@@ -249,18 +253,18 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
   assert.equal(crwvRows[0].actualNetDollars, 13.78);
   assert.equal(crwvRows[0].actualFeeDollars, 0.38);
 
-  // 3) Top Breakout Guard shows exact $9,763.63, daily buffer, $63.63 static, Suggested Risk Per Trade $21.21 & 3.0x safe stops incl. fees
+  // 3) Top Breakout Guard shows exact $9,709.52, daily buffer, $9.52 static, Suggested Risk Per Trade $2.38 (1/4 uncommitted buffer) & 4.0x safe stops incl. fees
   const guardHtml = elements.get("boDrawdownGrid").innerHTML;
-  assert.match(guardHtml, /\$9,763\.63/);
-  assert.match(guardHtml, /\$1,?136\.37 left/);
-  assert.match(guardHtml, /\$(292\.91|319\.79) left/);
-  assert.match(guardHtml, /\$63\.63 left/);
+  assert.match(guardHtml, /\$9,709\.52/);
+  assert.match(guardHtml, /\$1,?190\.48 left/);
+  assert.match(guardHtml, /\$238\.80 left/);
+  assert.match(guardHtml, /\$9\.52 left/);
   assert.match(guardHtml, /Suggested Risk Per Trade/);
-  assert.match(guardHtml, /data-copy="21\.21"/);
-  assert.match(guardHtml, /Safe \$21\.21/);
+  assert.match(guardHtml, /data-copy="2\.38"/);
+  assert.match(guardHtml, /Safe \$2\.38/);
   assert.match(guardHtml, /Incl\. 0\.02%\/side fees/);
-  assert.match(guardHtml, /3\.0x/);
-  assert.match(guardHtml, /\$43\.94/);
+  assert.match(guardHtml, /4\.0x/);
+  assert.match(guardHtml, /3\+1 Tight/);
   assert.equal(/6\.4x/.test(guardHtml), false);
 
   // 4) Rendered CRWV row has editable Position Qty = 17.18, Risk $7.58 (incl. $0.38 fee), Actual R = +1.91R
@@ -292,13 +296,28 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
   assert.match(renderedHtml, /1R: \$11\.64/);
   assert.match(renderedHtml, /\+2\.38R/);
 
+  // 5c) Synced Dec 22/23 INTC, SILVER, NBIS closed trades are each present once as ENTERED + LIVE with exact quantities, fees, and net P&L
+  for (const [mkt, expQty, expNet, expFee] of [
+    ["INTC", 22, -19.14, 0.77],
+    ["SILVER", 45.9, -15.44, 1.07],
+    ["NBIS", 14.99, -19.53, 0.79],
+  ]) {
+    const rows = st.trades.filter((t) => t.market === mkt && t.dateKey === 20261222);
+    assert.equal(rows.length, 1, `Expected 1 deduplicated ${mkt} row on 20261222`);
+    assert.equal(rows[0].decision, "ENTERED");
+    assert.equal(rows[0].mode, "LIVE");
+    assert.equal(rows[0].boQty, expQty);
+    assert.equal(rows[0].actualNetDollars, expNet);
+    assert.equal(rows[0].actualFeeDollars, expFee);
+  }
+
   // 6) Un-entered auto_GOLD signals are purged (Gold reserved for FTMO), while historical entered GOLD XTW44OS stays intact
   assert.equal(st.trades.some((t) => t.id === "auto_GOLD_20261220"), false);
   assert.match(histHtml, /1R: \$35\.68/);
   assert.match(histHtml, /-1\.04R/);
 });
 
-test("Graded risk A+/A/B/C respects Safe $21.21 hard ceiling and live-fill slippage stop guard", () => {
+test("Graded risk A+/A/B/C respects Safe $15.91 (1/4 buf) ceiling and live-fill slippage stop guard", () => {
   const mkPending = (id, market, timePt, emaAgree, entry, fill, stop) => ({
     id,
     auto: true,
@@ -317,7 +336,8 @@ test("Graded risk A+/A/B/C respects Safe $21.21 hard ceiling and live-fill slipp
     outcome: "OPEN",
   });
 
-  // With graded risk ON (default): SILVER 18:15 3/3 = A+ (clamped to Safe $21.21), CRWV 19:30 = C (0.50x -> $10.61), SILVER slippage-fill guard
+  const fixedSnap = { syncedAt: "2026-12-22T04:15:19Z", plan: "turbo1", startAcct: 10000, liveBalance: 9763.63, staticFloor: 9700, profitTarget: 10900, trades: [] };
+  // With graded risk ON (default): SILVER 18:15 3/3 = A+ (clamped to Safe $15.91), CRWV 19:30 = C (0.50x -> $7.95), SILVER slippage-fill guard
   const { elements } = loadAppWithPreState({
     mode: "LIVE",
     boPlan: "turbo1",
@@ -326,17 +346,17 @@ test("Graded risk A+/A/B/C respects Safe $21.21 hard ceiling and live-fill slipp
     feePct: 0.02,
     useGradedRisk: true,
     trades: [
-      mkPending("p_silver_aplus", "SILVER", "2026-12-22 18:15", 3, 42.0, 42.0, 41.0), // 1.35x clamped at Safe $21.21
-      mkPending("p_crwv_c", "CRWV", "2026-12-22 19:30", 3, 55.0, 55.0, 54.0),       // Grade C 0.50x -> $10.61
-      mkPending("p_slip", "NBIS", "2026-12-22 18:00", 1, 80.0, 81.0, 79.0),          // liveDist=2.0 > chartDist=1.0 -> Grade B ($18.03) sized on $2.00 stop distance (~8.98 qty)
+      mkPending("p_silver_aplus", "SILVER", "2026-12-22 18:15", 3, 42.0, 42.0, 41.0), // 1.35x clamped at Safe $15.91
+      mkPending("p_crwv_c", "CRWV", "2026-12-22 19:30", 3, 55.0, 55.0, 54.0),       // Grade C 0.50x -> $7.95
+      mkPending("p_slip", "NBIS", "2026-12-22 18:00", 1, 80.0, 81.0, 79.0),          // liveDist=2.0 > chartDist=1.0 -> Grade B ($13.52) sized on $2.00 stop distance (~6.65 qty)
     ],
-  });
+  }, fixedSnap);
   const html = elements.get("tradeLogBody").innerHTML;
   assert.match(html, /p_silver_aplus[\s\S]{0,600}grade-aplus/);
-  assert.match(html, /Risk \$21\.15/); // floored 20.8 SILVER <= $21.21 Safe cap!
+  assert.match(html, /Risk \$15\.86/); // floored 15.6 SILVER <= $15.91 Safe cap!
   assert.match(html, /p_crwv_c[\s\S]{0,600}grade-c/);
-  assert.match(html, /Risk \$10\.60/);
-  assert.match(html, /data-act="edit-qty" data-id="p_slip" value="8\.87"/);
+  assert.match(html, /Risk \$7\.95/);
+  assert.match(html, /data-act="edit-qty" data-id="p_slip" value="6\.65"/);
 });
 
 test("Heater Radar excludes GOLD as FTMO ONLY and color-codes Bybit Crypto & Stock Heaters", () => {
@@ -415,6 +435,7 @@ test("Repo contains zero hardcoded Supabase keys and includes mobile PWA manifes
 });
 
 test("Early Warning Pre-Stage Card computes exact locked Stop, Est. Target, Grade, and copyable Breakout Qty", () => {
+  const fixedSnap = { syncedAt: "2026-12-22T04:15:19Z", plan: "turbo1", startAcct: 10000, liveBalance: 9763.63, staticFloor: 9700, profitTarget: 10900, trades: [] };
   const { ctx, elements } = loadAppWithPreState({
     mode: "LIVE",
     boPlan: "turbo1",
@@ -423,7 +444,7 @@ test("Early Warning Pre-Stage Card computes exact locked Stop, Est. Target, Grad
     feePct: 0.02,
     useGradedRisk: true,
     trades: [],
-  });
+  }, fixedSnap);
   const MIN15 = 15 * 60_000;
   // Tuesday 2026-12-22 17:00 PT = 2026-12-23T00:00:00Z
   const t1700 = Date.parse("2026-12-23T00:00:00Z");
@@ -448,7 +469,7 @@ test("Early Warning Pre-Stage Card computes exact locked Stop, Est. Target, Grad
   assert.equal(sig.stop, 41.9);
   assert.ok(sig.target > sig.entry + 2 * (sig.entry - sig.stop)); // Stretch target > 2.0R!
   assert.ok(Number(sig.qtyStr) > 0);
-  assert.ok(sig.totalRiskUsd <= 21.21, `Risk ${sig.totalRiskUsd} must stay <= $21.21 Safe cap`);
+  assert.ok(sig.totalRiskUsd <= 15.91, `Risk ${sig.totalRiskUsd} must stay <= $15.91 Safe cap`);
 
   ctx.__renderEarlyWarnForTest([sig]);
   const html = elements.get("earlyWarnBanner").innerHTML;
@@ -471,7 +492,7 @@ test("Early Warning Pre-Stage Card computes exact locked Stop, Est. Target, Grad
   const nbisSig = ctx.__detectFormingSignalForTest("NBIS", nbisLim, nbisBars, [], [], null, formingTs + 5 * 60_000);
   assert.ok(nbisSig, "Expected forming NBIS SHORT pre-stage signal");
   assert.ok(nbisSig.stop >= 94.49, `Expected buffered NBIS stop >= 94.49, got ${nbisSig.stop}`);
-  assert.ok(nbisSig.totalRiskUsd <= 21.21, `Risk ${nbisSig.totalRiskUsd} must stay <= $21.21 Safe cap`);
+  assert.ok(nbisSig.totalRiskUsd <= 15.91, `Risk ${nbisSig.totalRiskUsd} must stay <= $15.91 Safe cap`);
   ctx.__renderEarlyWarnForTest([nbisSig]);
   const nbisHtml = elements.get("earlyWarnBanner").innerHTML;
   assert.match(nbisHtml, /data-copy="\d+\.\d{2}"/);
@@ -481,4 +502,52 @@ test("Early Warning Pre-Stage Card computes exact locked Stop, Est. Target, Grad
   const cryptoLim = { coin: "BCH", isCrypto: true, maxLev: 10, maxNotional: 250000, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0, cutoff: 11 };
   const blockedCrypto = ctx.__detectFormingSignalForTest("BCH", cryptoLim, bars, [], [], { domDir: "SHORT", domR: 6.98 }, formingTs + 5 * 60_000);
   assert.equal(blockedCrypto, null);
+});
+
+test("3+1 Wildcard allows #4 wildcard on healthy ($300) cushion, tightens <$150, and deducts open live risk", () => {
+  const mkRow = (id, market, timePt, decision = "PENDING", outcome = "OPEN", extra = {}) => ({
+    id, auto: true, decision, mode: "LIVE", market, direction: "LONG",
+    timePt, dateKey: 20261224, entry: 50, fill: 50, stop: 49, target: 52, tpR: 2, emaAgree: 2, outcome, ...extra,
+  });
+
+  // 1) Healthy $10,000 ($300 buffer >= $150): 1 Metal (SILVER) + 1 Stock (INTC) + 1 Crypto (BCH) + 1 Wildcard Stock (NBIS) allowed; 3rd Stock (CRWV) blocked!
+  const healthySnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "turbo1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9700, profitTarget: 10900, trades: [] };
+  const hApp = loadAppWithPreState({
+    mode: "LIVE", boPlan: "turbo1", acctSize: 10000, riskPct: 0.45, feePct: 0.02,
+    trades: [
+      mkRow("s_silver", "SILVER", "2026-12-24 18:00"),
+      mkRow("s_intc",   "INTC",   "2026-12-24 18:15"),
+      mkRow("s_bch",    "BCH",    "2026-12-24 18:30"),
+      mkRow("s_nbis",   "NBIS",   "2026-12-24 18:45"),
+      mkRow("s_crwv",   "CRWV",   "2026-12-24 19:00"),
+    ],
+  }, healthySnap);
+  const hMap = hApp.ctx.__evaluateNightly3Plus1ForTest(20261224);
+  assert.equal(hMap.get("s_silver").slotType, "PRIMARY");
+  assert.equal(hMap.get("s_intc").slotType, "PRIMARY");
+  assert.equal(hMap.get("s_bch").slotType, "PRIMARY");
+  assert.equal(hMap.get("s_nbis").allowed, true);
+  assert.equal(hMap.get("s_nbis").slotType, "WILDCARD");
+  assert.equal(hMap.get("s_crwv").allowed, false);
+  assert.equal(hMap.get("s_crwv").slotType, "BLOCKED");
+
+  // 2) Tight $9,763.63 ($63.63 buffer < $150) + Open Risk Deduction:
+  //    Entering 1 open trade with qty=15 ($15 price risk + $0.30 fee = $15.30 committed) reduces uncommitted buffer ($63.63 - $15.30 = $48.33 -> Safe $12.08),
+  //    AND tightens 3+1 to strict 1-per-category so NBIS (2nd stock) is BLOCKED!
+  const tightSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "turbo1", startAcct: 10000, liveBalance: 9763.63, staticFloor: 9700, profitTarget: 10900, trades: [] };
+  const tApp = loadAppWithPreState({
+    mode: "LIVE", boPlan: "turbo1", acctSize: 10000, riskPct: 0.45, feePct: 0.02,
+    trades: [
+      mkRow("s_intc", "INTC", "2026-12-24 18:15", "ENTERED", "OPEN", { boQty: 15 }),
+      mkRow("s_nbis", "NBIS", "2026-12-24 18:45", "PENDING", "OPEN"),
+      mkRow("s_silver", "SILVER", "2026-12-24 18:00", "PENDING", "OPEN"),
+    ],
+  }, tightSnap);
+  const tMap = tApp.ctx.__evaluateNightly3Plus1ForTest(20261224);
+  assert.equal(tMap.get("s_silver").allowed, true);
+  assert.equal(tMap.get("s_nbis").allowed, false);
+  const guardHtml = tApp.elements.get("boDrawdownGrid").innerHTML;
+  assert.match(guardHtml, /Open risk -\$15\.30 deducted/);
+  assert.match(guardHtml, /Safe \$12\.08/);
+  assert.match(guardHtml, /3\+1 Tight/);
 });
