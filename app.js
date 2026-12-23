@@ -283,7 +283,7 @@
 
     const riskDollars = acct * (riskPct / 100);
     const feeRate = feePct / 100;
-    const stopFeePerUnit = (entry + stop) * feeRate;
+    const stopFeePerUnit = getStopFeeAndSwapPerUnit(entry, stop, feePct);
     const totalRiskPerUnit = riskPts + stopFeePerUnit;
     const qty = totalRiskPerUnit > 0 ? riskDollars / totalRiskPerUnit : 0;
     const notional = qty * entry;
@@ -387,6 +387,14 @@
     return "stock";
   }
 
+  function getStopFeeAndSwapPerUnit(entry, stop, feePctVal = state.feePct) {
+    const feeRate = Number(feePctVal != null ? feePctVal : 0.02) / 100;
+    if (!(feeRate > 0) || !(entry > 0)) return 0;
+    const s = stop > 0 ? stop : entry;
+    // 2-sided entry/exit trade fee + ~0.02% overnight 4h swap/funding reserve
+    return (entry + s) * feeRate + entry * 0.0002;
+  }
+
   function getOpenCommittedRiskUsd() {
     let sum = 0;
     for (const t of state.trades) {
@@ -396,8 +404,8 @@
       const entry = Number(t.fill || t.entry || 0);
       const stop = Number(t.stop || 0);
       if (qty > 0 && entry > 0 && stop > 0) {
-        const feeRate = Number(t.feePct != null ? t.feePct : (state.feePct != null ? state.feePct : 0.02)) / 100;
-        sum += Math.abs(entry - stop) * qty + (entry + stop) * feeRate * qty;
+        const feePctVal = t.feePct != null ? t.feePct : (state.feePct != null ? state.feePct : 0.02);
+        sum += Math.abs(entry - stop) * qty + getStopFeeAndSwapPerUnit(entry, stop, feePctVal) * qty;
       } else {
         sum += Number(t.boActualRiskUsd || t.lockedRiskUsd || t.customRiskDollars || 0);
       }
@@ -616,18 +624,21 @@
     const modeNote = st.wildcardUnlocked
       ? "3+1 Wildcard READY"
       : `3+1 Tight (<$${st.wildcardReadyThreshold.toFixed(0)}) · Max 1/cat`;
+    const beforeFeeSafeUsd = st.isBreached ? 0 : Number((st.safeRiskUsd * 0.90).toFixed(2));
+    const beforeFeeBaseUsd = Number((st.baseRiskUsd * 0.90).toFixed(2));
+    const feeSwapDesc = `Before fees for Breakout (max $${st.safeRiskUsd.toFixed(2)} after ${feePctLbl}%/side fee + ~0.02% overnight swap)`;
     const riskSubHtml = st.isBreached
       ? `Static floor breached ($${st.staticFloor.toFixed(2)}) · Pause live entries`
       : (st.baseRiskUsd > st.effectiveRoomLeft
-        ? `Incl. ${feePctLbl}%/side fees · 1/4 of $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl} · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops left${openNote} · ${modeNote}`
+        ? `${feeSwapDesc} · 1/4 of $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl} · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops left${openNote} · ${modeNote}`
         : (riskWarn
-          ? `Incl. ${feePctLbl}%/side fees · Capped from <span class="copy-px mono" data-copy="${st.baseRiskUsd.toFixed(2)}" title="Click to copy $${st.baseRiskUsd.toFixed(2)}">$${st.baseRiskUsd.toFixed(2)}</span> (1/4 buf) · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`
-          : `Incl. ${feePctLbl}%/side fees · ${Number(state.riskPct || 0.45).toFixed(2)}% of live balance · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`));
+          ? `${feeSwapDesc} · Capped from <span class="copy-px mono" data-copy="${beforeFeeBaseUsd.toFixed(2)}" title="Click to copy $${beforeFeeBaseUsd.toFixed(2)}">$${beforeFeeBaseUsd.toFixed(2)}</span> (1/4 buf) · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`
+          : `${feeSwapDesc} · ${Number(state.riskPct || 0.45).toFixed(2)}% of live balance · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`));
 
     const ddLeftTxt = st.isBreached ? "$0.00 left (FLOOR HIT)" : `$${st.maxDdRoomLeft.toFixed(2)} left`;
     const pillTxt = st.isBreached
       ? "Paused $0.00"
-      : `${riskWarn ? "Safe " : ""}$${st.safeRiskUsd.toFixed(2)} <span class="copy-ico">⧉</span>`;
+      : `${riskWarn ? "Safe " : ""}$${beforeFeeSafeUsd.toFixed(2)} <span class="copy-ico">⧉</span>`;
 
     grid.innerHTML = `
       <div class="dd-card">
@@ -648,8 +659,8 @@
         <div class="dd-sub">Permanent floor: $${st.staticFloor.toFixed(2)} (${st.maxDdUsedPct.toFixed(1)}% used)</div>
       </div>
       <div class="dd-card">
-        <div class="dd-lbl">Suggested Risk Per Trade</div>
-        <div><button type="button" class="risk-pill ${st.isBreached || riskWarn ? "warn" : "ok"} mono" data-copy="${st.isBreached ? "0.00" : st.safeRiskUsd.toFixed(2)}" title="Click to copy $${st.isBreached ? "0.00" : st.safeRiskUsd.toFixed(2)} suggested risk">${pillTxt}</button></div>
+        <div class="dd-lbl">Breakout Risk $ (Before Fees)</div>
+        <div><button type="button" class="risk-pill ${st.isBreached || riskWarn ? "warn" : "ok"} mono" data-copy="${st.isBreached ? "0.00" : beforeFeeSafeUsd.toFixed(2)}" title="Click to copy $${st.isBreached ? "0.00" : beforeFeeSafeUsd.toFixed(2)} before-fee Breakout risk (holds back ~10% for trade + overnight fees)">${pillTxt}</button></div>
         <div class="dd-sub">${riskSubHtml}</div>
       </div>
     `;
@@ -897,10 +908,10 @@
     const chartDist = dir * (chartEntry - stop);
     const riskPts = Math.max(chartDist > 0 ? chartDist : liveDist, liveDist);
     if (lim && entry > 0 && riskPts > 0) {
-      const feeRate = Number(state.feePct != null ? state.feePct : 0.02) / 100;
+      const feePctVal = state.feePct != null ? state.feePct : 0.02;
       const maxNotionalByAcct = Math.min(boStatus.liveBalance * lim.maxLev, lim.maxNotional);
       const maxUnits = maxNotionalByAcct / entry;
-      const maxRiskByMarket = maxUnits * (riskPts + (entry + stop) * feeRate);
+      const maxRiskByMarket = maxUnits * (riskPts + getStopFeeAndSwapPerUnit(entry, stop, feePctVal));
       if (suggestedUsd > maxRiskByMarket) {
         suggestedUsd = Math.max(0, maxRiskByMarket);
         reasons.push(`${lim.maxLev}x cap`);
@@ -919,8 +930,8 @@
     const riskPts = Math.max(chartDist > 0 ? chartDist : liveDist, liveDist);
     if (!Number.isFinite(entry) || !Number.isFinite(stop) || entry <= 0 || liveDist <= 0) return null;
     const acct = Number(t.acctSize || state.acctSize || 2500);
-    const feeRate = Number(t.feePct != null ? t.feePct : (state.feePct != null ? state.feePct : 0.02)) / 100;
-    const stopFeePerUnit = (entry + stop) * feeRate;
+    const feePctVal = t.feePct != null ? t.feePct : (state.feePct != null ? state.feePct : 0.02);
+    const stopFeePerUnit = getStopFeeAndSwapPerUnit(entry, stop, feePctVal);
     const totalRiskPerUnit = riskPts + stopFeePerUnit;
     const hasCustom = Boolean(t.userCustomRisk && t.customRiskDollars != null && t.customRiskDollars !== "" && Number(t.customRiskDollars) > 0);
     const riskDollars = hasCustom ? Number(t.customRiskDollars) : (suggestedUsd != null ? suggestedUsd : getTradeRiskDollars(t));
@@ -1168,9 +1179,10 @@
     const sz = calcBreakoutSize(tmpTrade, sug.suggestedUsd);
     const qtyStr = sz ? formatBreakoutQty(key, sz.qty) : "0";
     const qtyNum = Number(qtyStr || 0);
-    const feeRate = Number(state.feePct != null ? state.feePct : 0.02) / 100;
-    const feeUsd = Number(((sig.entry + sig.stop) * feeRate * qtyNum).toFixed(2));
-    const totalRiskUsd = Number((Math.abs(sig.entry - sig.stop) * qtyNum + feeUsd).toFixed(2));
+    const feePctVal = state.feePct != null ? state.feePct : 0.02;
+    const feeUsd = Number((getStopFeeAndSwapPerUnit(sig.entry, sig.stop, feePctVal) * qtyNum).toFixed(2));
+    const beforeFeeRiskUsd = Number((Math.abs(sig.entry - sig.stop) * qtyNum).toFixed(2));
+    const totalRiskUsd = Number((beforeFeeRiskUsd + feeUsd).toFixed(2));
 
     return {
       market: key,
@@ -1187,6 +1199,7 @@
       slotType: slotInfo?.slotType || "PRIMARY",
       slotBadge: slotInfo?.badge || "",
       qtyStr,
+      beforeFeeRiskUsd,
       totalRiskUsd,
       feeUsd,
     };
@@ -1235,8 +1248,12 @@
               <button type="button" class="copy-qty-btn mono" data-copy="${esc(tgtStr)}" title="Live estimate — locks at candle close">${esc(tgtStr)} ⧉</button>
             </div>
             <div class="prestage-item">
+              <span class="lbl">Breakout Risk $ <span class="good">(Before Fee)</span></span>
+              <button type="button" class="copy-qty-btn mono" data-copy="${esc(f.beforeFeeRiskUsd.toFixed(2))}" title="Type this before-fee dollar amount into Breakout — stays within Safe cap after trade + overnight fees">$${esc(f.beforeFeeRiskUsd.toFixed(2))} ⧉</button>
+            </div>
+            <div class="prestage-item">
               <span class="lbl">Est. Qty</span>
-              <button type="button" class="copy-qty-btn mono" data-copy="${esc(f.qtyStr)}" title="Sized to Safe cap incl. fees">${esc(f.qtyStr)} ⧉</button>
+              <button type="button" class="copy-qty-btn mono" data-copy="${esc(f.qtyStr)}" title="Sized to Safe cap incl. trade + overnight fees">${esc(f.qtyStr)} ⧉</button>
             </div>
             <div class="prestage-meta mono small muted">
               Est. Entry ${esc(entStr)} · Risk $${f.totalRiskUsd.toFixed(2)} (incl. $${f.feeUsd.toFixed(2)} fee) · EMA ${f.emaAgree}/3
@@ -1771,17 +1788,20 @@
         const qtyNum = Number(qtyStr || 0);
         const entryPx = Number(t.fill || t.entry || 0);
         const stopPx = Number(t.stop || 0);
-        const feeRate = Number(t.feePct != null ? t.feePct : (state.feePct != null ? state.feePct : 0.02)) / 100;
+        const feePctVal = t.feePct != null ? t.feePct : (state.feePct != null ? state.feePct : 0.02);
         const hasValidStop = qtyNum > 0 && entryPx > 0 && stopPx > 0 && Math.abs(entryPx - stopPx) > 0;
         const priceRiskUsd = hasValidStop
           ? Number((Math.abs(entryPx - stopPx) * qtyNum).toFixed(2))
           : (dec === "ENTERED" ? res.riskDollars : dispRiskUsd);
         const feeForRow = res.hasActualFee
           ? Math.abs(Number(t.actualFeeDollars))
-          : (hasValidStop ? Number(((entryPx + stopPx) * feeRate * qtyNum).toFixed(2)) : 0);
+          : (hasValidStop ? Number((getStopFeeAndSwapPerUnit(entryPx, stopPx, feePctVal) * qtyNum).toFixed(2)) : 0);
         const totalRiskWithFee = Number((priceRiskUsd + feeForRow).toFixed(2));
+        const boBeforeFeeHtml = (!res.isActualUsd && priceRiskUsd > 0)
+          ? `Breakout <strong>$${priceRiskUsd.toFixed(2)}</strong> <button type="button" class="mini-copy" data-copy="${priceRiskUsd.toFixed(2)}" title="Copy $${priceRiskUsd.toFixed(2)} before-fee dollar risk for Breakout">⧉</button> · `
+          : "";
         const szStr = (qtyStr || dec === "ENTERED")
-          ? `<div class="px-cell"><input type="text" inputmode="decimal" class="qty-inline mono" data-act="edit-qty" data-id="${esc(t.id)}" value="${esc(qtyStr || "")}" placeholder="Qty" title="Position size (units/shares) — type your actual size"><button type="button" class="mini-copy" data-copy="${esc(qtyStr || "")}" title="Click to copy ${esc(qtyStr || "")} ${esc(t.market)}" ${qtyStr ? "" : "hidden"}>⧉</button></div><span class="sub-1r">${totalRiskWithFee > 0 ? `Risk $${totalRiskWithFee.toFixed(2)} (incl. $${feeForRow.toFixed(2)} fee)` : ""}${notionalDisp > 0 ? ` · $${Number(notionalDisp).toLocaleString()} (${Number(levDisp).toFixed(1)}x)` : ""}</span>`
+          ? `<div class="px-cell"><input type="text" inputmode="decimal" class="qty-inline mono" data-act="edit-qty" data-id="${esc(t.id)}" value="${esc(qtyStr || "")}" placeholder="Qty" title="Position size (units/shares) — type your actual size"><button type="button" class="mini-copy" data-copy="${esc(qtyStr || "")}" title="Click to copy ${esc(qtyStr || "")} ${esc(t.market)}" ${qtyStr ? "" : "hidden"}>⧉</button></div><span class="sub-1r">${boBeforeFeeHtml}${totalRiskWithFee > 0 ? `Risk $${totalRiskWithFee.toFixed(2)} (incl. $${feeForRow.toFixed(2)} fee)` : ""}${notionalDisp > 0 ? ` · $${Number(notionalDisp).toLocaleString()} (${Number(levDisp).toFixed(1)}x)` : ""}</span>`
           : "-";
         const dirNum = t.userEditedPrices ? 0 : (t.direction === "LONG" ? 1 : -1);
         const entryClean = fmtPrice(t.fill != null ? t.fill : t.entry);

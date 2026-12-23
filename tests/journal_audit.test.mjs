@@ -253,16 +253,16 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
   assert.equal(crwvRows[0].actualNetDollars, 13.78);
   assert.equal(crwvRows[0].actualFeeDollars, 0.38);
 
-  // 3) Top Breakout Guard shows exact $9,709.52, daily buffer, $9.52 static, Suggested Risk Per Trade $2.38 (1/4 uncommitted buffer) & 4.0x safe stops incl. fees
+  // 3) Top Breakout Guard shows exact $9,709.52, daily buffer, $9.52 static, before-fee Breakout Risk $2.14 (max $2.38 after fee+swap) & 4.0x safe stops
   const guardHtml = elements.get("boDrawdownGrid").innerHTML;
   assert.match(guardHtml, /\$9,709\.52/);
   assert.match(guardHtml, /\$1,?190\.48 left/);
   assert.match(guardHtml, /\$238\.80 left/);
   assert.match(guardHtml, /\$9\.52 left/);
-  assert.match(guardHtml, /Suggested Risk Per Trade/);
-  assert.match(guardHtml, /data-copy="2\.38"/);
-  assert.match(guardHtml, /Safe \$2\.38/);
-  assert.match(guardHtml, /Incl\. 0\.02%\/side fees/);
+  assert.match(guardHtml, /Breakout Risk \$ \(Before Fees\)/);
+  assert.match(guardHtml, /data-copy="2\.14"/);
+  assert.match(guardHtml, /Safe \$2\.14/);
+  assert.match(guardHtml, /max \$2\.38 after 0\.02%\/side fee \+ ~0\.02% overnight swap/);
   assert.match(guardHtml, /4\.0x/);
   assert.match(guardHtml, /3\+1 Tight/);
   assert.equal(/6\.4x/.test(guardHtml), false);
@@ -353,10 +353,10 @@ test("Graded risk A+/A/B/C respects Safe $15.91 (1/4 buf) ceiling and live-fill 
   }, fixedSnap);
   const html = elements.get("tradeLogBody").innerHTML;
   assert.match(html, /p_silver_aplus[\s\S]{0,600}grade-aplus/);
-  assert.match(html, /Risk \$15\.86/); // floored 15.6 SILVER <= $15.91 Safe cap!
+  assert.match(html, /Breakout <strong>\$15\.50<\/strong>[\s\S]{0,160}Risk \$15\.89/); // floored 15.5 SILVER <= $15.91 Safe cap incl. trade+swap fees!
   assert.match(html, /p_crwv_c[\s\S]{0,600}grade-c/);
-  assert.match(html, /Risk \$7\.95/);
-  assert.match(html, /data-act="edit-qty" data-id="p_slip" value="6\.65"/);
+  assert.match(html, /Breakout <strong>\$7\.70<\/strong>[\s\S]{0,160}Risk \$7\.95/);
+  assert.match(html, /data-act="edit-qty" data-id="p_slip" value="6\.60"/);
 });
 
 test("Heater Radar excludes GOLD as FTMO ONLY and color-codes Bybit Crypto & Stock Heaters", () => {
@@ -469,12 +469,15 @@ test("Early Warning Pre-Stage Card computes exact locked Stop, Est. Target, Grad
   assert.equal(sig.stop, 41.9);
   assert.ok(sig.target > sig.entry + 2 * (sig.entry - sig.stop)); // Stretch target > 2.0R!
   assert.ok(Number(sig.qtyStr) > 0);
-  assert.ok(sig.totalRiskUsd <= 15.91, `Risk ${sig.totalRiskUsd} must stay <= $15.91 Safe cap`);
+  assert.ok(sig.beforeFeeRiskUsd > 0 && sig.beforeFeeRiskUsd < sig.totalRiskUsd);
+  assert.ok(sig.totalRiskUsd <= 15.91, `Risk ${sig.totalRiskUsd} must stay <= $15.91 Safe cap incl. swap`);
 
   ctx.__renderEarlyWarnForTest([sig]);
   const html = elements.get("earlyWarnBanner").innerHTML;
   assert.equal(elements.get("earlyWarnBanner").hidden, false);
   assert.match(html, /EARLY WARNING · PRE-STAGE/);
+  assert.match(html, /Breakout Risk \$ <span class="good">\(Before Fee\)<\/span>/);
+  assert.match(html, new RegExp(`data-copy="${sig.beforeFeeRiskUsd.toFixed(2).replace(".", "\\.")}"`));
   assert.match(html, /Stop <span class="good">\(LOCKED\)<\/span>/);
   assert.match(html, /data-copy="41\.90"/);
   assert.match(html, /data-close-ts="/);
@@ -532,7 +535,8 @@ test("3+1 Wildcard allows #4 wildcard on healthy ($300) cushion, tightens <$150,
   assert.equal(hMap.get("s_crwv").slotType, "BLOCKED");
 
   // 2) Tight $9,763.63 ($63.63 buffer < $150) + Open Risk Deduction:
-  //    Entering 1 open trade with qty=15 ($15 price risk + $0.30 fee = $15.30 committed) reduces uncommitted buffer ($63.63 - $15.30 = $48.33 -> Safe $12.08),
+  //    Entering 1 open trade with qty=15 ($15 price risk + $0.30 trade fee + $0.15 overnight swap = $15.45 committed)
+  //    reduces uncommitted buffer ($63.63 - $15.45 = $48.18 -> Safe $12.05 max -> before-fee Breakout $10.84),
   //    AND tightens 3+1 to strict 1-per-category so NBIS (2nd stock) is BLOCKED!
   const tightSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "turbo1", startAcct: 10000, liveBalance: 9763.63, staticFloor: 9700, profitTarget: 10900, trades: [] };
   const tApp = loadAppWithPreState({
@@ -547,7 +551,8 @@ test("3+1 Wildcard allows #4 wildcard on healthy ($300) cushion, tightens <$150,
   assert.equal(tMap.get("s_silver").allowed, true);
   assert.equal(tMap.get("s_nbis").allowed, false);
   const guardHtml = tApp.elements.get("boDrawdownGrid").innerHTML;
-  assert.match(guardHtml, /Open risk -\$15\.30 deducted/);
-  assert.match(guardHtml, /Safe \$12\.08/);
+  assert.match(guardHtml, /Open risk -\$15\.45 deducted/);
+  assert.match(guardHtml, /Safe \$10\.84/);
+  assert.match(guardHtml, /max \$12\.04/);
   assert.match(guardHtml, /3\+1 Tight/);
 });
