@@ -144,6 +144,7 @@
   }
 
   // -------------------- Clock & Session Countdown --------------------
+  let lastCloseTriggeredTs = 0;
   function updateClock() {
     const now = Date.now();
     const vp = Engine.vancouverParts(now);
@@ -167,6 +168,27 @@
       }
     }
     $("sessionCountdown").textContent = msg;
+
+    const eb = $("earlyWarnBanner");
+    if (eb && !eb.hidden && typeof eb.querySelectorAll === "function") {
+      eb.querySelectorAll("[data-close-ts]").forEach((el) => {
+        const closeTs = Number(el.dataset?.closeTs || 0);
+        if (!closeTs) return;
+        const msLeft = closeTs - now;
+        if (msLeft > 0) {
+          const totalSec = Math.ceil(msLeft / 1000);
+          const m = Math.floor(totalSec / 60);
+          const s = String(totalSec % 60).padStart(2, "0");
+          el.textContent = `Closes in ${m}:${s}`;
+        } else {
+          el.textContent = "CONFIRMING CLOSE…";
+          if (now >= closeTs + 1500 && lastCloseTriggeredTs < closeTs) {
+            lastCloseTriggeredTs = closeTs;
+            autoSyncLive();
+          }
+        }
+      });
+    }
   }
 
   // -------------------- Mode Toggle & Tabs --------------------
@@ -925,25 +947,150 @@
     saveState(false);
   }
 
-  function detectFormingSignal(key, lim, c15) {
+  function detectFormingSignal(key, lim, c15, c1hClosed = [], c4hClosed = [], cStats = null, nowMs = Date.now()) {
     if (!Array.isArray(c15) || c15.length < 20) return null;
     const bars = c15.map(Engine.normalizeCandle).filter(Boolean).sort((a, b) => a.t - b.t);
-    const i = bars.length - 1;
-    const b = bars[i], b1 = bars[i - 1], b2 = bars[i - 2];
-    if (!Engine.isInAsianSession(b.t) || !Engine.isInAsianSession(b1.t) || !Engine.isInAsianSession(b2.t)) return null;
-    const waitN = Number(lim?.waitCandles || 0);
-    if (waitN > 0 && (i < 3 || !Engine.isInAsianSession(bars[i - 2 - waitN].t))) return null;
-    const atr = Engine.computeAtrSeries(bars, 14)[i];
-    if (!Number.isFinite(atr) || atr <= 0) return null;
-    const minReq = 0.30 * atr;
-    let dir = 0;
-    if (b.l > b2.h && b.l - b2.h >= minReq) dir = 1;
-    else if (b.h < b2.l && b2.l - b.h >= minReq) dir = -1;
-    if (!dir) return null;
-    const vp = Engine.vancouverParts(b.t);
-    if (state.trades.some((t) => t.market === key && t.dateKey === vp.dateKey)) return null;
-    return `${key} ${dir > 0 ? "LONG" : "SHORT"} forming now (${vp.label} PT)`;
+    if (bars.length < 20) return null;
+    const lastBar = bars[bars.length - 1];
+    const b1 = bars[bars.length - 2];
+    const b2 = bars[bars.length - 3];
+    if (!lastBar || lastBar.t > nowMs || lastBar.t + 15 * 60_000 <= nowMs) return null;
+    if (!Engine.isInAsianSession(lastBar.t) || !Engine.isInAsianSession(b1.t) || !Engine.isInAsianSession(b2.t)) return null;
+    const bullDisplaced = b1.c > b2.h && lastBar.l > b2.h;
+    const bearDisplaced = b1.c < b2.l && lastBar.h < b2.l;
+    if (!bullDisplaced && !bearDisplaced) return null;
+
+    const barsForPreview = [...bars.filter((b) => b.t + 15 * 60_000 <= nowMs), lastBar];
+    const previewSim = Engine.runAsianFvgSimulation(barsForPreview, c1hClosed, c4hClosed, {
+      marketKey: key,
+      isCrypto: Boolean(lim?.isCrypto),
+      tpR: 2.0,
+      minGapAtr: 0.30,
+      maxStopAtr: 4.0,
+      minStopAtr: lim?.minStopAtr ?? 0.0,
+      waitCandles: lim?.waitCandles || 0,
+      stopCandle: lim?.stopCandle || "1700",
+      useTightStretch: Boolean(lim?.useStretch),
+      morningCutoffHour: lim?.cutoff !== undefined ? lim.cutoff : 11,
+    });
+    const sig = previewSim.signals.length ? previewSim.signals[previewSim.signals.length - 1] : null;
+    if (!sig || sig.t !== lastBar.t) return null;
+    if (lim?.isCrypto && !(cStats && cStats.domDir && sig.direction === cStats.domDir && sig.emaAgree === 3)) return null;
+    if (state.trades.some((t) => t.market === key && Number(t.dateKey) === Number(sig.dateKey) && !isSkippedTrade(t))) return null;
+
+    const boStatus = computeBreakoutStatus();
+    const tmpTrade = {
+      market: key,
+      direction: sig.direction,
+      timePt: sig.timePt,
+      dateKey: sig.dateKey,
+      entry: sig.entry,
+      fill: sig.entry,
+      stop: sig.stop,
+      target: sig.target,
+      tpR: sig.tpR,
+      emaAgree: sig.emaAgree,
+      acctSize: state.acctSize,
+      riskPct: state.riskPct,
+      feePct: state.feePct,
+    };
+    const sug = calcSuggestedTradeRisk(tmpTrade, boStatus);
+    const sz = calcBreakoutSize(tmpTrade, sug.suggestedUsd);
+    const qtyStr = sz ? formatBreakoutQty(key, sz.qty) : "0";
+    const qtyNum = Number(qtyStr || 0);
+    const feeRate = Number(state.feePct != null ? state.feePct : 0.02) / 100;
+    const feeUsd = Number(((sig.entry + sig.stop) * feeRate * qtyNum).toFixed(2));
+    const totalRiskUsd = Number((Math.abs(sig.entry - sig.stop) * qtyNum + feeUsd).toFixed(2));
+
+    return {
+      market: key,
+      direction: sig.direction,
+      timePt: sig.timePt,
+      closeTs: lastBar.t + 15 * 60_000,
+      entry: sig.entry,
+      stop: sig.stop,
+      target: sig.target,
+      tpR: sig.tpR,
+      emaAgree: sig.emaAgree,
+      grade: sug.grade,
+      gradeMult: sug.gradeMult,
+      qtyStr,
+      totalRiskUsd,
+      feeUsd,
+    };
   }
+
+  function renderEarlyWarnBanner(formingList) {
+    const eb = $("earlyWarnBanner");
+    if (!eb) return;
+    if (!Array.isArray(formingList) || !formingList.length) {
+      eb.hidden = true;
+      eb.innerHTML = "";
+      return;
+    }
+    const now = Date.now();
+    eb.innerHTML = formingList
+      .map((f) => {
+        const gCls = f.grade === "A+" ? "aplus" : String(f.grade || "B").toLowerCase();
+        const dirCls = f.direction === "LONG" ? "good" : "bad";
+        const tpLbl = Number(f.tpR || 2).toFixed(2).replace(/\.?0+$/, "");
+        const msLeft = f.closeTs - now;
+        const cdTxt = msLeft > 0 ? `Closes in ${Math.floor(Math.ceil(msLeft / 1000) / 60)}:${String(Math.ceil(msLeft / 1000) % 60).padStart(2, "0")}` : "CONFIRMING CLOSE…";
+        const stopStr = fmtPrice(f.stop);
+        const tgtStr = fmtPrice(f.target);
+        const entStr = fmtPrice(f.entry);
+        return `<div class="prestage-card">
+          <div class="prestage-top">
+            <div class="prestage-title">
+              <span class="badge warn-badge">EARLY WARNING · PRE-STAGE</span>
+              <strong class="mono">${esc(f.market)}</strong>
+              <strong class="${dirCls} mono">${esc(f.direction)}</strong>
+              <span class="grade-pill grade-${gCls}">${esc(f.grade)}</span>
+              <span class="small muted">Do not submit until close</span>
+            </div>
+            <span class="mono prestage-cd" data-close-ts="${f.closeTs}">${cdTxt}</span>
+          </div>
+          <div class="prestage-pills">
+            <div class="prestage-item">
+              <span class="lbl">Stop <span class="good">(LOCKED)</span></span>
+              <button type="button" class="copy-qty-btn mono" data-copy="${esc(stopStr)}" title="Final stop price — locked before candle close">${esc(stopStr)} ⧉</button>
+            </div>
+            <div class="prestage-item">
+              <span class="lbl">Est. Target (${tpLbl}R)</span>
+              <button type="button" class="copy-qty-btn mono" data-copy="${esc(tgtStr)}" title="Live estimate — locks at candle close">${esc(tgtStr)} ⧉</button>
+            </div>
+            <div class="prestage-item">
+              <span class="lbl">Est. Qty</span>
+              <button type="button" class="copy-qty-btn mono" data-copy="${esc(f.qtyStr)}" title="Sized to Safe cap incl. fees">${esc(f.qtyStr)} ⧉</button>
+            </div>
+            <div class="prestage-meta mono small muted">
+              Est. Entry ${esc(entStr)} · Risk $${f.totalRiskUsd.toFixed(2)} (incl. $${f.feeUsd.toFixed(2)} fee) · EMA ${f.emaAgree}/3
+            </div>
+          </div>
+        </div>`;
+      })
+      .join("");
+    eb.hidden = false;
+  }
+
+  $("earlyWarnBanner")?.addEventListener("click", (e) => {
+    const copyEl = e.target.closest("[data-copy]");
+    if (!copyEl) return;
+    const val = copyEl.dataset.copy;
+    copyTextReliable(val).then((ok) => {
+      if (!ok) return;
+      const origHtml = copyEl.innerHTML;
+      copyEl.classList.add("copied");
+      copyEl.innerHTML = `✓ Copied ${esc(val)}`;
+      setTimeout(() => {
+        copyEl.classList.remove("copied");
+        copyEl.innerHTML = origHtml;
+      }, 1200);
+    });
+  });
+
+  window.__detectFormingSignalForTest = detectFormingSignal;
+  window.__renderEarlyWarnForTest = renderEarlyWarnBanner;
 
   let syncBusy = false;
   async function autoSyncLive() {
@@ -983,16 +1130,17 @@
             morningCutoffHour: lim.cutoff,
           });
           let sigsToSync = sim.signals;
+          let cStats = null;
           if (lim.isCrypto) {
             const radarList = liveRadarCache || (window.HEATER_RADAR_DATA && Array.isArray(window.HEATER_RADAR_DATA.markets) ? window.HEATER_RADAR_DATA.markets : []);
             const rm = radarList.find((x) => x.sym === key);
-            const cStats = rm ? getCryptoDirStats(rm) : { domDir: null, domR: 0 };
+            cStats = rm ? getCryptoDirStats(rm) : { domDir: null, domR: 0 };
             sigsToSync = sim.signals.filter((s) => Number(s.dateKey) < AUTO_ACTIVE_START_DATEKEY || (cStats.domDir && s.direction === cStats.domDir && s.emaAgree === 3));
           }
           const r = upsertAutoSignals(key, sigsToSync, cutoffMs, c15Closed);
           totalAdded += r.added;
           totalUpdated += r.updated;
-          const forming = detectFormingSignal(key, lim, c15);
+          const forming = detectFormingSignal(key, lim, c15, c1hClosed, c4hClosed, cStats, nowSyncMs);
           if (forming) formingList.push(forming);
         })
       );
@@ -1006,15 +1154,7 @@
       saveState(false);
       renderAll();
 
-      const eb = $("earlyWarnBanner");
-      if (eb) {
-        if (formingList.length) {
-          eb.innerHTML = `<strong>EARLY WARNING (forming now):</strong> ${formingList.join(" · ")} — wait for the 15-minute candle close before entering.`;
-          eb.hidden = false;
-        } else {
-          eb.hidden = true;
-        }
-      }
+      renderEarlyWarnBanner(formingList);
 
       const nowPt = Engine.vancouverParts(Date.now()).label;
       if (statusEl) {
@@ -3402,6 +3542,9 @@
   autoSyncLive();
   refreshHeaterRadarLive();
   setInterval(autoSyncLive, 60_000);
+  setInterval(() => {
+    if (Engine.isInAsianSession(Date.now())) autoSyncLive();
+  }, 15_000);
   setInterval(refreshHeaterRadarLive, 5 * 60_000);
   setInterval(pullCloudState, 30_000);
   if (typeof document.addEventListener === "function") {

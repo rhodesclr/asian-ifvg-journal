@@ -410,3 +410,53 @@ test("Repo contains zero hardcoded Supabase keys and includes mobile PWA manifes
     assert.equal(/sb_publishable_|sb_secret_|eyJhbGciOiJIUzI1Ni/.test(raw), false, `Found hardcoded key in ${rel}`);
   }
 });
+
+test("Early Warning Pre-Stage Card computes exact locked Stop, Est. Target, Grade, and copyable Breakout Qty", () => {
+  const { ctx, elements } = loadAppWithPreState({
+    mode: "LIVE",
+    boPlan: "turbo1",
+    acctSize: 10000,
+    riskPct: 0.45,
+    feePct: 0.02,
+    useGradedRisk: true,
+    trades: [],
+  });
+  const MIN15 = 15 * 60_000;
+  // Tuesday 2026-12-22 17:00 PT = 2026-12-23T00:00:00Z
+  const t1700 = Date.parse("2026-12-23T00:00:00Z");
+  const bars = [];
+  for (let k = -20; k < 0; k++) {
+    bars.push({ t: t1700 + k * MIN15, o: 42.0, h: 42.2, l: 41.8, c: 42.0, v: 100 });
+  }
+  // 17:00 open bar (range 41.9..42.1)
+  bars.push({ t: t1700 + 0 * MIN15, o: 42.0, h: 42.1, l: 41.9, c: 42.0, v: 100 });
+  // 17:15 bar (waitCandles=1 on SILVER -> valid C1 with low=41.5, high=42.0)
+  bars.push({ t: t1700 + 1 * MIN15, o: 42.0, h: 42.0, l: 41.5, c: 41.9, v: 100 });
+  // 17:30 bar (displaces bullishly above 17:15 high 42.0)
+  bars.push({ t: t1700 + 2 * MIN15, o: 41.9, h: 42.6, l: 41.9, c: 42.55, v: 100 });
+  // 17:45 live forming Candle 3 (low=42.25 > 17:15 high=42.0 -> bullish gap 0.25, stop=closer(41.9,41.5)=41.9, risk=0.65 -> ~1.6x ATR >= 1.2 min)
+  const formingTs = t1700 + 3 * MIN15;
+  bars.push({ t: formingTs, o: 42.55, h: 42.7, l: 42.25, c: 42.55, v: 50 });
+
+  const silverLim = { coin: "xyz:SILVER", maxLev: 5, maxNotional: 200000, waitCandles: 1, stopCandle: "closer_1700_c1", useStretch: true, minStopAtr: 1.2, cutoff: 11 };
+  const sig = ctx.__detectFormingSignalForTest("SILVER", silverLim, bars, [], [], null, formingTs + 5 * 60_000);
+  assert.ok(sig, "Expected forming SILVER pre-stage signal");
+  assert.equal(sig.direction, "LONG");
+  assert.equal(sig.stop, 41.9);
+  assert.ok(sig.target > sig.entry + 2 * (sig.entry - sig.stop)); // Stretch target > 2.0R!
+  assert.ok(Number(sig.qtyStr) > 0);
+  assert.ok(sig.totalRiskUsd <= 21.21, `Risk ${sig.totalRiskUsd} must stay <= $21.21 Safe cap`);
+
+  ctx.__renderEarlyWarnForTest([sig]);
+  const html = elements.get("earlyWarnBanner").innerHTML;
+  assert.equal(elements.get("earlyWarnBanner").hidden, false);
+  assert.match(html, /EARLY WARNING · PRE-STAGE/);
+  assert.match(html, /Stop <span class="good">\(LOCKED\)<\/span>/);
+  assert.match(html, /data-copy="41\.900"/);
+  assert.match(html, /data-close-ts="/);
+
+  // Crypto coin with NO 3/3 EMA50 match must NOT false-warn
+  const cryptoLim = { coin: "BCH", isCrypto: true, maxLev: 10, maxNotional: 250000, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0, cutoff: 11 };
+  const blockedCrypto = ctx.__detectFormingSignalForTest("BCH", cryptoLim, bars, [], [], { domDir: "SHORT", domR: 6.98 }, formingTs + 5 * 60_000);
+  assert.equal(blockedCrypto, null);
+});

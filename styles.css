@@ -520,3 +520,28 @@ input[type=email], input[type=password] {
     font-size: 14px; min-height: 30px;
   }
 }
+
+/* Early Warning Pre-Stage Order Card */
+.early-banner {
+  background: rgba(246, 193, 119, 0.08);
+  border: 1px solid rgba(246, 193, 119, 0.5);
+  border-left: 4px solid var(--warn);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.early-banner[hidden] { display: none; }
+.prestage-card { display: flex; flex-direction: column; gap: 8px; }
+.prestage-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.prestage-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.badge.warn-badge { background: rgba(246, 193, 119, 0.22); color: var(--warn); border: 1px solid rgba(246, 193, 119, 0.55); }
+.prestage-cd { font-size: 12px; font-weight: 700; color: var(--warn); background: rgba(246, 193, 119, 0.14); padding: 3px 9px; border-radius: 999px; }
+.prestage-pills { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.prestage-item { display: flex; flex-direction: column; gap: 3px; }
+.prestage-item .lbl { margin-bottom: 0; }
+.prestage-meta { margin-left: auto; align-self: center; }
+@media (max-width: 640px) {
+  .prestage-meta { margin-left: 0; width: 100%; }
+  .prestage-pills { gap: 10px; }
+}
