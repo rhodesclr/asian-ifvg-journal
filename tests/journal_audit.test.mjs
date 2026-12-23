@@ -377,7 +377,10 @@ test("Top-4 Rotating Roster enforces Bybit Crypto One-Way +5..8.5R Heater rules 
   assert.match(coreHtmlInit, /ROSTER #3.*BCH/);
   assert.match(coreHtmlInit, /ROSTER #4.*NBIS/);
   assert.match(coreHtmlInit, /ON A HEATER \(SHORT\)/);
-  assert.match(coreHtmlInit, /SHORT 10: <strong class="good">\+6\.98R<\/strong>/);
+  assert.match(coreHtmlInit, /SHORT 10: <strong class="good">\+6\.97R<\/strong>/);
+  assert.match(coreHtmlInit, /W2 streak/);
+  assert.match(coreHtmlInit, /L1 streak/);
+  assert.match(coreHtmlInit, /W4 streak/);
 
   // Mixed-chop BTC (+6.57R split L/S) is flagged FAKE HEATER, not active
   const tblInit = elements.get("heaterTableBody").innerHTML;
@@ -452,8 +455,27 @@ test("Early Warning Pre-Stage Card computes exact locked Stop, Est. Target, Grad
   assert.equal(elements.get("earlyWarnBanner").hidden, false);
   assert.match(html, /EARLY WARNING · PRE-STAGE/);
   assert.match(html, /Stop <span class="good">\(LOCKED\)<\/span>/);
-  assert.match(html, /data-copy="41\.900"/);
+  assert.match(html, /data-copy="41\.90"/);
   assert.match(html, /data-close-ts="/);
+
+  // NBIS SHORT Pre-Stage Warning gets +0.05 ATR cushion and 2-decimal UP-rounded Stop & Target within Safe $21.21
+  const nbisBars = [];
+  for (let k = -20; k < 0; k++) {
+    nbisBars.push({ t: t1700 + k * MIN15, o: 94.0, h: 94.3, l: 93.7, c: 94.0, v: 100 });
+  }
+  nbisBars.push({ t: t1700 + 0 * MIN15, o: 94.2, h: 94.589, l: 94.1, c: 94.3, v: 100 });
+  nbisBars.push({ t: t1700 + 1 * MIN15, o: 94.2, h: 94.458, l: 93.8, c: 93.9, v: 100 });
+  nbisBars.push({ t: t1700 + 2 * MIN15, o: 93.9, h: 93.95, l: 93.0, c: 93.15, v: 100 });
+  nbisBars.push({ t: formingTs, o: 93.15, h: 93.3, l: 92.6, c: 93.081, v: 50 });
+  const nbisLim = { coin: "xyz:NBIS", maxLev: 5, maxNotional: 100000, waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true, minStopAtr: 0.0, cutoff: 11 };
+  const nbisSig = ctx.__detectFormingSignalForTest("NBIS", nbisLim, nbisBars, [], [], null, formingTs + 5 * 60_000);
+  assert.ok(nbisSig, "Expected forming NBIS SHORT pre-stage signal");
+  assert.ok(nbisSig.stop >= 94.49, `Expected buffered NBIS stop >= 94.49, got ${nbisSig.stop}`);
+  assert.ok(nbisSig.totalRiskUsd <= 21.21, `Risk ${nbisSig.totalRiskUsd} must stay <= $21.21 Safe cap`);
+  ctx.__renderEarlyWarnForTest([nbisSig]);
+  const nbisHtml = elements.get("earlyWarnBanner").innerHTML;
+  assert.match(nbisHtml, /data-copy="\d+\.\d{2}"/);
+  assert.equal(/data-copy="\d+\.\d{3,}"/.test(nbisHtml), false);
 
   // Crypto coin with NO 3/3 EMA50 match must NOT false-warn
   const cryptoLim = { coin: "BCH", isCrypto: true, maxLev: 10, maxNotional: 250000, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0, cutoff: 11 };

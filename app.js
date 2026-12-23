@@ -13,17 +13,17 @@
 
   const CRYPTO_HEATER_RULE = "Crypto Heater · One-Way +5..8.5R + 3/3 EMA50 · Closer(17:00, C1) >=0.6 ATR · Stretch · 11:00 a.m. Exit";
   const MARKET_LIMITS = {
-    INTC:   { coin: "xyz:INTC",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P",   waitCandles: 0, stopCandle: "1700_c1_min06",        useStretch: true,  minStopAtr: 0.0, cutoff: null, ruleLabel: "17:00 SL (C1 if <0.6 ATR) · Stretch 2.0-3.5R · Hold" },
-    CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: false, minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Closer(17:00, C1) >=0.6 ATR SL · Flat 2.0R · 11:00 a.m. Exit" },
-    SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "closer_1700_c1",       useStretch: true,  minStopAtr: 1.2, cutoff: 11,   ruleLabel: "Wait 1 · Closer(17:00, FVG C1) SL · Stretch (min 1.2 ATR) · 11:00 a.m. Exit" },
-    GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   excludedFtmo: true, waitCandles: 1, stopCandle: "further_1715_c1", useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "FTMO Only (Excluded from Breakout Pool)" },
-    NBIS:   { coin: "xyz:NBIS",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:NBISUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
-    GOOGL:  { coin: "xyz:GOOGL",  maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:GOOGLUSDC.P",  waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
-    SNDK:   { coin: "xyz:SNDK",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SNDKUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
-    MU:     { coin: "xyz:MU",     maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:MUUSDC.P",     waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
-    SKHY:   { coin: "xyz:SKHY",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SKHYUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
-    TSLA:   { coin: "xyz:TSLA",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:TSLAUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
-    NVDA:   { coin: "xyz:NVDA",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:NVDAUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
+    INTC:   { coin: "xyz:INTC",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P",   waitCandles: 0, stopCandle: "1700_c1_min06",        stopBufferAtr: 0.0,  useStretch: true,  minStopAtr: 0.0, cutoff: null, ruleLabel: "17:00 SL (C1 if <0.6 ATR) · Stretch 2.0-3.5R · Hold" },
+    CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: false, minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Flat 2.0R · 11:00 a.m. Exit" },
+    SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "closer_1700_c1",       stopBufferAtr: 0.0,  useStretch: true,  minStopAtr: 1.2, cutoff: 11,   ruleLabel: "Wait 1 · Closer(17:00, FVG C1) SL · Stretch (min 1.2 ATR) · 11:00 a.m. Exit" },
+    GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   excludedFtmo: true, waitCandles: 1, stopCandle: "further_1715_c1", stopBufferAtr: 0.0, useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "FTMO Only (Excluded from Breakout Pool)" },
+    NBIS:   { coin: "xyz:NBIS",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:NBISUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
+    GOOGL:  { coin: "xyz:GOOGL",  maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:GOOGLUSDC.P",  waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
+    SNDK:   { coin: "xyz:SNDK",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SNDKUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
+    MU:     { coin: "xyz:MU",     maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:MUUSDC.P",     waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
+    SKHY:   { coin: "xyz:SKHY",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SKHYUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
+    TSLA:   { coin: "xyz:TSLA",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:TSLAUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
+    NVDA:   { coin: "xyz:NVDA",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:NVDAUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
     ETH:    { coin: "ETH",        maxLev: 20, maxNotional: 500000, tv: "BYBIT:ETHUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
     BTC:    { coin: "BTC",        maxLev: 20, maxNotional: 500000, tv: "BYBIT:BTCUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
     SOL:    { coin: "SOL",        maxLev: 20, maxNotional: 250000, tv: "BYBIT:SOLUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
@@ -131,11 +131,14 @@
     return v.toFixed(d);
   }
 
-  function fmtPrice(v) {
-    if (v == null || !Number.isFinite(v)) return "-";
-    if (Math.abs(v) >= 1000) return v.toFixed(2);
-    if (Math.abs(v) >= 10) return v.toFixed(3);
-    return v.toFixed(4);
+  function fmtPrice(v, dir = 0) {
+    if (v == null || !Number.isFinite(Number(v))) return "-";
+    const num = Number(v);
+    const rounded = Engine.roundDirectionalPrice ? Engine.roundDirectionalPrice(num, dir) : num;
+    const ax = Math.abs(rounded);
+    if (ax >= 1.0 || ax === 0) return rounded.toFixed(2);
+    if (ax >= 0.1) return rounded.toFixed(4);
+    return rounded.toFixed(5);
   }
 
   function fmtSignedR(v) {
@@ -970,6 +973,8 @@
       minStopAtr: lim?.minStopAtr ?? 0.0,
       waitCandles: lim?.waitCandles || 0,
       stopCandle: lim?.stopCandle || "1700",
+      stopBufferAtr: lim?.stopBufferAtr ?? 0.0,
+      round2Decimals: true,
       useTightStretch: Boolean(lim?.useStretch),
       morningCutoffHour: lim?.cutoff !== undefined ? lim.cutoff : 11,
     });
@@ -1036,8 +1041,9 @@
         const tpLbl = Number(f.tpR || 2).toFixed(2).replace(/\.?0+$/, "");
         const msLeft = f.closeTs - now;
         const cdTxt = msLeft > 0 ? `Closes in ${Math.floor(Math.ceil(msLeft / 1000) / 60)}:${String(Math.ceil(msLeft / 1000) % 60).padStart(2, "0")}` : "CONFIRMING CLOSE…";
-        const stopStr = fmtPrice(f.stop);
-        const tgtStr = fmtPrice(f.target);
+        const fDir = f.direction === "LONG" ? 1 : -1;
+        const stopStr = fmtPrice(f.stop, fDir);
+        const tgtStr = fmtPrice(f.target, fDir);
         const entStr = fmtPrice(f.entry);
         return `<div class="prestage-card">
           <div class="prestage-top">
@@ -1126,6 +1132,8 @@
             minStopAtr: lim.minStopAtr,
             waitCandles: lim.waitCandles || 0,
             stopCandle: lim.stopCandle || "1700",
+            stopBufferAtr: lim.stopBufferAtr ?? 0.0,
+            round2Decimals: true,
             useTightStretch: lim.useStretch,
             morningCutoffHour: lim.cutoff,
           });
@@ -1437,8 +1445,8 @@
                 <td class="mono"><strong>${esc(t.market)}</strong></td>
                 <td class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></td>
                 <td class="mono">${fmtPrice(t.entry)}</td>
-                <td class="mono">${t.stop ? fmtPrice(t.stop) : "-"}</td>
-                <td class="mono">${t.target ? fmtPrice(t.target) : "-"}</td>
+                <td class="mono">${t.stop ? fmtPrice(t.stop, t.userEditedPrices ? 0 : (t.direction === "LONG" ? 1 : -1)) : "-"}</td>
+                <td class="mono">${t.target ? fmtPrice(t.target, t.userEditedPrices ? 0 : (t.direction === "LONG" ? 1 : -1)) : "-"}</td>
                 <td class="mono">${esc(t.outcome)}</td>
                 <td class="mono">${fStr}</td>
                 <td class="mono ${rc}"><strong>${uStr}</strong></td>
@@ -1580,9 +1588,10 @@
         const szStr = (qtyStr || dec === "ENTERED")
           ? `<div class="px-cell"><input type="text" inputmode="decimal" class="qty-inline mono" data-act="edit-qty" data-id="${esc(t.id)}" value="${esc(qtyStr || "")}" placeholder="Qty" title="Position size (units/shares) — type your actual size"><button type="button" class="mini-copy" data-copy="${esc(qtyStr || "")}" title="Click to copy ${esc(qtyStr || "")} ${esc(t.market)}" ${qtyStr ? "" : "hidden"}>⧉</button></div><span class="sub-1r">${totalRiskWithFee > 0 ? `Risk $${totalRiskWithFee.toFixed(2)} (incl. $${feeForRow.toFixed(2)} fee)` : ""}${notionalDisp > 0 ? ` · $${Number(notionalDisp).toLocaleString()} (${Number(levDisp).toFixed(1)}x)` : ""}</span>`
           : "-";
+        const dirNum = t.userEditedPrices ? 0 : (t.direction === "LONG" ? 1 : -1);
         const entryClean = fmtPrice(t.fill != null ? t.fill : t.entry);
-        const stopClean = t.stop ? fmtPrice(t.stop) : null;
-        const tgtClean = t.target ? fmtPrice(t.target) : null;
+        const stopClean = t.stop ? fmtPrice(t.stop, dirNum) : null;
+        const tgtClean = t.target ? fmtPrice(t.target, dirNum) : null;
         const rCls = res.netR == null ? "muted" : res.netR >= 0 ? "good" : "bad";
         const estPlaceholder = res.estNetDollars == null ? "+$ / -$" : `${res.estNetDollars >= 0 ? "+" : "-"}$${Math.abs(res.estNetDollars).toFixed(2)}`;
         const actualValStr = res.isActualUsd
@@ -2142,6 +2151,8 @@
             minStopAtr: lim.minStopAtr,
             waitCandles: lim.waitCandles || 0,
             stopCandle: lim.stopCandle || "1700",
+            stopBufferAtr: lim.stopBufferAtr ?? 0.0,
+            round2Decimals: true,
             useTightStretch: lim.useStretch,
             morningCutoffHour: lim.cutoff,
           });
@@ -2627,7 +2638,7 @@
         if (!m) return "";
         const st = m.status;
         if (st.tier === "COOLING" || st.tier === "COLD") warnCount++;
-        const streakTxt = m.lossStreak > 0 ? `${m.lossStreak}L streak` : `${m.winStreak}W streak`;
+        const streakTxt = m.lossStreak > 0 ? `L${m.lossStreak} streak` : `W${m.winStreak} streak`;
         const triggerHint = st.tier === "HEATER" || st.tier === "STEADY"
           ? `Cooldown triggers if Last 5 ≤ -2.5R (now ${fmtSignedR(m.last5R)}) or 3L on low vol`
           : st.reason;
@@ -2681,7 +2692,7 @@
     tbodyEl.innerHTML = filtered
       .map((m) => {
         const st = m.status;
-        const streakStr = m.lossStreak > 0 ? `<span class="bad">${m.lossStreak}L</span>` : `<span class="good">${m.winStreak}W</span>`;
+        const streakStr = m.lossStreak > 0 ? `<span class="bad">L${m.lossStreak}</span>` : `<span class="good">W${m.winStreak}</span>`;
         const tagHtml = m.rosterSlot > 0
           ? `<span class="badge in">ROSTER #${m.rosterSlot}</span>`
           : (POOL_SET.has(m.sym) ? `<span class="badge off">BACKUP POOL</span>` : `<span class="muted small">${esc(m.group)}</span>`);
@@ -2729,6 +2740,8 @@
               minStopAtr: m.ruleOpts?.minStopAtr ?? 0.0,
               waitCandles: m.ruleOpts?.waitCandles ?? 0,
               stopCandle: m.ruleOpts?.stopCandle || "closer_1700_c1",
+              stopBufferAtr: m.ruleOpts?.stopBufferAtr ?? (m.group === "stock" && m.sym !== "INTC" ? 0.05 : 0.0),
+              round2Decimals: true,
               useTightStretch: m.ruleOpts?.useTightStretch ?? true,
               morningCutoffHour: m.ruleOpts?.morningCutoffHour !== undefined ? m.ruleOpts.morningCutoffHour : 11,
             });

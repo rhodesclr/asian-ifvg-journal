@@ -410,6 +410,16 @@
     };
   }
 
+  function roundDirectionalPrice(px, dir = 0) {
+    const num = Number(px);
+    if (!Number.isFinite(num)) return px;
+    const ax = Math.abs(num);
+    const f = ax >= 1.0 || ax === 0 ? 100 : (ax >= 0.1 ? 10000 : 100000);
+    if (dir > 0) return Math.floor(num * f + 1e-7) / f;
+    if (dir < 0) return Math.ceil(num * f - 1e-7) / f;
+    return Math.round(num * f) / f;
+  }
+
   function runAsianFvgSimulation(bars15mRaw, bars1hRaw = [], bars4hRaw = [], opts = {}) {
     const tpR = opts.tpR ?? 2.0;
     const useTightStretch = opts.useTightStretch ?? false;
@@ -417,6 +427,9 @@
     const stretchSlopeR = opts.stretchSlopeR ?? 0.5;
     const stretchMaxR = opts.stretchMaxR ?? 3.5;
     const stopBuffer = opts.stopBuffer ?? 0.0;
+    const stopBufferAtr = Number(opts.stopBufferAtr ?? 0.0);
+    const keepOrigTarget = opts.keepOrigTarget !== undefined ? Boolean(opts.keepOrigTarget) : stopBufferAtr > 0;
+    const round2Decimals = Boolean(opts.round2Decimals);
     const minGapAtr = opts.minGapAtr ?? 0.30;
     const minGapWidth = opts.minGapWidth ?? 0.0;
     const minStopAtr = opts.minStopAtr ?? 0.0;
@@ -532,7 +545,11 @@
               ? (candDir > 0 ? Math.min(p1700, candC1Wick) : Math.max(p1700, candC1Wick))
               : closer17;
           }
-          const stop = candDir > 0 ? stopBase - stopBuffer : stopBase + stopBuffer;
+          const rawStopNoAtrBuf = candDir > 0 ? stopBase - stopBuffer : stopBase + stopBuffer;
+          const rawRisk = candDir * (entry - rawStopNoAtrBuf);
+          const atrBufPts = stopBufferAtr > 0 && Number.isFinite(atrVal) && atrVal > 0 ? stopBufferAtr * atrVal : 0;
+          let stop = candDir > 0 ? rawStopNoAtrBuf - atrBufPts : rawStopNoAtrBuf + atrBufPts;
+          if (round2Decimals) stop = roundDirectionalPrice(stop, candDir);
           const risk = candDir * (entry - stop);
           const stopTooWide = (maxStopAtr > 0 && Number.isFinite(atrVal) && atrVal > 0 && risk > maxStopAtr * atrVal)
             || (maxStopPts > 0 && risk > maxStopPts);
@@ -543,14 +560,17 @@
               if (onlyFirst) lastSignalDate = vp.dateKey;
             } else {
               lastSignalDate = vp.dateKey;
-              let effTpR = tpR;
+              const refRisk = keepOrigTarget && rawRisk > 0 ? rawRisk : risk;
+              let baseTpR = tpR;
               if (useTightStretch && Number.isFinite(atrVal) && atrVal > 0) {
-                const sAtr = risk / atrVal;
+                const sAtr = refRisk / atrVal;
                 if (sAtr < stretchStartAtr) {
-                  effTpR = Math.min(stretchMaxR, tpR + stretchSlopeR * (stretchStartAtr - sAtr));
+                  baseTpR = Math.min(stretchMaxR, tpR + stretchSlopeR * (stretchStartAtr - sAtr));
                 }
               }
-              const target = entry + candDir * effTpR * risk;
+              let target = entry + candDir * baseTpR * refRisk;
+              if (round2Decimals) target = roundDirectionalPrice(target, candDir);
+              const effTpR = risk > 0 ? (candDir * (target - entry)) / risk : baseTpR;
               const riskPct = (100.0 * risk) / entry;
               const gapWidth = candGh - candGl;
               const gapAtr = Number.isFinite(atrVal) && atrVal > 0 ? gapWidth / atrVal : null;
@@ -739,6 +759,7 @@
     mapHtfEmaTo15m,
     runAsianIfvgSimulation,
     runAsianFvgSimulation,
+    roundDirectionalPrice,
     gradeAsianFvgSignal,
     parseTradingViewAlert,
   };

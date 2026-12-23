@@ -10,10 +10,10 @@ const STRICT_CACHE_PATH = path.resolve(ROOT, "data", "breakout_strict1700_cache.
 const OUT_JS_PATH = path.resolve(ROOT, "data", "heater_radar.js");
 
 const CORE_RULES = {
-  INTC:   { coin: "xyz:INTC",   group: "stock", isCore: true,  excludedFtmo: false, waitCandles: 0, stopCandle: "1700_c1_min06",        useTightStretch: true,  minStopAtr: 0.0, morningCutoffHour: null },
-  CRWV:   { coin: "xyz:CRWV",   group: "stock", isCore: true,  excludedFtmo: false, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useTightStretch: false, minStopAtr: 0.0, morningCutoffHour: 11   },
-  SILVER: { coin: "xyz:SILVER", group: "rwa",   isCore: true,  excludedFtmo: false, waitCandles: 1, stopCandle: "closer_1700_c1",       useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: 11   },
-  GOLD:   { coin: "xyz:GOLD",   group: "rwa",   isCore: false, excludedFtmo: true,  waitCandles: 1, stopCandle: "further_1715_c1",      useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: null },
+  INTC:   { coin: "xyz:INTC",   group: "stock", isCore: true,  excludedFtmo: false, waitCandles: 0, stopCandle: "1700_c1_min06",        stopBufferAtr: 0.0,  useTightStretch: true,  minStopAtr: 0.0, morningCutoffHour: null },
+  CRWV:   { coin: "xyz:CRWV",   group: "stock", isCore: true,  excludedFtmo: false, waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useTightStretch: false, minStopAtr: 0.0, morningCutoffHour: 11   },
+  SILVER: { coin: "xyz:SILVER", group: "rwa",   isCore: true,  excludedFtmo: false, waitCandles: 1, stopCandle: "closer_1700_c1",       stopBufferAtr: 0.0,  useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: 11   },
+  GOLD:   { coin: "xyz:GOLD",   group: "rwa",   isCore: false, excludedFtmo: true,  waitCandles: 1, stopCandle: "further_1715_c1",      stopBufferAtr: 0.0,  useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: null },
 };
 
 function computeHeaterMetrics(sym, group, coin, isCore, barsRaw, opts) {
@@ -25,6 +25,8 @@ function computeHeaterMetrics(sym, group, coin, isCore, barsRaw, opts) {
     minStopAtr: opts.minStopAtr ?? 0.0,
     waitCandles: opts.waitCandles ?? 0,
     stopCandle: opts.stopCandle || "closer_1700_c1",
+    stopBufferAtr: opts.stopBufferAtr ?? 0.0,
+    round2Decimals: true,
     useTightStretch: opts.useTightStretch ?? true,
     morningCutoffHour: opts.morningCutoffHour !== undefined ? opts.morningCutoffHour : 11,
     feeRatePerSide: 0.0002,
@@ -102,6 +104,7 @@ function computeHeaterMetrics(sym, group, coin, isCore, barsRaw, opts) {
     ruleOpts: {
       waitCandles: opts.waitCandles ?? 0,
       stopCandle: opts.stopCandle || "closer_1700_c1",
+      stopBufferAtr: opts.stopBufferAtr ?? 0.0,
       useTightStretch: opts.useTightStretch ?? true,
       minStopAtr: opts.minStopAtr ?? 0.0,
       morningCutoffHour: opts.morningCutoffHour !== undefined ? opts.morningCutoffHour : 11,
@@ -156,6 +159,7 @@ function main() {
       computeHeaterMetrics(sym, group, coin, false, bars, {
         waitCandles: isRwa ? 1 : 0,
         stopCandle: isRwa ? "closer_1700_c1" : "closer_1700_c1_min06",
+        stopBufferAtr: group === "stock" ? 0.05 : 0.0,
         useTightStretch: true,
         minStopAtr: isRwa ? 1.2 : 0.0,
         morningCutoffHour: 11,

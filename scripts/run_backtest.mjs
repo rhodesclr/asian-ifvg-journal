@@ -13,10 +13,10 @@ const OUT_JSON = path.resolve(__dirname, "..", "data", "backtest_results.json");
 const OUT_JS = path.resolve(__dirname, "..", "data", "backtest_results.js");
 
 const MARKET_CONFIGS = {
-  INTC:   { coin: "xyz:INTC",   role: "Active (17:00 SL / C1 if <0.6 ATR · Stretch 2-3.5R · Hold)",                           waitCandles: 0, stopCandle: "1700_c1_min06",        useTightStretch: true,  minStopAtr: 0.0, morningCutoffHour: null },
-  CRWV:   { coin: "xyz:CRWV",   role: "Active (Closer(17:00, C1) >=0.6 ATR SL · Flat 2R · 11:00 a.m. Exit)",                 waitCandles: 0, stopCandle: "closer_1700_c1_min06", useTightStretch: false, minStopAtr: 0.0, morningCutoffHour: 11 },
-  SILVER: { coin: "xyz:SILVER", role: "Active (Wait 1 · Closer(17:00, FVG C1) SL · Stretch · Min 1.2 · 11:00 a.m. Exit)", waitCandles: 1, stopCandle: "closer_1700_c1",       useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: 11 },
-  GOLD:   { coin: "xyz:GOLD",   role: "Active (Wait 1 · Further(17:15, FVG C1) SL · Stretch · Min 1.2 ATR)",waitCandles: 1, stopCandle: "further_1715_c1", useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: null },
+  INTC:   { coin: "xyz:INTC",   role: "Active (17:00 SL / C1 if <0.6 ATR · Stretch 2-3.5R · Hold)",                           waitCandles: 0, stopCandle: "1700_c1_min06",        stopBufferAtr: 0.0,  useTightStretch: true,  minStopAtr: 0.0, morningCutoffHour: null },
+  CRWV:   { coin: "xyz:CRWV",   role: "Active (Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Flat 2R · 11:00 a.m. Exit)",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useTightStretch: false, minStopAtr: 0.0, morningCutoffHour: 11 },
+  SILVER: { coin: "xyz:SILVER", role: "Active (Wait 1 · Closer(17:00, FVG C1) SL · Stretch · Min 1.2 · 11:00 a.m. Exit)",   waitCandles: 1, stopCandle: "closer_1700_c1",       stopBufferAtr: 0.0,  useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: 11 },
+  GOLD:   { coin: "xyz:GOLD",   role: "Active (Wait 1 · Further(17:15, FVG C1) SL · Stretch · Min 1.2 ATR)",                 waitCandles: 1, stopCandle: "further_1715_c1",      stopBufferAtr: 0.0,  useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: null },
 };
 
 const SESSION_DAYS = new Set(["Sun", "Mon", "Tue", "Wed", "Thu"]);
@@ -137,6 +137,8 @@ function main() {
       stretchSlopeR: 0.5,
       stretchMaxR: 3.5,
       stopBuffer: 0.0,
+      stopBufferAtr: cfg.stopBufferAtr ?? 0.0,
+      round2Decimals: true,
       minGapAtr: 0.30,
       minGapWidth: 0.0,
       minStopAtr: cfg.minStopAtr,

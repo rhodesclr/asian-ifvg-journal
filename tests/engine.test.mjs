@@ -388,3 +388,68 @@ Risk 0.169 pts (0.40%)  EMA agree 3/3  Gap size 0.65 ATR
   assert.equal(p.grade, "A+");
   assert.equal(p.gradeMult, 1.35);
 });
+
+test("Fix #2 adds +0.05 ATR cushion outward while keeping Target anchored and rounds 2 decimals directionally", () => {
+  // NBIS-style SHORT: C1 high = 94.458, entry = 93.081, ATR ~ 0.65 -> +0.05 ATR ~= 0.0325 -> 94.4905 -> rounded UP = 94.50
+  const t0 = Date.parse("2026-12-23T00:00:00Z"); // Tue 17:00 PT
+  const bars = [
+    makeBar(t0 + 0 * MIN15, 94.2, 94.589, 94.1, 94.3),   // 17:00 open (high=94.589)
+    makeBar(t0 + 1 * MIN15, 94.2, 94.458, 93.8, 93.9),   // 17:15 C1 (high=94.458)
+    makeBar(t0 + 2 * MIN15, 93.9, 93.95, 93.0, 93.15),   // 17:30 C2 displacement down
+    makeBar(t0 + 3 * MIN15, 93.15, 93.3, 92.6, 93.081),  // 17:45 C3 closes bearish FVG (93.3 < 93.8)
+  ];
+  const sim = runAsianFvgSimulation(bars, [], [], {
+    atrPeriod: 2,
+    minGapAtr: 0.1,
+    maxStopAtr: 10.0,
+    stopCandle: "closer_1700_c1_min06",
+    stopBufferAtr: 0.05,
+    round2Decimals: true,
+    useTightStretch: true,
+    feeRatePerSide: 0,
+  });
+  assert.equal(sim.signals.length, 1);
+  const sig = sim.signals[0];
+  assert.equal(sig.direction, "SHORT");
+  assert.ok(sig.stop >= 94.49, `Expected buffered short stop >= 94.49, got ${sig.stop}`);
+  assert.equal(Number(sig.stop.toFixed(2)), sig.stop);
+  assert.equal(Number(sig.target.toFixed(2)), sig.target);
+  assert.ok(Math.abs(sig.stop * 100 - Math.round(sig.stop * 100)) < 1e-6);
+
+  // Unbuffered SHORT reference to prove Target stayed anchored to unbuffered risk (rounded UP to 2 decimals)
+  const simNoBuf = runAsianFvgSimulation(bars, [], [], {
+    atrPeriod: 2,
+    minGapAtr: 0.1,
+    maxStopAtr: 10.0,
+    stopCandle: "closer_1700_c1_min06",
+    stopBufferAtr: 0.0,
+    round2Decimals: true,
+    useTightStretch: true,
+    feeRatePerSide: 0,
+  });
+  assert.equal(sig.target, simNoBuf.signals[0].target);
+  assert.ok(sig.stop > simNoBuf.signals[0].stop);
+
+  // LONG rounds DOWN to 2 decimals for both Stop & Target
+  const longBars = [
+    makeBar(t0 + 0 * MIN15, 90.0, 90.3, 89.512, 90.1),   // 17:00 open (low=89.512)
+    makeBar(t0 + 1 * MIN15, 90.1, 90.4, 89.919, 90.3),   // 17:15 C1 (low=89.919)
+    makeBar(t0 + 2 * MIN15, 90.3, 91.2, 90.2, 91.1),     // 17:30 C2
+    makeBar(t0 + 3 * MIN15, 91.1, 91.4, 90.7, 91.237),   // 17:45 C3 bullish FVG (90.7 > 90.4)
+  ];
+  const simLong = runAsianFvgSimulation(longBars, [], [], {
+    atrPeriod: 2,
+    minGapAtr: 0.1,
+    maxStopAtr: 10.0,
+    stopCandle: "closer_1700_c1_min06",
+    stopBufferAtr: 0.05,
+    round2Decimals: true,
+    useTightStretch: false,
+    feeRatePerSide: 0,
+  });
+  assert.equal(simLong.signals.length, 1);
+  assert.equal(simLong.signals[0].direction, "LONG");
+  assert.ok(simLong.signals[0].stop < 89.91);
+  assert.equal(Number(simLong.signals[0].stop.toFixed(2)), simLong.signals[0].stop);
+  assert.equal(Number(simLong.signals[0].target.toFixed(2)), simLong.signals[0].target);
+});
