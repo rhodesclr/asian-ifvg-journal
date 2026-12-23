@@ -9,6 +9,7 @@ export const {
   mapHtfEmaTo15m,
   runAsianIfvgSimulation,
   runAsianFvgSimulation,
+  gradeAsianFvgSignal,
   parseTradingViewAlert,
 } = engine;
 

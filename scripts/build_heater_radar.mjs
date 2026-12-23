@@ -10,10 +10,10 @@ const STRICT_CACHE_PATH = path.resolve(ROOT, "data", "breakout_strict1700_cache.
 const OUT_JS_PATH = path.resolve(ROOT, "data", "heater_radar.js");
 
 const CORE_RULES = {
-  INTC:   { coin: "xyz:INTC",   group: "stock", waitCandles: 0, stopCandle: "1700_c1_min06",        useTightStretch: true,  minStopAtr: 0.0, morningCutoffHour: null },
-  CRWV:   { coin: "xyz:CRWV",   group: "stock", waitCandles: 0, stopCandle: "closer_1700_c1_min06", useTightStretch: false, minStopAtr: 0.0, morningCutoffHour: 11   },
-  SILVER: { coin: "xyz:SILVER", group: "rwa",   waitCandles: 1, stopCandle: "closer_1700_c1",       useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: 11   },
-  GOLD:   { coin: "xyz:GOLD",   group: "rwa",   waitCandles: 1, stopCandle: "further_1715_c1",      useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: null },
+  INTC:   { coin: "xyz:INTC",   group: "stock", isCore: true,  excludedFtmo: false, waitCandles: 0, stopCandle: "1700_c1_min06",        useTightStretch: true,  minStopAtr: 0.0, morningCutoffHour: null },
+  CRWV:   { coin: "xyz:CRWV",   group: "stock", isCore: true,  excludedFtmo: false, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useTightStretch: false, minStopAtr: 0.0, morningCutoffHour: 11   },
+  SILVER: { coin: "xyz:SILVER", group: "rwa",   isCore: true,  excludedFtmo: false, waitCandles: 1, stopCandle: "closer_1700_c1",       useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: 11   },
+  GOLD:   { coin: "xyz:GOLD",   group: "rwa",   isCore: false, excludedFtmo: true,  waitCandles: 1, stopCandle: "further_1715_c1",      useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: null },
 };
 
 function computeHeaterMetrics(sym, group, coin, isCore, barsRaw, opts) {
@@ -98,6 +98,7 @@ function computeHeaterMetrics(sym, group, coin, isCore, barsRaw, opts) {
     group,
     coin,
     isCore,
+    excludedFtmo: Boolean(opts.excludedFtmo),
     ruleOpts: {
       waitCandles: opts.waitCandles ?? 0,
       stopCandle: opts.stopCandle || "closer_1700_c1",
@@ -141,7 +142,7 @@ function main() {
   for (const [sym, cfg] of Object.entries(CORE_RULES)) {
     const bars = yearCache.markets?.[sym]?.bars15m;
     if (!Array.isArray(bars) || !bars.length) continue;
-    marketsOut.push(computeHeaterMetrics(sym, cfg.group, cfg.coin, true, bars, cfg));
+    marketsOut.push(computeHeaterMetrics(sym, cfg.group, cfg.coin, Boolean(cfg.isCore), bars, cfg));
   }
 
   for (const [sym, obj] of Object.entries(strictCache.markets || {})) {

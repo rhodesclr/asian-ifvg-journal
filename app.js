@@ -3,15 +3,20 @@
 
   const Engine = window.IFVGEngine;
   const API_URL = "https://api.hyperliquid.xyz/info";
+  const BYBIT_KLINE_URL = "https://api.bybit.com/v5/market/kline";
   const STORAGE_KEY = "asian_ifvg_journal_v1";
+  const LIVE_RADAR_STORAGE_KEY = "asian_ifvg_live_radar_v2";
+  const CLOUD_CFG_STORAGE_KEY = "asian_ifvg_cloud_cfg_v1";
+  const CLOUD_SESS_STORAGE_KEY = "asian_ifvg_cloud_sess_v1";
   const AUTO_ACTIVE_START_DATEKEY = 20261220;
+  let PUBLIC_PAGES_URL = "";
 
   const CRYPTO_HEATER_RULE = "Crypto Heater · One-Way +5..8.5R + 3/3 EMA50 · Closer(17:00, C1) >=0.6 ATR · Stretch · 11:00 a.m. Exit";
   const MARKET_LIMITS = {
     INTC:   { coin: "xyz:INTC",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P",   waitCandles: 0, stopCandle: "1700_c1_min06",        useStretch: true,  minStopAtr: 0.0, cutoff: null, ruleLabel: "17:00 SL (C1 if <0.6 ATR) · Stretch 2.0-3.5R · Hold" },
     CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: false, minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Closer(17:00, C1) >=0.6 ATR SL · Flat 2.0R · 11:00 a.m. Exit" },
     SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "closer_1700_c1",       useStretch: true,  minStopAtr: 1.2, cutoff: 11,   ruleLabel: "Wait 1 · Closer(17:00, FVG C1) SL · Stretch (min 1.2 ATR) · 11:00 a.m. Exit" },
-    GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   waitCandles: 1, stopCandle: "further_1715_c1",      useStretch: true,  minStopAtr: 1.2, cutoff: null, ruleLabel: "Wait 1 · Further(17:15, FVG C1) SL · Stretch (min 1.2 ATR) · Hold" },
+    GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   excludedFtmo: true, waitCandles: 1, stopCandle: "further_1715_c1", useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "FTMO Only (Excluded from Breakout Pool)" },
     NBIS:   { coin: "xyz:NBIS",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:NBISUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
     GOOGL:  { coin: "xyz:GOOGL",  maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:GOOGLUSDC.P",  waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
     SNDK:   { coin: "xyz:SNDK",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SNDKUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR SL · Stretch · 11:00 a.m. Exit" },
@@ -45,8 +50,9 @@
     RENDER: { coin: "RENDER",     maxLev: 10, maxNotional: 250000, tv: "BYBIT:RENDERUSDT.P",   isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
     TAO:    { coin: "TAO",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:TAOUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
   };
-  const ACTIVE_MARKETS = ["INTC", "CRWV", "SILVER", "GOLD"];
-  const POOL_MARKETS = Object.keys(MARKET_LIMITS);
+  const EXCLUDED_BREAKOUT_MARKETS = new Set(["GOLD"]);
+  const ACTIVE_MARKETS = ["SILVER", "INTC", "CRWV", "NBIS"];
+  const POOL_MARKETS = Object.keys(MARKET_LIMITS).filter((k) => !EXCLUDED_BREAKOUT_MARKETS.has(k));
   const POOL_SET = new Set(POOL_MARKETS);
 
   const BREAKOUT_PLANS = {
@@ -75,6 +81,8 @@
           if (!parsed.boPlan) parsed.boPlan = "classic1";
           if (!Number.isFinite(Number(parsed.boBalanceOffset))) parsed.boBalanceOffset = 0;
           if (!Array.isArray(parsed.importedTradeIds)) parsed.importedTradeIds = [];
+          if (parsed.useGradedRisk === undefined) parsed.useGradedRisk = true;
+          if (parsed.silverCaution65 === undefined) parsed.silverCaution65 = false;
           const needPreTodayFix = !parsed.migratedPreTodaySkipped;
           parsed.trades.forEach((t) => {
             if (!t.decision) t.decision = t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED";
@@ -99,12 +107,17 @@
       acctSize: 2500,
       riskPct: 0.45,
       feePct: 0.02,
+      useGradedRisk: true,
+      silverCaution65: false,
+      updatedAt: 0,
       trades: [],
     };
   }
 
-  function saveState() {
+  function saveState(markDirty = true) {
+    if (markDirty) state.updatedAt = Date.now();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (markDirty && typeof scheduleCloudPush === "function") scheduleCloudPush();
   }
 
   const $ = (id) => document.getElementById(id);
@@ -671,16 +684,40 @@
     }
   }
 
+  function getTradeGradeInfo(t) {
+    const lim = MARKET_LIMITS[t?.market];
+    const mktArg = lim?.isCrypto ? "CRYPTO" : String(t?.market || "");
+    if (typeof Engine.gradeAsianFvgSignal === "function") {
+      return Engine.gradeAsianFvgSignal(t?.timePt || "18:00", null, Number(t?.emaAgree ?? 0), mktArg);
+    }
+    return { grade: "A", riskMult: 1.0 };
+  }
+
   function calcSuggestedTradeRisk(t, boStatus) {
     const baseUsd = boStatus.baseRiskUsd;
-    let suggestedUsd = boStatus.safeRiskUsd;
-    let reason = suggestedUsd < baseUsd - 0.01 ? "dd cap" : "";
+    const gInfo = getTradeGradeInfo(t);
+    const useGraded = state.useGradedRisk !== false;
+    const refUsd = Math.min(baseUsd, boStatus.safeRiskUsd);
+    let suggestedUsd = useGraded ? Math.min(boStatus.safeRiskUsd, refUsd * gInfo.riskMult) : boStatus.safeRiskUsd;
+    const reasons = [];
+    if (useGraded && gInfo.riskMult !== 1.0) {
+      reasons.push(`${gInfo.grade} ${gInfo.riskMult.toFixed(2)}x`);
+    }
+    if (state.silverCaution65 && t?.market === "SILVER") {
+      suggestedUsd *= 0.65;
+      reasons.push("Silver 0.65x");
+    }
+    suggestedUsd = Math.min(boStatus.safeRiskUsd, Math.max(0, suggestedUsd));
+    if (suggestedUsd < baseUsd - 0.01 && !reasons.length) reasons.push("dd cap");
 
     const lim = MARKET_LIMITS[t.market];
     const dir = t.direction === "LONG" ? 1 : -1;
     const entry = Number(t.fill || t.entry);
     const stop = Number(t.stop);
-    const riskPts = dir * (entry - stop);
+    const chartEntry = Number(t.entry || entry);
+    const liveDist = dir * (entry - stop);
+    const chartDist = dir * (chartEntry - stop);
+    const riskPts = Math.max(chartDist > 0 ? chartDist : liveDist, liveDist);
     if (lim && entry > 0 && riskPts > 0) {
       const feeRate = Number(state.feePct != null ? state.feePct : 0.02) / 100;
       const maxNotionalByAcct = Math.min(boStatus.liveBalance * lim.maxLev, lim.maxNotional);
@@ -688,18 +725,21 @@
       const maxRiskByMarket = maxUnits * (riskPts + (entry + stop) * feeRate);
       if (suggestedUsd > maxRiskByMarket) {
         suggestedUsd = Math.max(0, maxRiskByMarket);
-        reason = `${lim.maxLev}x cap`;
+        reasons.push(`${lim.maxLev}x cap`);
       }
     }
-    return { suggestedUsd, baseUsd, reason };
+    return { suggestedUsd, baseUsd, reason: reasons.join(" · "), grade: gInfo.grade, gradeMult: gInfo.riskMult };
   }
 
   function calcBreakoutSize(t, suggestedUsd = null) {
     const dir = t.direction === "LONG" ? 1 : -1;
     const entry = Number(t.fill || t.entry);
+    const sigEntry = Number(t.entry || entry);
     const stop = Number(t.stop);
-    const riskPts = dir * (entry - stop);
-    if (!Number.isFinite(entry) || !Number.isFinite(stop) || entry <= 0 || riskPts <= 0) return null;
+    const liveDist = dir * (entry - stop);
+    const chartDist = dir * (sigEntry - stop);
+    const riskPts = Math.max(chartDist > 0 ? chartDist : liveDist, liveDist);
+    if (!Number.isFinite(entry) || !Number.isFinite(stop) || entry <= 0 || liveDist <= 0) return null;
     const acct = Number(t.acctSize || state.acctSize || 2500);
     const feeRate = Number(t.feePct != null ? t.feePct : (state.feePct != null ? state.feePct : 0.02)) / 100;
     const stopFeePerUnit = (entry + stop) * feeRate;
@@ -709,9 +749,9 @@
     const qty = totalRiskPerUnit > 0 ? riskDollars / totalRiskPerUnit : 0;
     const notional = qty * entry;
     const lev = notional / acct;
-    const priceRiskDollars = qty * riskPts;
+    const priceRiskDollars = qty * liveDist;
     const estStopFeeDollars = qty * stopFeePerUnit;
-    return { qty, notional, lev, riskDollars, priceRiskDollars, estStopFeeDollars };
+    return { qty, notional, lev, riskDollars, priceRiskDollars, estStopFeeDollars, slippageProtected: liveDist > chartDist + 1e-9 };
   }
 
   function isSkippedTrade(t) {
@@ -876,12 +916,13 @@
     if (!audit || !audit.markets) return;
     const cutoffMs = Date.now() - 30 * 86400_000;
     for (const key of ACTIVE_MARKETS) {
+      if (EXCLUDED_BREAKOUT_MARKETS.has(key)) continue;
       const m = audit.markets[key];
       if (m && Array.isArray(m.signals)) {
         upsertAutoSignals(key, m.signals, cutoffMs);
       }
     }
-    saveState();
+    saveState(false);
   }
 
   function detectFormingSignal(key, lim, c15) {
@@ -917,13 +958,21 @@
 
       await Promise.all(
         getActiveRosterKeys().map(async (key) => {
+          if (EXCLUDED_BREAKOUT_MARKETS.has(key)) return;
           const lim = MARKET_LIMITS[key];
+          if (!lim) return;
           const [c15, c1h, c4h] = await Promise.all([
             fetchCandles(lim.coin, "15m", 600),
             fetchCandles(lim.coin, "1h", 200),
             fetchCandles(lim.coin, "4h", 120),
           ]);
-          const sim = Engine.runAsianFvgSimulation(c15, c1h, c4h, {
+          const nowSyncMs = Date.now();
+          const c15Closed = (c15 || []).filter((b) => Number(b.t) + 15 * 60_000 <= nowSyncMs);
+          const c1hClosed = (c1h || []).filter((b) => Number(b.t) + 60 * 60_000 <= nowSyncMs);
+          const c4hClosed = (c4h || []).filter((b) => Number(b.t) + 240 * 60_000 <= nowSyncMs);
+          const sim = Engine.runAsianFvgSimulation(c15Closed, c1hClosed, c4hClosed, {
+            marketKey: key,
+            isCrypto: Boolean(lim.isCrypto),
             tpR: 2.0,
             minGapAtr: 0.30,
             maxStopAtr: 4.0,
@@ -940,7 +989,7 @@
             const cStats = rm ? getCryptoDirStats(rm) : { domDir: null, domR: 0 };
             sigsToSync = sim.signals.filter((s) => Number(s.dateKey) < AUTO_ACTIVE_START_DATEKEY || (cStats.domDir && s.direction === cStats.domDir && s.emaAgree === 3));
           }
-          const r = upsertAutoSignals(key, sigsToSync, cutoffMs, c15);
+          const r = upsertAutoSignals(key, sigsToSync, cutoffMs, c15Closed);
           totalAdded += r.added;
           totalUpdated += r.updated;
           const forming = detectFormingSignal(key, lim, c15);
@@ -954,7 +1003,7 @@
         applyBreakoutLiveSnapshot(true);
       }
 
-      saveState();
+      saveState(false);
       renderAll();
 
       const eb = $("earlyWarnBanner");
@@ -978,7 +1027,21 @@
     }
   }
 
-  $("syncNowBtn")?.addEventListener("click", autoSyncLive);
+  $("useGradedRiskChk")?.addEventListener("change", () => {
+    state.useGradedRisk = $("useGradedRiskChk").checked;
+    saveState();
+    renderAll();
+  });
+  $("silverCautionChk")?.addEventListener("change", () => {
+    state.silverCaution65 = $("silverCautionChk").checked;
+    saveState();
+    renderAll();
+  });
+  $("syncNowBtn")?.addEventListener("click", () => {
+    autoSyncLive();
+    refreshHeaterRadarLive();
+    pullCloudState();
+  });
   $("restoreBoBtn")?.addEventListener("click", () => {
     applyBreakoutLiveSnapshot(true);
     renderAll();
@@ -1390,6 +1453,8 @@
         const actualRSub = res.isActualUsd ? `<span class="sub-1r">1R: $${res.riskDollars.toFixed(2)}</span>` : "";
         const rowCls = dec === "PENDING" ? "pending-row" : dec === "SKIPPED" ? "skipped-row" : "";
         const tpLabel = t.tpR ? ` (${Number(t.tpR).toFixed(2).replace(/\.?0+$/, "")}R)` : "";
+        const gCls = sug.grade === "A+" ? "aplus" : sug.grade.toLowerCase();
+        const gradeTip = `Setup Grade ${sug.grade} (${sug.gradeMult.toFixed(2)}x size${state.useGradedRisk === false ? " · graded scaling OFF" : ""}) · Safe $${sug.suggestedUsd.toFixed(2)}`;
         return `<tr class="${rowCls}">
           <td>
             <div class="act-pills">
@@ -1399,7 +1464,7 @@
             </div>
           </td>
           <td class="mono small">${esc(t.timePt)}</td>
-          <td class="mono"><strong>${esc(t.market)}</strong> <span class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></span></td>
+          <td class="mono"><strong>${esc(t.market)}</strong> <span class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></span><span class="grade-pill grade-${gCls}" title="${esc(gradeTip)}">${esc(sug.grade)}</span></td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-entry" data-id="${esc(t.id)}" value="${esc(entryClean)}" title="Type to update entry/fill price"><button type="button" class="mini-copy" data-copy="${esc(entryClean)}" title="Click to copy entry">⧉</button></div></td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-stop" data-id="${esc(t.id)}" value="${esc(stopClean || "")}" placeholder="-" title="Type to update stop price">${stopClean ? `<button type="button" class="mini-copy" data-copy="${esc(stopClean)}" title="Click to copy stop">⧉</button>` : ""}</div></td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-target" data-id="${esc(t.id)}" value="${esc(tgtClean || "")}" placeholder="-" title="Type to update target price">${tgtClean ? `<button type="button" class="mini-copy" data-copy="${esc(tgtClean)}" title="Click to copy target">⧉</button>` : ""}<span class="muted small">${tpLabel}</span></div></td>
@@ -1796,8 +1861,43 @@
     a.click();
   }
 
-  // -------------------- Live Hyperliquid / Breakout Fetch --------------------
+  // -------------------- Live Bybit / Hyperliquid Fetch --------------------
+  async function fetchBybitCandles(sym, interval, barsBack) {
+    const bybitInt = interval === "15m" ? "15" : interval === "1h" ? "60" : "240";
+    const symbol = `${String(sym).toUpperCase()}USDT`;
+    const byT = new Map();
+    let cursorEnd = Date.now();
+    const maxPages = Math.min(6, Math.max(1, Math.ceil(barsBack / 1000)));
+    for (let page = 0; page < maxPages; page++) {
+      const url = `${BYBIT_KLINE_URL}?category=linear&symbol=${encodeURIComponent(symbol)}&interval=${bybitInt}&limit=1000&end=${cursorEnd}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Bybit HTTP ${res.status}`);
+      const data = await res.json();
+      if (Number(data?.retCode) !== 0 || !Array.isArray(data?.result?.list)) {
+        throw new Error(`Bybit retCode ${data?.retCode}`);
+      }
+      const list = data.result.list;
+      if (!list.length) break;
+      let oldestT = Infinity;
+      for (const r of list) {
+        const t = Number(r[0]), o = Number(r[1]), h = Number(r[2]), l = Number(r[3]), c = Number(r[4]), v = Number(r[5] || 0);
+        if (!Number.isFinite(t) || !Number.isFinite(c)) continue;
+        if (t < oldestT) oldestT = t;
+        byT.set(t, { t, o, h, l, c, v });
+      }
+      if (!Number.isFinite(oldestT) || list.length < 1000 || byT.size >= barsBack) break;
+      cursorEnd = oldestT - 1;
+    }
+    return [...byT.values()].sort((a, b) => a.t - b.t);
+  }
+
   async function fetchCandles(coin, interval, barsBack) {
+    if (!String(coin).startsWith("xyz:")) {
+      try {
+        const bb = await fetchBybitCandles(coin, interval, barsBack);
+        if (Array.isArray(bb) && bb.length >= 20) return bb;
+      } catch (_) {}
+    }
     const stepMs = interval === "15m" ? 15 * 60_000 : interval === "1h" ? 60 * 60_000 : 240 * 60_000;
     const endTime = Date.now();
     const startTime = endTime - barsBack * stepMs;
@@ -2082,6 +2182,17 @@
   }
 
   function classifyHeater(m) {
+    if (m.excludedFtmo || EXCLUDED_BREAKOUT_MARKETS.has(m.sym)) {
+      return {
+        tier: "NO_EDGE",
+        order: 6,
+        cls: "heat-gray",
+        dot: "⚪",
+        label: "FTMO ONLY",
+        action: "Excluded from Breakout (Traded on FTMO)",
+        reason: "Reserved for FTMO account so Top-4 goes to next best markets",
+      };
+    }
     const l10 = Number(m.last10R || 0);
     const l5 = Number(m.last5R || 0);
     const l30 = Number(m.last30R || 0);
@@ -2448,16 +2559,23 @@
     const base = window.HEATER_RADAR_DATA && Array.isArray(window.HEATER_RADAR_DATA.markets) ? window.HEATER_RADAR_DATA.markets : [];
     if (!base.length) return;
     const statusEl = $("radarUpdated");
-    if (statusEl) statusEl.textContent = "Scanning live Breakout 15m feeds…";
+    if (statusEl) statusEl.textContent = "Scanning live Bybit & Hyperliquid 15m feeds…";
+    const prevKeys = getActiveRosterKeys().join(",");
+    const nowMs = Date.now();
+    let liveOkCount = 0;
     const updated = [];
     for (let i = 0; i < base.length; i += 6) {
       const batch = base.slice(i, i + 6);
       const resBatch = await Promise.all(
         batch.map(async (m) => {
           try {
-            const c15 = await fetchCandles(m.coin, "15m", 2400);
+            const c15 = await fetchCandles(m.coin, "15m", 4800);
             if (!Array.isArray(c15) || c15.length < 200) return m;
-            const bars = c15.map(Engine.normalizeCandle).filter(Boolean).sort((a, b) => a.t - b.t);
+            const bars = c15
+              .map(Engine.normalizeCandle)
+              .filter((b) => b && b.t + 15 * 60_000 <= nowMs)
+              .sort((a, b) => a.t - b.t);
+            if (bars.length < 200) return m;
             const sim = Engine.runAsianFvgSimulation(bars, [], [], {
               tpR: 2.0,
               minGapAtr: 0.30,
@@ -2470,6 +2588,7 @@
             });
             const cl = sim.signals.filter((s) => s.status !== "OPEN");
             if (!cl.length) return m;
+            liveOkCount++;
             const maxT = bars[bars.length - 1].t;
             const last30 = cl.filter((s) => s.t >= maxT - 30 * 86400_000);
             const last10 = cl.slice(-10);
@@ -2534,9 +2653,19 @@
       );
       updated.push(...resBatch);
     }
-    liveRadarCache = updated;
-    if (statusEl) statusEl.textContent = `Live scan updated ${Engine.vancouverParts(Date.now()).label} PT`;
-    renderHeaterRadar();
+    if (liveOkCount > 0) {
+      liveRadarCache = updated;
+      try {
+        localStorage.setItem(LIVE_RADAR_STORAGE_KEY, JSON.stringify({ updatedAt: Date.now(), markets: updated }));
+      } catch (_) {}
+      if (statusEl) statusEl.textContent = `Live Bybit + HL scan (${liveOkCount}/${base.length}) updated ${Engine.vancouverParts(Date.now()).label} PT`;
+      renderHeaterRadar();
+      if (getActiveRosterKeys().join(",") !== prevKeys) {
+        autoSyncLive();
+      }
+    } else if (statusEl) {
+      statusEl.textContent = `Showing embedded Bybit + HL snapshot (${Engine.vancouverParts(Date.now()).label} PT)`;
+    }
   }
 
   $("refreshRadarBtn")?.addEventListener("click", refreshHeaterRadarLive);
@@ -2944,6 +3073,11 @@
       }
     }
 
+    if (state.trades.some((t) => EXCLUDED_BREAKOUT_MARKETS.has(t.market) && t.id.startsWith("auto_") && (t.decision || "PENDING") !== "ENTERED" && !t.boMergedId)) {
+      state.trades = state.trades.filter((t) => !(EXCLUDED_BREAKOUT_MARKETS.has(t.market) && t.id.startsWith("auto_") && (t.decision || "PENDING") !== "ENTERED" && !t.boMergedId));
+      changed = true;
+    }
+
     const cleanBoStatus = computeBreakoutStatus();
     for (const t of state.trades) {
       if ((t.decision || "ENTERED") === "ENTERED") {
@@ -2955,7 +3089,258 @@
         }
       }
     }
-    if (changed) saveState();
+    if (changed) saveState(false);
+  }
+
+  // -------------------- Zero-Key Supabase Cloud Sync --------------------
+  let cloudPushTimer = null;
+  let cloudHasRemote = null;
+
+  function getCloudConfig() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CLOUD_CFG_STORAGE_KEY) || "null");
+      if (saved?.url && saved?.pubKey) return saved;
+    } catch (_) {}
+    if (window.JOURNAL_CLOUD_BOOTSTRAP?.url && window.JOURNAL_CLOUD_BOOTSTRAP?.pubKey) {
+      const cfg = { url: String(window.JOURNAL_CLOUD_BOOTSTRAP.url).replace(/\/+$/, ""), pubKey: String(window.JOURNAL_CLOUD_BOOTSTRAP.pubKey) };
+      try { localStorage.setItem(CLOUD_CFG_STORAGE_KEY, JSON.stringify(cfg)); } catch (_) {}
+      return cfg;
+    }
+    return null;
+  }
+
+  function getCloudSession() {
+    try { return JSON.parse(localStorage.getItem(CLOUD_SESS_STORAGE_KEY) || "null"); } catch (_) { return null; }
+  }
+
+  function setCloudSession(sess) {
+    if (sess) localStorage.setItem(CLOUD_SESS_STORAGE_KEY, JSON.stringify(sess));
+    else localStorage.removeItem(CLOUD_SESS_STORAGE_KEY);
+    updateCloudUi();
+  }
+
+  function consumePairingHash() {
+    try {
+      const h = window.location?.hash || "";
+      const m = h.match(/cloud=([A-Za-z0-9\-_]+)/);
+      if (!m) return false;
+      const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
+      const jsonStr = decodeURIComponent(escape(atob(b64)));
+      const obj = JSON.parse(jsonStr);
+      if (obj?.url && obj?.pubKey) {
+        localStorage.setItem(CLOUD_CFG_STORAGE_KEY, JSON.stringify({ url: String(obj.url).replace(/\/+$/, ""), pubKey: String(obj.pubKey) }));
+        if (window.history?.replaceState) {
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function updateCloudUi(statusText = null) {
+    const sess = getCloudSession();
+    const cfg = getCloudConfig();
+    const btn = $("cloudSyncBtn");
+    const banner = $("cloudStatusBanner");
+    if (btn) {
+      btn.classList.toggle("connected", Boolean(sess?.access_token));
+      btn.textContent = sess?.access_token ? "☁ Synced" : "☁ Phone Sync";
+    }
+    if (banner) {
+      if (statusText) banner.textContent = statusText;
+      else if (sess?.user?.email) banner.textContent = `Signed in as ${sess.user.email} · Private RLS sync active`;
+      else if (cfg?.url) banner.textContent = `Connected to ${cfg.url.replace(/^https?:\/\//, "")} · Sign in to sync across PC & Phone`;
+      else banner.textContent = "Local storage only · Open Settings below to link Supabase";
+    }
+    if ($("cloudPullNowBtn")) $("cloudPullNowBtn").hidden = !sess?.access_token;
+    if ($("cloudSignOutBtn")) $("cloudSignOutBtn").hidden = !sess?.access_token;
+    if ($("cloudUrlInput") && cfg?.url && !$("cloudUrlInput").value) $("cloudUrlInput").value = cfg.url;
+    if ($("cloudPubKeyInput") && cfg?.pubKey && !$("cloudPubKeyInput").value) $("cloudPubKeyInput").value = cfg.pubKey;
+  }
+
+  function mergeRemoteState(remoteState) {
+    if (!remoteState || !Array.isArray(remoteState.trades)) return false;
+    const byId = new Map(state.trades.map((t) => [t.id, t]));
+    const scoreTrade = (t) => (t.decision === "ENTERED" ? 100 : t.decision === "SKIPPED" ? 20 : 1) + (t.actualNetDollars != null ? 50 : 0) + (t.userEditedPrices ? 15 : 0) + (t.userCustomQty ? 15 : 0) + (t.userCustomRisk ? 10 : 0);
+    let changed = false;
+    for (const rt of remoteState.trades) {
+      if (!rt?.id) continue;
+      const lt = byId.get(rt.id);
+      if (!lt) {
+        byId.set(rt.id, rt);
+        changed = true;
+      } else {
+        const rTs = Number(rt.rowUpdatedAt || 0);
+        const lTs = Number(lt.rowUpdatedAt || 0);
+        if (rTs > lTs || (rTs === lTs && scoreTrade(rt) > scoreTrade(lt))) {
+          byId.set(rt.id, rt);
+          changed = true;
+        }
+      }
+    }
+    const rUpd = Number(remoteState.updatedAt || 0);
+    const lUpd = Number(state.updatedAt || 0);
+    if (rUpd > lUpd || (!lUpd && rUpd > 0)) {
+      for (const k of ["mode", "boPlan", "boBalanceOffset", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "silverCaution65"]) {
+        if (remoteState[k] !== undefined && state[k] !== remoteState[k]) {
+          state[k] = remoteState[k];
+          changed = true;
+        }
+      }
+      state.updatedAt = rUpd;
+    }
+    if (changed) {
+      state.trades = [...byId.values()].sort((a, b) => String(b.timePt || "").localeCompare(String(a.timePt || "")));
+      saveState(false);
+      syncModeUI();
+      if ($("boPlan")) $("boPlan").value = state.boPlan || "classic1";
+      if ($("acctSize")) $("acctSize").value = state.acctSize;
+      if ($("riskPct")) $("riskPct").value = state.riskPct;
+      if ($("feePct")) $("feePct").value = state.feePct;
+      if ($("useGradedRiskChk")) $("useGradedRiskChk").checked = state.useGradedRisk !== false;
+      if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
+      renderAll();
+    }
+    return changed;
+  }
+
+  async function ensureFreshCloudSession() {
+    const cfg = getCloudConfig();
+    const sess = getCloudSession();
+    if (!cfg || !sess?.access_token) return null;
+    const exp = Number(sess.expires_at || 0);
+    if (exp && Date.now() / 1000 < exp - 60) return { cfg, sess };
+    if (!sess.refresh_token) return { cfg, sess };
+    try {
+      const res = await fetch(`${cfg.url}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: { apikey: cfg.pubKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: sess.refresh_token }),
+      });
+      if (!res.ok) return { cfg, sess };
+      const fresh = await res.json();
+      if (fresh?.access_token) {
+        setCloudSession(fresh);
+        return { cfg, sess: fresh };
+      }
+    } catch (_) {}
+    return { cfg, sess };
+  }
+
+  async function pullCloudState() {
+    const auth = await ensureFreshCloudSession();
+    if (!auth) return false;
+    const { cfg, sess } = auth;
+    try {
+      const res = await fetch(`${cfg.url}/rest/v1/journal_state?select=state_json,updated_at&limit=1`, {
+        headers: { apikey: cfg.pubKey, Authorization: `Bearer ${sess.access_token}` },
+      });
+      if (!res.ok) return false;
+      const rows = await res.json();
+      if (!Array.isArray(rows) || !rows.length || !rows[0]?.state_json) {
+        cloudHasRemote = false;
+        await pushCloudState();
+        return true;
+      }
+      cloudHasRemote = true;
+      const merged = mergeRemoteState(rows[0].state_json);
+      if (Number(state.updatedAt || 0) > Number(rows[0].state_json.updatedAt || 0)) {
+        await pushCloudState();
+      }
+      updateCloudUi(`Synced ✓ (${Engine.vancouverParts(Date.now()).label} PT)${merged ? " · Updated from cloud" : ""}`);
+      return true;
+    } catch (err) {
+      updateCloudUi(`Cloud pull paused: ${err.message}`);
+      return false;
+    }
+  }
+
+  async function pushCloudState() {
+    const auth = await ensureFreshCloudSession();
+    if (!auth) return false;
+    const { cfg, sess } = auth;
+    if (!sess.user?.id) return false;
+    try {
+      if (!state.updatedAt) state.updatedAt = Date.now();
+      const res = await fetch(`${cfg.url}/rest/v1/journal_state?on_conflict=user_id`, {
+        method: "POST",
+        headers: {
+          apikey: cfg.pubKey,
+          Authorization: `Bearer ${sess.access_token}`,
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates,return=minimal",
+        },
+        body: JSON.stringify({ user_id: sess.user.id, state_json: state, updated_at: new Date().toISOString() }),
+      });
+      if (res.ok) {
+        cloudHasRemote = true;
+        updateCloudUi(`Synced ✓ (${Engine.vancouverParts(Date.now()).label} PT)`);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function scheduleCloudPush() {
+    if (!getCloudSession()?.access_token) return;
+    if (cloudPushTimer) clearTimeout(cloudPushTimer);
+    cloudPushTimer = setTimeout(() => { pushCloudState(); }, 800);
+  }
+
+  function bindCloudModal() {
+    const modal = $("cloudSyncModal");
+    $("cloudSyncBtn")?.addEventListener("click", () => { if (modal) { modal.hidden = false; updateCloudUi(); } });
+    $("cloudCloseBtn")?.addEventListener("click", () => { if (modal) modal.hidden = true; });
+    modal?.addEventListener("click", (e) => { if (e.target === modal) modal.hidden = true; });
+    $("cloudSaveCfgBtn")?.addEventListener("click", () => {
+      const url = ($("cloudUrlInput")?.value || "").trim().replace(/\/+$/, "");
+      const pubKey = ($("cloudPubKeyInput")?.value || "").trim();
+      if (!url || !pubKey) return updateCloudUi("Enter both Project URL and Publishable Key.");
+      localStorage.setItem(CLOUD_CFG_STORAGE_KEY, JSON.stringify({ url, pubKey }));
+      updateCloudUi("Connection saved locally. Now sign in or create login.");
+    });
+    const doAuth = async (isSignUp) => {
+      const cfg = getCloudConfig();
+      if (!cfg) return updateCloudUi("Save Supabase Project URL & Publishable Key first.");
+      const email = ($("cloudEmail")?.value || "").trim();
+      const password = $("cloudPassword")?.value || "";
+      if (!email || password.length < 6) return updateCloudUi("Enter your email and a 6+ character password.");
+      updateCloudUi(isSignUp ? "Creating login…" : "Signing in…");
+      try {
+        const endpoint = isSignUp ? `${cfg.url}/auth/v1/signup` : `${cfg.url}/auth/v1/token?grant_type=password`;
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { apikey: cfg.pubKey, "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = await res.json();
+        if (!res.ok) return updateCloudUi(`Auth error: ${data.msg || data.error_description || res.status}`);
+        if (data?.access_token) {
+          setCloudSession(data);
+          await pullCloudState();
+        } else {
+          updateCloudUi("Account created! Check your email to confirm, then click Sign In.");
+        }
+      } catch (err) {
+        updateCloudUi(`Network error: ${err.message}`);
+      }
+    };
+    $("cloudSignInBtn")?.addEventListener("click", () => doAuth(false));
+    $("cloudSignUpBtn")?.addEventListener("click", () => doAuth(true));
+    $("cloudPullNowBtn")?.addEventListener("click", pullCloudState);
+    $("cloudSignOutBtn")?.addEventListener("click", () => setCloudSession(null));
+    $("copyPhoneLinkBtn")?.addEventListener("click", () => {
+      const cfg = getCloudConfig();
+      if (!cfg) return ($("pairLinkStatus").textContent = "Connect Supabase first.");
+      const payload = btoa(unescape(encodeURIComponent(JSON.stringify({ url: cfg.url, pubKey: cfg.pubKey })))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      const isWeb = typeof window.location?.protocol === "string" && window.location.protocol.startsWith("http");
+      const base = isWeb ? `${window.location.origin}${window.location.pathname}` : (PUBLIC_PAGES_URL || `${window.location.origin}${window.location.pathname}`);
+      const link = `${base}#cloud=${payload}`;
+      copyTextReliable(link).then((ok) => {
+        $("pairLinkStatus").textContent = ok ? "Copied! Send this link to your phone." : link;
+      });
+    });
   }
 
   function populateMarketSelects() {
@@ -2979,6 +3364,13 @@
   }
 
   // Init
+  const pairedFromUrl = consumePairingHash();
+  try {
+    const cachedRadar = JSON.parse(localStorage.getItem(LIVE_RADAR_STORAGE_KEY) || "null");
+    if (cachedRadar && Array.isArray(cachedRadar.markets) && cachedRadar.markets.length && Date.now() - Number(cachedRadar.updatedAt || 0) < 15 * 60_000) {
+      liveRadarCache = cachedRadar.markets;
+    }
+  } catch (_) {}
   populateMarketSelects();
   syncModeUI();
   seedFromEmbeddedAudit();
@@ -2988,11 +3380,27 @@
   $("acctSize").value = state.acctSize;
   $("riskPct").value = state.riskPct;
   $("feePct").value = state.feePct;
+  if ($("useGradedRiskChk")) $("useGradedRiskChk").checked = state.useGradedRisk !== false;
+  if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
   updateClock();
   setInterval(updateClock, 1000);
   updateSizeCalc();
   renderAll();
   renderAudit();
+  bindCloudModal();
+  updateCloudUi();
+  if (pairedFromUrl && !getCloudSession()?.access_token && $("cloudSyncModal")) {
+    $("cloudSyncModal").hidden = false;
+  }
+  pullCloudState();
   autoSyncLive();
+  refreshHeaterRadarLive();
   setInterval(autoSyncLive, 60_000);
+  setInterval(refreshHeaterRadarLive, 5 * 60_000);
+  setInterval(pullCloudState, 30_000);
+  if (typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") pullCloudState();
+    });
+  }
 })();

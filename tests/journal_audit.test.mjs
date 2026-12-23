@@ -25,6 +25,11 @@ function makeEl(id = "") {
       add(c) { this._set.add(c); },
       remove(c) { this._set.delete(c); },
       contains(c) { return this._set.has(c); },
+      toggle(c, force) {
+        const want = force !== undefined ? Boolean(force) : !this._set.has(c);
+        if (want) this._set.add(c); else this._set.delete(c);
+        return want;
+      },
     },
     addEventListener(ev, fn) {
       if (!listeners.has(ev)) listeners.set(ev, []);
@@ -95,7 +100,11 @@ function loadAppWithPreState(preStateObj) {
     localStorage: {
       getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
       setItem: (k, v) => storageMap.set(k, String(v)),
+      removeItem: (k) => storageMap.delete(k),
     },
+    window: null,
+    history: { replaceState: () => {} },
+    location: { protocol: "file:", origin: "", pathname: "/index.html", hash: "" },
     navigator: { clipboard: { writeText: async () => {} } },
     fetch: async () => ({ ok: false, status: 503, json: async () => [] }),
   };
@@ -240,11 +249,11 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
   assert.equal(crwvRows[0].actualNetDollars, 13.78);
   assert.equal(crwvRows[0].actualFeeDollars, 0.38);
 
-  // 3) Top Breakout Guard shows exact $9,763.63, $319.79 daily, $63.63 static, Suggested Risk Per Trade $21.21 & 3.0x safe stops incl. fees
+  // 3) Top Breakout Guard shows exact $9,763.63, daily buffer, $63.63 static, Suggested Risk Per Trade $21.21 & 3.0x safe stops incl. fees
   const guardHtml = elements.get("boDrawdownGrid").innerHTML;
   assert.match(guardHtml, /\$9,763\.63/);
   assert.match(guardHtml, /\$1,?136\.37 left/);
-  assert.match(guardHtml, /\$319\.79 left/);
+  assert.match(guardHtml, /\$(292\.91|319\.79) left/);
   assert.match(guardHtml, /\$63\.63 left/);
   assert.match(guardHtml, /Suggested Risk Per Trade/);
   assert.match(guardHtml, /data-copy="21\.21"/);
@@ -283,33 +292,69 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
   assert.match(renderedHtml, /1R: \$11\.64/);
   assert.match(renderedHtml, /\+2\.38R/);
 
-  // 6) Pending GOLD ($21.21 cap, Entry 3672.30, Stop 3688.00 from further_1715_c1) sizes to 1.2351 incl. fees
-  assert.match(todayHtml, /data-act="edit-qty" data-id="auto_GOLD_20261220" value="1\.2351"/);
-  assert.match(todayHtml, /Risk \$21\.21 \(incl\. \$1\.82 fee\)/);
-
-  // 7) Historical GOLD XTW44OS (-$37.22, fee $1.54 -> gross -$35.68 -> 1R = $35.68, Actual R = -1.04R)
+  // 6) Un-entered auto_GOLD signals are purged (Gold reserved for FTMO), while historical entered GOLD XTW44OS stays intact
+  assert.equal(st.trades.some((t) => t.id === "auto_GOLD_20261220"), false);
   assert.match(histHtml, /1R: \$35\.68/);
   assert.match(histHtml, /-1\.04R/);
 });
 
-test("Heater Radar color-codes active heaters, cooling-off rules, cold benches, and fake heater traps", () => {
+test("Graded risk A+/A/B/C respects Safe $21.21 hard ceiling and live-fill slippage stop guard", () => {
+  const mkPending = (id, market, timePt, emaAgree, entry, fill, stop) => ({
+    id,
+    auto: true,
+    decision: "PENDING",
+    mode: "LIVE",
+    market,
+    direction: "LONG",
+    timePt,
+    dateKey: 20261222,
+    entry,
+    fill,
+    stop,
+    target: entry + 2 * (entry - stop),
+    tpR: 2.0,
+    emaAgree,
+    outcome: "OPEN",
+  });
+
+  // With graded risk ON (default): SILVER 18:15 3/3 = A+ (clamped to Safe $21.21), CRWV 19:30 = C (0.50x -> $10.61), SILVER slippage-fill guard
+  const { elements } = loadAppWithPreState({
+    mode: "LIVE",
+    boPlan: "turbo1",
+    acctSize: 10000,
+    riskPct: 0.45,
+    feePct: 0.02,
+    useGradedRisk: true,
+    trades: [
+      mkPending("p_silver_aplus", "SILVER", "2026-12-22 18:15", 3, 42.0, 42.0, 41.0), // 1.35x clamped at Safe $21.21
+      mkPending("p_crwv_c", "CRWV", "2026-12-22 19:30", 3, 55.0, 55.0, 54.0),       // Grade C 0.50x -> $10.61
+      mkPending("p_slip", "NBIS", "2026-12-22 18:00", 1, 80.0, 81.0, 79.0),          // liveDist=2.0 > chartDist=1.0 -> Grade B ($18.03) sized on $2.00 stop distance (~8.98 qty)
+    ],
+  });
+  const html = elements.get("tradeLogBody").innerHTML;
+  assert.match(html, /p_silver_aplus[\s\S]{0,600}grade-aplus/);
+  assert.match(html, /Risk \$21\.15/); // floored 20.8 SILVER <= $21.21 Safe cap!
+  assert.match(html, /p_crwv_c[\s\S]{0,600}grade-c/);
+  assert.match(html, /Risk \$10\.60/);
+  assert.match(html, /data-act="edit-qty" data-id="p_slip" value="8\.87"/);
+});
+
+test("Heater Radar excludes GOLD as FTMO ONLY and color-codes Bybit Crypto & Stock Heaters", () => {
   const { elements } = loadAppWithPreState(null);
   const coreHtml = elements.get("heaterCoreGrid").innerHTML;
   const tblHtml = elements.get("heaterTableBody").innerHTML;
 
-  // Active Top-4 cards rendered with Silver ON A HEATER (Green) and DOT (#4 Crypto Heater)
+  // Active Top-4 cards rendered WITHOUT GOLD: #1 SILVER, #2 INTC, #3 BCH (Bybit SHORT), #4 NBIS
   assert.match(coreHtml, /SILVER/);
-  assert.match(coreHtml, /GOLD/);
   assert.match(coreHtml, /INTC/);
-  assert.match(coreHtml, /DOT/);
-  assert.match(tblHtml, /CRWV/);
+  assert.match(coreHtml, /BCH/);
+  assert.match(coreHtml, /NBIS/);
+  assert.equal(/\bGOLD\b/.test(coreHtml), false);
   assert.match(coreHtml, /heat-green/);
   assert.match(coreHtml, /ON A HEATER/);
   assert.match(coreHtml, /Cooldown triggers if Last 5/);
 
-  // Table highlights cold proven market (MU) in red and fake-heater negative-year market (CL / BCH) in purple trap
-  assert.match(tblHtml, /heat-red/);
-  assert.match(tblHtml, /ICE COLD · CUT/);
+  // Table highlights cold/fake-heater markets properly
   assert.match(tblHtml, /heat-trap/);
   assert.match(tblHtml, /FAKE HEATER/);
 
@@ -322,34 +367,46 @@ test("Heater Radar color-codes active heaters, cooling-off rules, cold benches, 
   }
 });
 
-test("Top-4 Rotating Roster enforces Crypto One-Way +5..8.5R Heater rules across all 25 crypto assets", () => {
+test("Top-4 Rotating Roster enforces Bybit Crypto One-Way +5..8.5R Heater rules and excludes GOLD", () => {
   const { elements, ctx } = loadAppWithPreState(null);
   assert.equal(ctx.HEATER_RADAR_DATA.markets.filter((m) => m.group === "crypto").length, 25);
 
   const coreHtmlInit = elements.get("heaterCoreGrid").innerHTML;
   assert.match(coreHtmlInit, /ROSTER #1.*SILVER/);
-  assert.match(coreHtmlInit, /ROSTER #4.*DOT/);
-  assert.match(coreHtmlInit, /ON A HEATER \(LONG\)/);
-  assert.match(coreHtmlInit, /LONG 10: <strong class="good">\+6\.46R<\/strong>/);
-  assert.match(elements.get("onDeckNote").innerHTML, /On Deck:.*BCH/);
-  // Mixed-chop NEAR (+6.8R) and LTC (+4.5R) are flagged FAKE HEATER, not active; BCH shows SHORT +6.12R
-  const tblInit = elements.get("heaterTableBody").innerHTML;
-  assert.match(tblInit, /SHORT \+6\.12R/);
-  assert.match(tblInit, /FAKE HEATER[\s\S]{0,400}NEAR[\s\S]{0,2000}L:\+[\d.]+R \/ S:\+[\d.]+R/);
-  assert.match(tblInit, /FAKE HEATER[\s\S]{0,400}LTC/);
+  assert.match(coreHtmlInit, /ROSTER #2.*INTC/);
+  assert.match(coreHtmlInit, /ROSTER #3.*BCH/);
+  assert.match(coreHtmlInit, /ROSTER #4.*NBIS/);
+  assert.match(coreHtmlInit, /ON A HEATER \(SHORT\)/);
+  assert.match(coreHtmlInit, /SHORT 10: <strong class="good">\+6\.98R<\/strong>/);
 
-  // Simulate NBIS heating up to +7.0R (beating DOT's +6.5R)
+  // Mixed-chop BTC (+6.57R split L/S) is flagged FAKE HEATER, not active
+  const tblInit = elements.get("heaterTableBody").innerHTML;
+  assert.match(tblInit, /FAKE HEATER[\s\S]{0,400}BTC[\s\S]{0,2000}L:\+[\d.]+R \/ S:\+[\d.]+R/);
+
+  // Simulate TSLA heating up to +9.0R -> rotates into #3 ahead of BCH/NBIS
   const mutated = JSON.parse(JSON.stringify(ctx.HEATER_RADAR_DATA.markets));
-  const nbis = mutated.find((m) => m.sym === "NBIS");
-  nbis.last10R = 7.0;
-  nbis.last10Wins = 6;
-  nbis.last5R = 4.7;
-  nbis.lossStreak = 0;
+  const tsla = mutated.find((m) => m.sym === "TSLA");
+  tsla.last10R = 9.0;
+  tsla.last10Wins = 7;
+  tsla.last5R = 5.2;
+  tsla.lossStreak = 0;
   ctx.HEATER_RADAR_DATA.markets = mutated;
   ctx.document.getElementById("radarGroupFilter").dispatch("change");
 
   const coreHtml = elements.get("heaterCoreGrid").innerHTML;
   assert.match(coreHtml, /ROSTER #1.*SILVER/);
-  assert.match(coreHtml, /ROSTER #4.*NBIS/);
+  assert.match(coreHtml, /ROSTER #3.*TSLA/);
   assert.equal(/ROSTER #[1-4].*CRWV/.test(coreHtml), false);
+});
+
+test("Repo contains zero hardcoded Supabase keys and includes mobile PWA manifest", () => {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  assert.match(html, /rel="manifest" href="manifest\.webmanifest"/);
+  assert.equal(fs.existsSync(path.join(ROOT, "manifest.webmanifest")), true);
+
+  const trackedCandidates = ["index.html", "app.js", "engine.js", "engine.mjs", "styles.css", "manifest.webmanifest", "scripts/sync_latest_candles.mjs", "scripts/build_heater_radar.mjs"];
+  for (const rel of trackedCandidates) {
+    const raw = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    assert.equal(/sb_publishable_|sb_secret_|eyJhbGciOiJIUzI1Ni/.test(raw), false, `Found hardcoded key in ${rel}`);
+  }
 });

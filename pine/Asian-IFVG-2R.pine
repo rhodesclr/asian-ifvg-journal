@@ -114,6 +114,24 @@ calcTargetR(float riskPts, float atrVal) =>
             rMult := math.min(stretchMaxR, tpR + stretchSlopeR * (stretchStartAtr - sAtr))
     rMult
 
+calcGrade(int hr, int mn, int agree) =>
+    bool isPrime = (hr * 60 + mn) <= 19 * 60
+    string g = "B"
+    float gm = 0.85
+    if useAuto and isCryptoAuto
+        g  := "A"
+        gm := 1.0
+    else if isIntcAuto
+        g  := agree >= 3 ? "A+" : (agree == 2 ? "A" : "B")
+        gm := agree >= 3 ? 1.20 : (agree == 2 ? 1.00 : 0.85)
+    else if not isPrime
+        g  := "C"
+        gm := 0.50
+    else
+        g  := agree >= 3 ? "A+" : (agree == 2 ? "A" : "B")
+        gm := agree >= 3 ? 1.35 : (agree == 2 ? 1.10 : 0.85)
+    [g, gm]
+
 resolveStopBase(int dir, float entryPx, float c1Wick, string mode, float openL, float openH, float s1715L, float s1715H, float swL, float swH, float atrVal) =>
     float p1700 = dir > 0 ? openL : openH
     float p1715 = dir > 0 ? nz(s1715L, openL) : nz(s1715H, openH)
@@ -199,6 +217,8 @@ var float  lastTpR         = na
 var int    lastAgree       = na
 var float  lastGapPts      = na
 var float  lastGapAtr      = na
+var string lastGrade       = ""
+var float  lastGradeMult   = na
 var string lastWhen        = ""
 
 var bool   tradeOpen      = false
@@ -385,9 +405,12 @@ if is15m and barstate.isconfirmed
                         lastTarget := target
                         lastTpR    := effTpR
                         lastAgree  := agree
-                        lastGapPts := gapWidth
-                        lastGapAtr := gapAtr
-                        lastWhen   := str.format_time(time, "yyyy-MM-dd HH:mm", tzInput)
+                        lastGapPts    := gapWidth
+                        lastGapAtr    := gapAtr
+                        [sigG, sigGM] = calcGrade(hour(time, tzInput), minute(time, tzInput), agree)
+                        lastGrade     := sigG
+                        lastGradeMult := sigGM
+                        lastWhen      := str.format_time(time, "yyyy-MM-dd HH:mm", tzInput)
 
                         tradeOpen      := true
                         openDir        := candDir
@@ -429,15 +452,16 @@ if is15m and barstate.isconfirmed
                         label lblTgt  = label.new(x2, target, "Target " + str.tostring(target, format.mintick) + " (" + str.tostring(effTpR, "#.##") + "R)",
                              style=label.style_label_left, color=color.new(color.green, 20), textcolor=color.white, size=size.small)
                         label lblSig  = label.new(bar_index, entry,
-                             (candDir > 0 ? "LONG" : "SHORT") + "\n" + str.tostring(entry, format.mintick),
+                             (candDir > 0 ? "LONG" : "SHORT") + " [" + sigG + " " + str.tostring(sigGM, "#.##") + "x]\n" + str.tostring(entry, format.mintick),
                              style=candDir > 0 ? label.style_label_up : label.style_label_down,
                              color=dirColor, textcolor=color.white, size=size.normal)
                         drawings.push(SignalDrawings.new(bZone, lEnt, lStp, lTgt, lblEnt, lblStp, lblTgt, lblSig, na))
 
                         string gapStr = na(gapAtr) ? "n/a" : str.tostring(gapAtr, "#.##") + " ATR"
                         string msg = str.format(
-                             "CONFIRMED Asian FVG {0} {1}\nEntry {2}  Stop {3}  Target {4} ({5}R)\nRisk {6} pts ({7}%)  EMA agree {8}/3  Gap size {9}\n{10} {11} - enter now on next candle open",
+                             "CONFIRMED Asian FVG {0} {1} [Grade {2} | {3}x]\nEntry {4}  Stop {5}  Target {6} ({7}R)\nRisk {8} pts ({9}%)  EMA agree {10}/3  Gap size {11}\n{12} {13} - enter now on next candle open",
                              candDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
+                             sigG, str.tostring(sigGM, "#.##"),
                              str.tostring(entry, format.mintick),
                              str.tostring(stop, format.mintick),
                              str.tostring(target, format.mintick),
@@ -493,10 +517,12 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
                 float eTpR    = calcTargetR(eRisk, atr14)
                 float eTarget = eEntry + eDir * eTpR * eRisk
                 float eGapAtr = (not na(atr14) and atr14 > 0) ? (eGh - eGl) / atr14 : na
+                [eG, eGM] = calcGrade(hour(time, tzInput), minute(time, tzInput), eAgree)
                 string eGapStr = na(eGapAtr) ? "n/a" : str.tostring(eGapAtr, "#.##") + " ATR"
                 string eMsg = str.format(
-                     "EARLY WARNING (UNCONFIRMED) Asian FVG forming {0} {1}\nWait for 15m candle close to confirm gap stays open.\nEst. entry {2}  Est. stop {3}  Est. target {4} ({5}R)\nEst. risk {6} pts ({7}%)  EMA agree {8}/3  Gap size {9}",
+                     "EARLY WARNING (UNCONFIRMED) Asian FVG forming {0} {1} [Grade {2} | {3}x]\nWait for 15m candle close to confirm gap stays open.\nEst. entry {4}  Est. stop {5}  Est. target {6} ({7}R)\nEst. risk {8} pts ({9}%)  EMA agree {10}/3  Gap size {11}",
                      eDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
+                     eG, str.tostring(eGM, "#.##"),
                      str.tostring(eEntry, format.mintick),
                      str.tostring(eStop, format.mintick),
                      str.tostring(eTarget, format.mintick),
@@ -546,8 +572,9 @@ if barstate.islast
     table.cell(tbl, 1, 6,  na(lastEntry) ? "-" : str.tostring(math.abs(lastEntry - lastStop), format.mintick), text_color=color.white, text_size=size.small)
     table.cell(tbl, 0, 7,  "Risk %", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 7,  na(lastEntry) ? "-" : str.tostring(100.0 * math.abs(lastEntry - lastStop) / lastEntry, "#.##") + "%", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 0, 8,  "EMA agree", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 1, 8,  not showAgree or na(lastAgree) ? "-" : str.tostring(lastAgree) + "/3 (log only)", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 0, 8,  "EMA / Grade", text_color=color.white, text_size=size.small)
+    string grTxt = lastGrade == "" ? "" : (" [" + lastGrade + " " + str.tostring(lastGradeMult, "#.##") + "x]")
+    table.cell(tbl, 1, 8,  not showAgree or na(lastAgree) ? "-" : str.tostring(lastAgree) + "/3" + grTxt, text_color=color.white, text_size=size.small)
     table.cell(tbl, 0, 9,  "Gap size", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 9,  na(lastGapAtr) ? "-" : str.tostring(lastGapAtr, "#.##") + " ATR (" + str.tostring(lastGapPts, format.mintick) + ") (log only)", text_color=color.white, text_size=size.small)
     table.cell(tbl, 0, 10, use1715Lbl ? "17:15 range" : "17:00 range", text_color=color.white, text_size=size.small)

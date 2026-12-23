@@ -2,11 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0e15">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
   <title>Asian FVG 2R — Breakout Trading Journal &amp; Audit</title>
   <link rel="preconnect" href="https://api.fontshare.com">
   <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=jet-brains-mono@400,500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261221_v13">
+  <link rel="stylesheet" href="styles.css?v=20261222_v18">
 </head>
 <body>
   <header class="top">
@@ -24,6 +28,7 @@
         <span id="sessionBadge" class="badge off">Checking…</span>
         <span id="sessionCountdown" class="muted small mono"></span>
       </div>
+      <button id="cloudSyncBtn" class="btn sm cloud-btn" type="button" title="Sync your journal privately to your phone 24/7">☁ Phone Sync</button>
       <div class="seg mode-toggle" id="modeToggle" title="Paper log first before live Breakout capital">
         <button data-mode="PAPER" class="on">PAPER LOG</button>
         <button data-mode="LIVE">LIVE FUNDED</button>
@@ -72,6 +77,8 @@
             <label class="inline-lbl" title="Optional: type your exact current Breakout balance to sync prior P&L to the cent">Sync Bal $<input id="boExactBal" type="number" step="0.01" class="mono" placeholder="Auto"></label>
             <label class="inline-lbl">Risk %<input id="riskPct" type="number" value="0.45" min="0.05" max="5" step="0.05" class="mono"></label>
             <label class="inline-lbl">Fee/side %<input id="feePct" type="number" value="0.02" min="0" max="0.2" step="0.005" class="mono"></label>
+            <label class="inline-lbl chk-inline" title="Scale suggested risk by A+/A/B/C setup grade (never exceeds Safe Guard cap)"><input id="useGradedRiskChk" type="checkbox" checked> Graded A+..C</label>
+            <label class="inline-lbl chk-inline" title="Optional 0.65x safety cap on SILVER (2-yr gross DD is 2x Gold)"><input id="silverCautionChk" type="checkbox"> Silver 0.65x</label>
           </div>
         </div>
         <div id="boDrawdownGrid" class="bo-dd-grid"></div>
@@ -80,7 +87,7 @@
       <div id="earlyWarnBanner" class="banner early-banner" hidden></div>
 
       <div class="banner warn">
-        <strong>Paper-log first:</strong> Alerts &amp; trade outcomes sync automatically from Breakout for <strong>INTC</strong>, <strong>CRWV</strong>, <strong>SILVER</strong>, and <strong>GOLD</strong>. Just click <strong>✓ Entered</strong> (locks all numbers) or <strong>✕ Skip</strong> (archives to Archived Skips).
+        <strong>Breakout Top-4 Rotation (Gold reserved for FTMO):</strong> Live alerts &amp; outcomes sync automatically for your active Top-4 roster (<strong>SILVER</strong>, <strong>INTC</strong>, <strong>CRWV</strong> / <strong>NBIS</strong>, and Bybit Crypto Heaters). Click <strong>✓ Entered</strong> to lock sizing or <strong>✕ Skip</strong> to archive.
       </div>
 
       <!-- Auto-Synced Alerts & Trades Table -->
@@ -631,10 +638,64 @@
     </section>
   </main>
 
-  <script src="engine.js?v=20261221_v17"></script>
-  <script src="data/backtest_results.js?v=20261221_v17"></script>
-  <script src="data/heater_radar.js?v=20261221_v17"></script>
-  <script src="data/breakout_account.js?v=20261221_v17"></script>
-  <script src="app.js?v=20261221_v17"></script>
+  <!-- Phone / Cloud Sync Modal (Supabase Auth + RLS, zero keys in repo) -->
+  <div id="cloudSyncModal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="cloudModalTitle">
+      <div class="modal-h">
+        <div>
+          <h2 id="cloudModalTitle">☁ Phone &amp; Cloud Sync (24/7)</h2>
+          <p class="small muted">Access your live Breakout Guard, trades &amp; Top-4 Bybit Heater Radar from your phone even when your PC is off.</p>
+        </div>
+        <button id="cloudCloseBtn" class="btn sm" type="button" aria-label="Close">✕</button>
+      </div>
+      <div id="cloudStatusBanner" class="small mono cloud-status-box">Not signed in · Local browser storage only</div>
+      <div id="cloudAuthForm" class="cloud-grid">
+        <div>
+          <label class="lbl" for="cloudEmail">Email</label>
+          <input id="cloudEmail" type="email" autocomplete="email" placeholder="you@example.com">
+        </div>
+        <div>
+          <label class="lbl" for="cloudPassword">Password (6+ chars)</label>
+          <input id="cloudPassword" type="password" autocomplete="current-password" placeholder="Enter password">
+        </div>
+        <div class="cloud-actions">
+          <button id="cloudSignInBtn" class="btn primary" type="button">Sign In &amp; Sync</button>
+          <button id="cloudSignUpBtn" class="btn" type="button">Create Login</button>
+          <button id="cloudPullNowBtn" class="btn" type="button" hidden>Sync Now</button>
+          <button id="cloudSignOutBtn" class="btn" type="button" hidden>Sign Out</button>
+        </div>
+      </div>
+      <div class="pair-box">
+        <div class="small"><strong>Open on Your Phone:</strong> Tap below on PC to copy your private setup link (contains your Supabase project pointer only inside the `#` URL hash — never stored in code). Text or email the link to yourself, tap it on your phone, and sign in with the same email &amp; password.</div>
+        <div class="cloud-actions" style="margin-top:8px">
+          <button id="copyPhoneLinkBtn" class="btn primary sm" type="button">📱 Copy Phone Pairing Link</button>
+          <span id="pairLinkStatus" class="small mono muted"></span>
+        </div>
+      </div>
+      <details class="small" style="margin-top:10px">
+        <summary class="muted" style="cursor:pointer">Advanced: Supabase Connection Settings</summary>
+        <div class="cloud-grid" style="margin-top:8px">
+          <div>
+            <label class="lbl" for="cloudUrlInput">Supabase Project URL</label>
+            <input id="cloudUrlInput" type="text" class="mono" placeholder="https://your-project.supabase.co">
+          </div>
+          <div>
+            <label class="lbl" for="cloudPubKeyInput">Supabase Publishable Key</label>
+            <input id="cloudPubKeyInput" type="password" class="mono" placeholder="Paste Supabase publishable key">
+          </div>
+          <div>
+            <button id="cloudSaveCfgBtn" class="btn sm" type="button">Save Connection</button>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <script src="engine.js?v=20261222_v18"></script>
+  <script src="data/backtest_results.js?v=20261222_v18"></script>
+  <script src="data/heater_radar.js?v=20261222_v18"></script>
+  <script src="data/breakout_account.js?v=20261222_v18" onerror="this.remove()"></script>
+  <script src="data/cloud_config.local.js?v=20261222_v18" onerror="this.remove()"></script>
+  <script src="app.js?v=20261222_v18"></script>
 </body>
 </html>

@@ -478,7 +478,9 @@
       }
 
       const alreadyToday = onlyFirst && lastSignalDate !== null && lastSignalDate === vp.dateKey;
-      if (barIdx >= 2 && inSess && isInAsianSession(bars15m[barIdx - 1].t) && isInAsianSession(bars15m[barIdx - 2].t) && sessBarCount >= 2 + waitCandles && !alreadyToday) {
+      const c1Vp = barIdx >= 2 ? vancouverParts(bars15m[barIdx - 2].t) : null;
+      const c1MinsFromOpen = c1Vp ? (c1Vp.hour - 17) * 60 + c1Vp.minute : -1;
+      if (barIdx >= 2 && inSess && isInAsianSession(bars15m[barIdx - 1].t) && isInAsianSession(bars15m[barIdx - 2].t) && c1MinsFromOpen >= waitCandles * 15 && sessBarCount >= 2 + waitCandles && !alreadyToday) {
         const b2 = bars15m[barIdx - 2];
         const atrVal = atr14[barIdx];
         const minReq = Math.max(minGapWidth, minGapAtr * (Number.isFinite(atrVal) ? atrVal : 0));
@@ -576,6 +578,7 @@
               const exitTimePt = primary.exitIdx != null
                 ? vancouverParts(bars15m[primary.exitIdx].t + (primary.status === "TIME_6AM" ? 15 * 60_000 : 0)).label
                 : null;
+              const gradeInfo = gradeAsianFvgSignal(vp.hour, vp.minute, agree, opts.marketKey || (opts.isCrypto ? "CRYPTO" : ""));
 
               signals.push({
                 barIdx,
@@ -588,6 +591,8 @@
                 stop,
                 target,
                 tpR: effTpR,
+                grade: gradeInfo.grade,
+                gradeMult: gradeInfo.riskMult,
                 risk,
                 riskPct,
                 gapLow: candGl,
@@ -641,6 +646,36 @@
     };
   }
 
+  function gradeAsianFvgSignal(hourOrTimePt, minute = null, emaAgree = 0, marketKey = "") {
+    let hr = 18;
+    let mn = 0;
+    if (typeof hourOrTimePt === "string") {
+      const mt = hourOrTimePt.match(/(\d{1,2}):(\d{2})/);
+      if (mt) {
+        hr = Number(mt[1]);
+        mn = Number(mt[2]);
+      }
+    } else if (Number.isFinite(Number(hourOrTimePt))) {
+      hr = Number(hourOrTimePt);
+      mn = Number.isFinite(Number(minute)) ? Number(minute) : 0;
+    }
+    const mkt = String(marketKey || "").toUpperCase();
+    const agree = Number(emaAgree || 0);
+    if (mkt === "CRYPTO") {
+      return { grade: "A", riskMult: 1.0 };
+    }
+    if (mkt === "INTC") {
+      if (agree >= 3) return { grade: "A+", riskMult: 1.2 };
+      if (agree === 2) return { grade: "A", riskMult: 1.0 };
+      return { grade: "B", riskMult: 0.85 };
+    }
+    const isPrime = hr * 60 + mn <= 19 * 60;
+    if (!isPrime) return { grade: "C", riskMult: 0.5 };
+    if (agree >= 3) return { grade: "A+", riskMult: 1.35 };
+    if (agree === 2) return { grade: "A", riskMult: 1.1 };
+    return { grade: "B", riskMult: 0.85 };
+  }
+
   function parseTradingViewAlert(rawText) {
     if (!rawText || typeof rawText !== "string") return null;
     const text = rawText.trim();
@@ -673,6 +708,7 @@
     const riskPts = num(/(?:Est\.\s*)?Risk\s+([0-9]+(?:\.[0-9]+)?)\s*pts/i);
     const riskPct = num(/Risk\s+[0-9.]+\s*pts\s*\(([0-9]+(?:\.[0-9]+)?)%\)/i);
     const emaAgree = num(/EMA\s*agree\s+([0-3])\/3/i);
+    const gradeMatch = text.match(/\[Grade\s+(A\+|A|B|C)(?:\s*\|\s*([\d.]+)x)?\]/i);
     const beyondAtr = num(/(?:Beyond\s*gap|Gap\s*size)\s+(-?[0-9]+(?:\.[0-9]+)?)\s*ATR/i);
     const timeMatch = text.match(/(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})/);
 
@@ -687,6 +723,8 @@
       riskPts,
       riskPct,
       emaAgree,
+      grade: gradeMatch ? gradeMatch[1].toUpperCase() : null,
+      gradeMult: gradeMatch && gradeMatch[2] ? Number(gradeMatch[2]) : null,
       beyondAtr,
       signalTime: timeMatch ? timeMatch[1] : null,
     };
@@ -701,6 +739,7 @@
     mapHtfEmaTo15m,
     runAsianIfvgSimulation,
     runAsianFvgSimulation,
+    gradeAsianFvgSignal,
     parseTradingViewAlert,
   };
 });
