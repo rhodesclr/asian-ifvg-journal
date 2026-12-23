@@ -262,7 +262,7 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
   assert.match(guardHtml, /Breakout Risk \$ \(Before Fees\)/);
   assert.match(guardHtml, /data-copy="2\.14"/);
   assert.match(guardHtml, /Safe \$2\.14/);
-  assert.match(guardHtml, /max \$2\.38 after 0\.02%\/side fee \+ ~0\.02% overnight swap/);
+  assert.match(guardHtml, /max \$2\.38 after auto fees: Stk\/Met 0\.02%\/side · Crypto 0\.04%\/side \+ 0\.033%\/d swap/);
   assert.match(guardHtml, /4\.0x/);
   assert.match(guardHtml, /3\+1 Tight/);
   assert.equal(/6\.4x/.test(guardHtml), false);
@@ -353,28 +353,29 @@ test("Graded risk A+/A/B/C respects Safe $15.91 (1/4 buf) ceiling and live-fill 
   }, fixedSnap);
   const html = elements.get("tradeLogBody").innerHTML;
   assert.match(html, /p_silver_aplus[\s\S]{0,600}grade-aplus/);
-  assert.match(html, /Breakout <strong>\$15\.50<\/strong>[\s\S]{0,160}Risk \$15\.89/); // floored 15.5 SILVER <= $15.91 Safe cap incl. trade+swap fees!
+  assert.match(html, /Breakout <strong>\$15\.50<\/strong>[\s\S]{0,160}Risk \$15\.90/); // floored 15.5 SILVER <= $15.91 Safe cap incl. trade+swap fees!
   assert.match(html, /p_crwv_c[\s\S]{0,600}grade-c/);
-  assert.match(html, /Breakout <strong>\$7\.70<\/strong>[\s\S]{0,160}Risk \$7\.95/);
-  assert.match(html, /data-act="edit-qty" data-id="p_slip" value="6\.60"/);
+  assert.match(html, /Breakout <strong>\$7\.69<\/strong>[\s\S]{0,160}Risk \$7\.95/);
+  assert.match(html, /data-act="edit-qty" data-id="p_slip" value="6\.59"/);
 });
 
-test("Heater Radar excludes GOLD as FTMO ONLY and color-codes Bybit Crypto & Stock Heaters", () => {
+test("Heater Radar unlocks GOLD Heater and color-codes Bybit Crypto & Stock Heaters", () => {
   const { elements } = loadAppWithPreState(null);
   const coreHtml = elements.get("heaterCoreGrid").innerHTML;
   const tblHtml = elements.get("heaterTableBody").innerHTML;
 
-  // Active Top-4 cards rendered WITHOUT GOLD: #1 SILVER, #2 INTC, #3 BCH (Bybit SHORT), #4 NBIS
+  // Active Top-4 cards rendered: #1 SILVER, #2 INTC, #3 BCH (Bybit SHORT), #4 NBIS (while GOLD +5.04R sits ready on Heater Bench!)
   assert.match(coreHtml, /SILVER/);
   assert.match(coreHtml, /INTC/);
   assert.match(coreHtml, /BCH/);
   assert.match(coreHtml, /NBIS/);
-  assert.equal(/\bGOLD\b/.test(coreHtml), false);
   assert.match(coreHtml, /heat-green/);
   assert.match(coreHtml, /ON A HEATER/);
   assert.match(coreHtml, /Cooldown triggers if Last 5/);
 
-  // Table highlights cold/fake-heater markets properly
+  // GOLD is unlocked as ON A HEATER (no longer FTMO ONLY), while fake-heater BTC stays flagged FAKE HEATER
+  assert.match(tblHtml, /ON A HEATER[\s\S]{0,400}GOLD/);
+  assert.equal(/FTMO ONLY/.test(tblHtml), false);
   assert.match(tblHtml, /heat-trap/);
   assert.match(tblHtml, /FAKE HEATER/);
 
@@ -387,7 +388,7 @@ test("Heater Radar excludes GOLD as FTMO ONLY and color-codes Bybit Crypto & Sto
   }
 });
 
-test("Top-4 Rotating Roster enforces Bybit Crypto One-Way +5..8.5R Heater rules and excludes GOLD", () => {
+test("Top-4 Rotating Roster enforces Bybit Crypto One-Way +5..8.5R Heater rules and allows GOLD promotion", () => {
   const { elements, ctx } = loadAppWithPreState(null);
   assert.equal(ctx.HEATER_RADAR_DATA.markets.filter((m) => m.group === "crypto").length, 25);
 
@@ -397,7 +398,7 @@ test("Top-4 Rotating Roster enforces Bybit Crypto One-Way +5..8.5R Heater rules 
   assert.match(coreHtmlInit, /ROSTER #3.*BCH/);
   assert.match(coreHtmlInit, /ROSTER #4.*NBIS/);
   assert.match(coreHtmlInit, /ON A HEATER \(SHORT\)/);
-  assert.match(coreHtmlInit, /SHORT 10: <strong class="good">\+6\.97R<\/strong>/);
+  assert.match(coreHtmlInit, /SHORT 10: <strong class="good">\+6\.78R<\/strong>/);
   assert.match(coreHtmlInit, /W2 streak/);
   assert.match(coreHtmlInit, /L1 streak/);
   assert.match(coreHtmlInit, /W4 streak/);
@@ -535,8 +536,8 @@ test("3+1 Wildcard allows #4 wildcard on healthy ($300) cushion, tightens <$150,
   assert.equal(hMap.get("s_crwv").slotType, "BLOCKED");
 
   // 2) Tight $9,763.63 ($63.63 buffer < $150) + Open Risk Deduction:
-  //    Entering 1 open trade with qty=15 ($15 price risk + $0.30 trade fee + $0.15 overnight swap = $15.45 committed)
-  //    reduces uncommitted buffer ($63.63 - $15.45 = $48.18 -> Safe $12.05 max -> before-fee Breakout $10.84),
+  //    Entering 1 open INTC runner trade with qty=15 ($15 price risk + $0.30 trade fee + $0.2475 24h swap = $15.54 committed)
+  //    reduces uncommitted buffer ($63.63 - $15.54 = $48.09 -> Safe $12.02 max -> before-fee Breakout $10.82),
   //    AND tightens 3+1 to strict 1-per-category so NBIS (2nd stock) is BLOCKED!
   const tightSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "turbo1", startAcct: 10000, liveBalance: 9763.63, staticFloor: 9700, profitTarget: 10900, trades: [] };
   const tApp = loadAppWithPreState({
@@ -551,8 +552,72 @@ test("3+1 Wildcard allows #4 wildcard on healthy ($300) cushion, tightens <$150,
   assert.equal(tMap.get("s_silver").allowed, true);
   assert.equal(tMap.get("s_nbis").allowed, false);
   const guardHtml = tApp.elements.get("boDrawdownGrid").innerHTML;
-  assert.match(guardHtml, /Open risk -\$15\.45 deducted/);
-  assert.match(guardHtml, /Safe \$10\.84/);
-  assert.match(guardHtml, /max \$12\.04/);
+  assert.match(guardHtml, /Open risk -\$15\.54 deducted/);
+  assert.match(guardHtml, /Safe \$10\.82/);
+  assert.match(guardHtml, /max \$12\.02/);
   assert.match(guardHtml, /3\+1 Tight/);
+});
+
+test("Healthy 1-Step Classic scales FTMO grades above 1.0x (A+ 1.35x, C 0.50x) at 0.75% and 1.00% and caps Trade #2 daily room", () => {
+  const classicSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
+  const mkPending = (id, market, timePt, emaAgree) => ({
+    id, auto: true, decision: "PENDING", mode: "LIVE", market, direction: "LONG",
+    timePt, dateKey: 20261224, entry: 100, fill: 100, stop: 99, target: 102, tpR: 2, emaAgree, outcome: "OPEN",
+  });
+
+  // 1) 0.75% base ($75): SILVER Grade A+ scales to 1.35x = $101.25 incl. fees+swap ($99.00 <= before-fee < $101.25); Grade C scales to 0.50x = $37.50!
+  const app75 = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, feePct: 0.02, useGradedRisk: true,
+    trades: [
+      mkPending("c_aplus", "GOLD", "2026-12-24 18:15", 3), // A+ 1.35x -> $101.25 max risk
+      mkPending("c_c", "SILVER", "2026-12-24 19:30", 3),   // C  0.50x -> $37.50 max risk
+    ],
+  }, classicSnap);
+  const h75 = app75.elements.get("tradeLogBody").innerHTML;
+  assert.match(h75, /c_aplus[\s\S]{0,1200}Risk \$101\.2/);
+  assert.match(h75, /c_c[\s\S]{0,1200}Risk \$37\.4/);
+
+  // 2) 1.00% base ($100) with open Trade #1 ($135.00 total risk): Trade #2 sees uncommitted daily room ($300 - $135 = $165 -> 1/2 = $82.50 cap)!
+  const app100 = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, feePct: 0.02, useGradedRisk: true,
+    trades: [
+      { ...mkPending("t1_open", "GOLD", "2026-12-24 18:00", 3), decision: "ENTERED", boQty: 125.84 }, // 125.84 * (1 + 0.0398 + 0.033) = $135.00 open committed
+      mkPending("t2_pend", "INTC", "2026-12-24 18:30", 3),
+    ],
+  }, classicSnap);
+  const g100 = app100.elements.get("boDrawdownGrid").innerHTML;
+  assert.match(g100, /Open risk -\$135\.00/);
+  assert.match(g100, /max \$82\.50/);
+});
+
+test("Automatic per-asset Breakout fees deduct 0.04%/side+swap on Crypto, 0.02%/side+24h swap on Runners, and 0.02%/side+swap on Stocks/Silver", () => {
+  const classicSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
+  const mkPending = (id, market) => ({
+    id, auto: true, decision: "PENDING", mode: "LIVE", market, direction: "LONG",
+    timePt: "2026-12-24 18:15", dateKey: 20261224, entry: 100, fill: 100, stop: 99, target: 102, tpR: 2, emaAgree: 3, outcome: "OPEN",
+  });
+  const appAuto = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, useGradedRisk: false,
+    trades: [
+      mkPending("fee_bch", "BCH"),
+      mkPending("fee_gold", "GOLD"),
+      mkPending("fee_nbis", "NBIS"),
+    ],
+  }, classicSnap);
+
+  const pBch = appAuto.ctx.__getMarketFeeProfileForTest("BCH");
+  const pSilver = appAuto.ctx.__getMarketFeeProfileForTest("SILVER");
+  const pGold = appAuto.ctx.__getMarketFeeProfileForTest("GOLD");
+  assert.equal(pBch.sideFeePct, 0.04);
+  assert.equal(pBch.swapPct, 0.022);
+  assert.equal(pSilver.sideFeePct, 0.02);
+  assert.equal(pSilver.swapPct, 0.022);
+  assert.equal(pGold.sideFeePct, 0.02);
+  assert.equal(pGold.swapPct, 0.033);
+
+  const html = appAuto.elements.get("tradeLogBody").innerHTML;
+  // Total ceiling = $100.00 each; fee holdback automatically scales down Breakout before-fee $: Crypto > Runner > 11am Stock
+  assert.match(html, /fee_bch[\s\S]{0,1200}Breakout <strong>\$90\.77<\/strong>[\s\S]{0,160}Risk \$99\.99 \(incl\. \$9\.22 fee\)/);
+  assert.match(html, /fee_gold[\s\S]{0,1200}Breakout <strong>\$93\.21<\/strong>[\s\S]{0,160}Risk \$100\.00 \(incl\. \$6\.79 fee\)/);
+  assert.match(html, /fee_nbis[\s\S]{0,1200}Breakout <strong>\$94\.17<\/strong>[\s\S]{0,160}Risk \$99\.99 \(incl\. \$5\.82 fee\)/);
 });

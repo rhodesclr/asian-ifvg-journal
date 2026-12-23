@@ -13,7 +13,7 @@ const CORE_RULES = {
   INTC:   { coin: "xyz:INTC",   group: "stock", isCore: true,  excludedFtmo: false, waitCandles: 0, stopCandle: "1700_c1_min06",        stopBufferAtr: 0.0,  useTightStretch: true,  minStopAtr: 0.0, morningCutoffHour: null },
   CRWV:   { coin: "xyz:CRWV",   group: "stock", isCore: true,  excludedFtmo: false, waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useTightStretch: false, minStopAtr: 0.0, morningCutoffHour: 11   },
   SILVER: { coin: "xyz:SILVER", group: "rwa",   isCore: true,  excludedFtmo: false, waitCandles: 1, stopCandle: "closer_1700_c1",       stopBufferAtr: 0.0,  useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: 11   },
-  GOLD:   { coin: "xyz:GOLD",   group: "rwa",   isCore: false, excludedFtmo: true,  waitCandles: 1, stopCandle: "further_1715_c1",      stopBufferAtr: 0.0,  useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: null },
+  GOLD:   { coin: "xyz:GOLD",   group: "rwa",   isCore: false, excludedFtmo: false, waitCandles: 1, stopCandle: "further_1715_c1",      stopBufferAtr: 0.0,  useTightStretch: true,  minStopAtr: 1.2, morningCutoffHour: null },
 };
 
 function computeHeaterMetrics(sym, group, coin, isCore, barsRaw, opts) {
@@ -29,7 +29,7 @@ function computeHeaterMetrics(sym, group, coin, isCore, barsRaw, opts) {
     round2Decimals: true,
     useTightStretch: opts.useTightStretch ?? true,
     morningCutoffHour: opts.morningCutoffHour !== undefined ? opts.morningCutoffHour : 11,
-    feeRatePerSide: 0.0002,
+    feeRatePerSide: group === "crypto" ? 0.0004 : 0.0002,
   });
 
   const cl = sim.signals.filter((s) => s.status !== "OPEN");

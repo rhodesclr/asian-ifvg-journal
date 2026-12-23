@@ -16,7 +16,7 @@
     INTC:   { coin: "xyz:INTC",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P",   waitCandles: 0, stopCandle: "1700_c1_min06",        stopBufferAtr: 0.0,  useStretch: true,  minStopAtr: 0.0, cutoff: null, ruleLabel: "17:00 SL (C1 if <0.6 ATR) · Stretch 2.0-3.5R · Hold" },
     CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: false, minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Flat 2.0R · 11:00 a.m. Exit" },
     SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "closer_1700_c1",       stopBufferAtr: 0.0,  useStretch: true,  minStopAtr: 1.2, cutoff: 11,   ruleLabel: "Wait 1 · Closer(17:00, FVG C1) SL · Stretch (min 1.2 ATR) · 11:00 a.m. Exit" },
-    GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   excludedFtmo: true, waitCandles: 1, stopCandle: "further_1715_c1", stopBufferAtr: 0.0, useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "FTMO Only (Excluded from Breakout Pool)" },
+    GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   waitCandles: 1, stopCandle: "further_1715_c1", stopBufferAtr: 0.0, useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "Heater Metal · Wait 1 · Further(17:15, C1) SL · Stretch (min 1.2 ATR) · Hold" },
     NBIS:   { coin: "xyz:NBIS",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:NBISUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
     GOOGL:  { coin: "xyz:GOOGL",  maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:GOOGLUSDC.P",  waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
     SNDK:   { coin: "xyz:SNDK",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SNDKUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
@@ -50,7 +50,7 @@
     RENDER: { coin: "RENDER",     maxLev: 10, maxNotional: 250000, tv: "BYBIT:RENDERUSDT.P",   isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
     TAO:    { coin: "TAO",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:TAOUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
   };
-  const EXCLUDED_BREAKOUT_MARKETS = new Set(["GOLD"]);
+  const EXCLUDED_BREAKOUT_MARKETS = new Set();
   const ACTIVE_MARKETS = ["SILVER", "INTC", "CRWV", "NBIS"];
   const POOL_MARKETS = Object.keys(MARKET_LIMITS).filter((k) => !EXCLUDED_BREAKOUT_MARKETS.has(k));
   const POOL_SET = new Set(POOL_MARKETS);
@@ -252,11 +252,12 @@
     const stop = Number($("fStop").value);
     const acct = Number($("acctSize").value || 25000);
     const riskPct = Number($("riskPct").value || 0.5);
-    const feePct = Number($("feePct").value || 0.02);
+    const feeProf = getMarketFeeProfile(market);
 
     state.acctSize = acct;
     state.riskPct = riskPct;
-    state.feePct = feePct;
+    state.feePct = feeProf.sideFeePct;
+    if ($("feePct")) $("feePct").value = String(feeProf.sideFeePct);
     saveState();
 
     // Auto-compute 2R target if entry & stop valid and user hasn't edited target
@@ -282,8 +283,7 @@
     }
 
     const riskDollars = acct * (riskPct / 100);
-    const feeRate = feePct / 100;
-    const stopFeePerUnit = getStopFeeAndSwapPerUnit(entry, stop, feePct);
+    const stopFeePerUnit = getStopFeeAndSwapPerUnit(entry, stop, market);
     const totalRiskPerUnit = riskPts + stopFeePerUnit;
     const qty = totalRiskPerUnit > 0 ? riskDollars / totalRiskPerUnit : 0;
     const notional = qty * entry;
@@ -297,7 +297,7 @@
       `Qty: <strong>${qty.toFixed(4)}</strong> · ` +
       `Notional: <strong>$${notional.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong> · ` +
       `Lev: <strong>${lev.toFixed(2)}x</strong> · ` +
-      `Est. RT Fee: <strong>$${rtFeeDollars.toFixed(2)}</strong> (${feeR.toFixed(3)}R)`;
+      `Est. RT Fee+Swap (${feeProf.sideFeePct.toFixed(2)}%/side + ${feeProf.swapPct.toFixed(3)}%): <strong>$${rtFeeDollars.toFixed(2)}</strong> (${feeR.toFixed(3)}R)`;
 
     const limits = MARKET_LIMITS[market];
     const warns = [];
@@ -387,12 +387,26 @@
     return "stock";
   }
 
-  function getStopFeeAndSwapPerUnit(entry, stop, feePctVal = state.feePct) {
-    const feeRate = Number(feePctVal != null ? feePctVal : 0.02) / 100;
-    if (!(feeRate > 0) || !(entry > 0)) return 0;
+  function getMarketFeeProfile(market) {
+    const m = String(market || "").toUpperCase();
+    const lim = MARKET_LIMITS[m];
+    if (lim?.isCrypto) {
+      // Breakout Crypto: 0.04%/side (0.080% RT) + up to 4 x 4h swap intervals (0.022%) to 11am PT cutoff
+      return { sideFeePct: 0.04, sideFeeRate: 0.0004, swapIntervals: 4, swapPct: 0.022, swapRate: 0.00022, label: "Crypto 0.04%/side + 0.022% swap" };
+    }
+    if (lim && lim.cutoff === null) {
+      // 48h Runner Hold (GOLD, INTC): 0.02%/side (0.040% RT) + 6 x 4h (24h = 0.033%) swap reserve
+      return { sideFeePct: 0.02, sideFeeRate: 0.0002, swapIntervals: 6, swapPct: 0.033, swapRate: 0.00033, label: "Runner 0.02%/side + 0.033% 24h swap" };
+    }
+    // 11am-Exit Stocks & SILVER: 0.02%/side (0.040% RT) + up to 4 x 4h swap intervals (0.022%)
+    return { sideFeePct: 0.02, sideFeeRate: 0.0002, swapIntervals: 4, swapPct: 0.022, swapRate: 0.00022, label: "Stock/Metal 0.02%/side + 0.022% swap" };
+  }
+
+  function getStopFeeAndSwapPerUnit(entry, stop, marketKey = "") {
+    if (!(entry > 0)) return 0;
     const s = stop > 0 ? stop : entry;
-    // 2-sided entry/exit trade fee + ~0.02% overnight 4h swap/funding reserve
-    return (entry + s) * feeRate + entry * 0.0002;
+    const prof = getMarketFeeProfile(marketKey);
+    return (entry + s) * prof.sideFeeRate + entry * prof.swapRate;
   }
 
   function getOpenCommittedRiskUsd() {
@@ -404,8 +418,7 @@
       const entry = Number(t.fill || t.entry || 0);
       const stop = Number(t.stop || 0);
       if (qty > 0 && entry > 0 && stop > 0) {
-        const feePctVal = t.feePct != null ? t.feePct : (state.feePct != null ? state.feePct : 0.02);
-        sum += Math.abs(entry - stop) * qty + getStopFeeAndSwapPerUnit(entry, stop, feePctVal) * qty;
+        sum += Math.abs(entry - stop) * qty + getStopFeeAndSwapPerUnit(entry, stop, t.market) * qty;
       } else {
         sum += Number(t.boActualRiskUsd || t.lockedRiskUsd || t.customRiskDollars || 0);
       }
@@ -462,7 +475,7 @@
 
     const riskPct = Number(state.riskPct || 0.45);
     const baseRiskUsd = Math.max(0, liveBalance * (riskPct / 100));
-    const maxSafeUsd = Math.min(uncommittedDailyRoom / 3, uncommittedMaxDdRoom / 4);
+    const maxSafeUsd = Math.max(0, Math.min(uncommittedDailyRoom / 2, uncommittedMaxDdRoom / 4));
     const safeRiskUsd = Math.max(0, Math.min(baseRiskUsd, maxSafeUsd));
     const effectiveRoomLeft = Math.min(uncommittedDailyRoom, uncommittedMaxDdRoom);
     const limitingFloorLbl = uncommittedMaxDdRoom <= uncommittedDailyRoom ? "uncommitted DD left" : "uncommitted daily left";
@@ -497,6 +510,7 @@
       wildcardUnlocked,
       isBreached,
       baseRiskUsd,
+      maxSafeUsd,
       safeRiskUsd,
       effectiveRoomLeft,
       limitingFloorLbl,
@@ -619,14 +633,13 @@
     const dailyBarCls = st.dailyUsedPct >= 75 ? "danger" : st.dailyUsedPct >= 45 ? "warn" : "ok";
     const ddBarCls = st.isBreached || st.maxDdUsedPct >= 75 ? "danger" : st.maxDdUsedPct >= 45 ? "warn" : "ok";
     const riskWarn = st.safeRiskUsd < st.baseRiskUsd - 0.01;
-    const feePctLbl = Number(state.feePct != null ? state.feePct : 0.02).toFixed(2);
     const openNote = st.openCommittedRiskUsd > 0 ? ` · Open risk -$${st.openCommittedRiskUsd.toFixed(2)} deducted` : "";
     const modeNote = st.wildcardUnlocked
       ? "3+1 Wildcard READY"
       : `3+1 Tight (<$${st.wildcardReadyThreshold.toFixed(0)}) · Max 1/cat`;
     const beforeFeeSafeUsd = st.isBreached ? 0 : Number((st.safeRiskUsd * 0.90).toFixed(2));
     const beforeFeeBaseUsd = Number((st.baseRiskUsd * 0.90).toFixed(2));
-    const feeSwapDesc = `Before fees for Breakout (max $${st.safeRiskUsd.toFixed(2)} after ${feePctLbl}%/side fee + ~0.02% overnight swap)`;
+    const feeSwapDesc = `Before fees for Breakout (max $${st.safeRiskUsd.toFixed(2)} after auto fees: Stk/Met 0.02%/side · Crypto 0.04%/side + 0.033%/d swap)`;
     const riskSubHtml = st.isBreached
       ? `Static floor breached ($${st.staticFloor.toFixed(2)}) · Pause live entries`
       : (st.baseRiskUsd > st.effectiveRoomLeft
@@ -725,8 +738,8 @@
       else if (t.outcome === "LOSS") exitPrice = stop;
       if (Number.isFinite(exitPrice)) {
         estRawR = (dir * (exitPrice - fill)) / riskPts;
-        const feeRate = (t.feePct != null ? t.feePct : state.feePct) / 100;
-        const feeR = ((fill + exitPrice) * feeRate) / riskPts;
+        const feeProf = getMarketFeeProfile(t.market);
+        const feeR = ((fill + exitPrice) * feeProf.sideFeeRate + fill * (t.outcome === "LOSS" ? feeProf.swapRate : feeProf.swapRate * 0.5)) / riskPts;
         estFeeDollars = feeR * defaultRiskDollars;
         estNetR = estRawR - feeR;
         estNetDollars = estNetR * defaultRiskDollars;
@@ -816,7 +829,7 @@
       actualFeeDollars: $("fFeeUsd") && $("fFeeUsd").value !== "" ? Math.abs(Number($("fFeeUsd").value)) : null,
       acctSize: Number($("acctSize").value || 25000),
       riskPct: Number($("riskPct").value || 0.5),
-      feePct: Number($("feePct").value || 0.02),
+      feePct: getMarketFeeProfile($("fMarket").value).sideFeePct,
       rules: {
         first: $("cFirst").checked,
         market: $("cMarket").checked,
@@ -886,8 +899,9 @@
     const baseUsd = boStatus.baseRiskUsd;
     const gInfo = getTradeGradeInfo(t);
     const useGraded = state.useGradedRisk !== false;
-    const refUsd = Math.min(baseUsd, boStatus.safeRiskUsd);
-    let suggestedUsd = useGraded ? Math.min(boStatus.safeRiskUsd, refUsd * gInfo.riskMult) : boStatus.safeRiskUsd;
+    const guardCapUsd = boStatus.maxSafeUsd != null ? boStatus.maxSafeUsd : boStatus.safeRiskUsd;
+    const refUsd = Math.min(baseUsd, guardCapUsd);
+    let suggestedUsd = useGraded ? Math.min(guardCapUsd, refUsd * gInfo.riskMult) : refUsd;
     const reasons = [];
     if (useGraded && gInfo.riskMult !== 1.0) {
       reasons.push(`${gInfo.grade} ${gInfo.riskMult.toFixed(2)}x`);
@@ -896,7 +910,7 @@
       suggestedUsd *= 0.65;
       reasons.push("Silver 0.65x");
     }
-    suggestedUsd = Math.min(boStatus.safeRiskUsd, Math.max(0, suggestedUsd));
+    suggestedUsd = Math.min(guardCapUsd, Math.max(0, suggestedUsd));
     if (suggestedUsd < baseUsd - 0.01 && !reasons.length) reasons.push("dd cap");
 
     const lim = MARKET_LIMITS[t.market];
@@ -908,10 +922,9 @@
     const chartDist = dir * (chartEntry - stop);
     const riskPts = Math.max(chartDist > 0 ? chartDist : liveDist, liveDist);
     if (lim && entry > 0 && riskPts > 0) {
-      const feePctVal = state.feePct != null ? state.feePct : 0.02;
       const maxNotionalByAcct = Math.min(boStatus.liveBalance * lim.maxLev, lim.maxNotional);
       const maxUnits = maxNotionalByAcct / entry;
-      const maxRiskByMarket = maxUnits * (riskPts + getStopFeeAndSwapPerUnit(entry, stop, feePctVal));
+      const maxRiskByMarket = maxUnits * (riskPts + getStopFeeAndSwapPerUnit(entry, stop, t.market));
       if (suggestedUsd > maxRiskByMarket) {
         suggestedUsd = Math.max(0, maxRiskByMarket);
         reasons.push(`${lim.maxLev}x cap`);
@@ -930,8 +943,7 @@
     const riskPts = Math.max(chartDist > 0 ? chartDist : liveDist, liveDist);
     if (!Number.isFinite(entry) || !Number.isFinite(stop) || entry <= 0 || liveDist <= 0) return null;
     const acct = Number(t.acctSize || state.acctSize || 2500);
-    const feePctVal = t.feePct != null ? t.feePct : (state.feePct != null ? state.feePct : 0.02);
-    const stopFeePerUnit = getStopFeeAndSwapPerUnit(entry, stop, feePctVal);
+    const stopFeePerUnit = getStopFeeAndSwapPerUnit(entry, stop, t.market);
     const totalRiskPerUnit = riskPts + stopFeePerUnit;
     const hasCustom = Boolean(t.userCustomRisk && t.customRiskDollars != null && t.customRiskDollars !== "" && Number(t.customRiskDollars) > 0);
     const riskDollars = hasCustom ? Number(t.customRiskDollars) : (suggestedUsd != null ? suggestedUsd : getTradeRiskDollars(t));
@@ -1141,6 +1153,7 @@
       round2Decimals: true,
       useTightStretch: Boolean(lim?.useStretch),
       morningCutoffHour: lim?.cutoff !== undefined ? lim.cutoff : 11,
+      feeRatePerSide: lim?.isCrypto ? 0.0004 : 0.0002,
     });
     const sig = previewSim.signals.length ? previewSim.signals[previewSim.signals.length - 1] : null;
     if (!sig || sig.t !== lastBar.t) return null;
@@ -1173,14 +1186,13 @@
       emaAgree: sig.emaAgree,
       acctSize: state.acctSize,
       riskPct: state.riskPct,
-      feePct: state.feePct,
+      feePct: getMarketFeeProfile(key).sideFeePct,
     };
     const sug = calcSuggestedTradeRisk(tmpTrade, boStatus);
     const sz = calcBreakoutSize(tmpTrade, sug.suggestedUsd);
     const qtyStr = sz ? formatBreakoutQty(key, sz.qty) : "0";
     const qtyNum = Number(qtyStr || 0);
-    const feePctVal = state.feePct != null ? state.feePct : 0.02;
-    const feeUsd = Number((getStopFeeAndSwapPerUnit(sig.entry, sig.stop, feePctVal) * qtyNum).toFixed(2));
+    const feeUsd = Number((getStopFeeAndSwapPerUnit(sig.entry, sig.stop, key) * qtyNum).toFixed(2));
     const beforeFeeRiskUsd = Number((Math.abs(sig.entry - sig.stop) * qtyNum).toFixed(2));
     const totalRiskUsd = Number((beforeFeeRiskUsd + feeUsd).toFixed(2));
 
@@ -1284,6 +1296,7 @@
   window.__detectFormingSignalForTest = detectFormingSignal;
   window.__renderEarlyWarnForTest = renderEarlyWarnBanner;
   window.__evaluateNightly3Plus1ForTest = evaluateNightly3Plus1;
+  window.__getMarketFeeProfileForTest = getMarketFeeProfile;
 
   let syncBusy = false;
   async function autoSyncLive() {
@@ -1323,6 +1336,7 @@
             round2Decimals: true,
             useTightStretch: lim.useStretch,
             morningCutoffHour: lim.cutoff,
+            feeRatePerSide: lim.isCrypto ? 0.0004 : 0.0002,
           });
           let sigsToSync = sim.signals;
           let cStats = null;
@@ -1788,14 +1802,13 @@
         const qtyNum = Number(qtyStr || 0);
         const entryPx = Number(t.fill || t.entry || 0);
         const stopPx = Number(t.stop || 0);
-        const feePctVal = t.feePct != null ? t.feePct : (state.feePct != null ? state.feePct : 0.02);
         const hasValidStop = qtyNum > 0 && entryPx > 0 && stopPx > 0 && Math.abs(entryPx - stopPx) > 0;
         const priceRiskUsd = hasValidStop
           ? Number((Math.abs(entryPx - stopPx) * qtyNum).toFixed(2))
           : (dec === "ENTERED" ? res.riskDollars : dispRiskUsd);
         const feeForRow = res.hasActualFee
           ? Math.abs(Number(t.actualFeeDollars))
-          : (hasValidStop ? Number((getStopFeeAndSwapPerUnit(entryPx, stopPx, feePctVal) * qtyNum).toFixed(2)) : 0);
+          : (hasValidStop ? Number((getStopFeeAndSwapPerUnit(entryPx, stopPx, t.market) * qtyNum).toFixed(2)) : 0);
         const totalRiskWithFee = Number((priceRiskUsd + feeForRow).toFixed(2));
         const boBeforeFeeHtml = (!res.isActualUsd && priceRiskUsd > 0)
           ? `Breakout <strong>$${priceRiskUsd.toFixed(2)}</strong> <button type="button" class="mini-copy" data-copy="${priceRiskUsd.toFixed(2)}" title="Copy $${priceRiskUsd.toFixed(2)} before-fee dollar risk for Breakout">⧉</button> · `
@@ -1903,7 +1916,7 @@
         if (t.outcome === "SKIPPED") t.outcome = "OPEN";
         t.acctSize = state.acctSize;
         t.riskPct = state.riskPct;
-        t.feePct = state.feePct;
+        t.feePct = getMarketFeeProfile(t.market).sideFeePct;
         freezeTradeOnEnter(t, null, true);
       } else if (t.actualNetDollars == null) {
         clearTradeLock(t);
@@ -2090,7 +2103,7 @@
         t.decision = "ENTERED";
         t.acctSize = state.acctSize;
         t.riskPct = state.riskPct;
-        t.feePct = state.feePct;
+        t.feePct = getMarketFeeProfile(t.market).sideFeePct;
       }
       freezeTradeOnEnter(t);
       reconcileBreakoutAutoDuplicates();
@@ -2373,6 +2386,7 @@
             round2Decimals: true,
             useTightStretch: lim.useStretch,
             morningCutoffHour: lim.cutoff,
+            feeRatePerSide: lim.isCrypto ? 0.0004 : 0.0002,
           });
           return { key, coin, lim, sim };
         })
@@ -2962,6 +2976,7 @@
               round2Decimals: true,
               useTightStretch: m.ruleOpts?.useTightStretch ?? true,
               morningCutoffHour: m.ruleOpts?.morningCutoffHour !== undefined ? m.ruleOpts.morningCutoffHour : 11,
+              feeRatePerSide: m.group === "crypto" ? 0.0004 : 0.0002,
             });
             const cl = sim.signals.filter((s) => s.status !== "OPEN");
             if (!cl.length) return m;
