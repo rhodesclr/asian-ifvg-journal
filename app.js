@@ -1486,7 +1486,8 @@
       })
       .join("");
     };
-    $("tradeLogBody").innerHTML = renderRowsHtml(todayRows, "No alerts or open trades for today yet. Past days are on Past Trades; skipped alerts are on Archived Skips.");
+    const emptyTodayMsg = `No valid alerts have fired yet tonight (${esc(todayIso)} · watching <strong>${esc(getActiveRosterKeys().join(", "))}</strong>). Your synced trades are in <button type="button" class="btn sm" data-goto-tab="history" style="margin:0 4px">Past Trades (${historyRows.length})</button> and <button type="button" class="btn sm" data-goto-tab="calendar">P&amp;L Calendar</button>.`;
+    $("tradeLogBody").innerHTML = renderRowsHtml(todayRows, emptyTodayMsg);
     if ($("historyLogBody")) {
       $("historyLogBody").innerHTML = renderRowsHtml(historyRows, "No past trades match this filter.");
     }
@@ -1498,6 +1499,11 @@
   function bindTradeTableEvents(tbodyEl) {
     if (!tbodyEl) return;
     tbodyEl.addEventListener("click", (e) => {
+    const gotoBtn = e.target.closest("[data-goto-tab]");
+    if (gotoBtn) {
+      document.querySelector(`.tabs button[data-tab="${gotoBtn.dataset.gotoTab}"]`)?.click();
+      return;
+    }
     const copyEl = e.target.closest("[data-copy]");
     if (copyEl) {
       const val = copyEl.dataset.copy;

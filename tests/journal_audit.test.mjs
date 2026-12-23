@@ -404,7 +404,7 @@ test("Repo contains zero hardcoded Supabase keys and includes mobile PWA manifes
   assert.match(html, /rel="manifest" href="manifest\.webmanifest"/);
   assert.equal(fs.existsSync(path.join(ROOT, "manifest.webmanifest")), true);
 
-  const trackedCandidates = ["index.html", "app.js", "engine.js", "engine.mjs", "styles.css", "manifest.webmanifest", "scripts/sync_latest_candles.mjs", "scripts/build_heater_radar.mjs"];
+  const trackedCandidates = ["index.html", "app.js", "engine.js", "engine.mjs", "styles.css", "manifest.webmanifest", "data/breakout_account.js", "scripts/sync_latest_candles.mjs", "scripts/build_heater_radar.mjs"];
   for (const rel of trackedCandidates) {
     const raw = fs.readFileSync(path.join(ROOT, rel), "utf8");
     assert.equal(/sb_publishable_|sb_secret_|eyJhbGciOiJIUzI1Ni/.test(raw), false, `Found hardcoded key in ${rel}`);
