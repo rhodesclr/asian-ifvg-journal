@@ -9,7 +9,7 @@
   const CLOUD_CFG_STORAGE_KEY = "asian_ifvg_cloud_cfg_v1";
   const CLOUD_SESS_STORAGE_KEY = "asian_ifvg_cloud_sess_v1";
   const AUTO_ACTIVE_START_DATEKEY = 20261220;
-  let PUBLIC_PAGES_URL = "";
+  let PUBLIC_PAGES_URL = "https://rhodesclr.github.io/asian-ifvg-journal/";
 
   const CRYPTO_HEATER_RULE = "Crypto Heater · One-Way +5..8.5R + 3/3 EMA50 · Closer(17:00, C1) >=0.6 ATR · Stretch · 11:00 a.m. Exit";
   const MARKET_LIMITS = {
