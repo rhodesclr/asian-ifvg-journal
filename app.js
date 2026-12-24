@@ -425,6 +425,21 @@
     { sym: "MU", startDk: 20270317, endDk: 20270324, timing: "AMC", timingConfirmed: false, estimatedWindow: true },
   ];
 
+  const FOMC_2027_EVENTS = [
+    { dk: 20270127, releaseHourPt: 12, earlyExitTxt: "11:45 AM PT", releaseTxt: "12:00 PM PT", hits11amCutoff: false },
+    { dk: 20270317, releaseHourPt: 11, earlyExitTxt: "10:45 AM PT", releaseTxt: "11:00 AM PT", hits11amCutoff: true },
+    { dk: 20270428, releaseHourPt: 11, earlyExitTxt: "10:45 AM PT", releaseTxt: "11:00 AM PT", hits11amCutoff: true },
+    { dk: 20270609, releaseHourPt: 11, earlyExitTxt: "10:45 AM PT", releaseTxt: "11:00 AM PT", hits11amCutoff: true },
+    { dk: 20270728, releaseHourPt: 11, earlyExitTxt: "10:45 AM PT", releaseTxt: "11:00 AM PT", hits11amCutoff: true },
+    { dk: 20270915, releaseHourPt: 11, earlyExitTxt: "10:45 AM PT", releaseTxt: "11:00 AM PT", hits11amCutoff: true },
+    { dk: 20271117, releaseHourPt: 12, earlyExitTxt: "11:45 AM PT", releaseTxt: "12:00 PM PT", hits11amCutoff: false },
+  ];
+
+  function getFomcEventForDate(dk) {
+    const n = Number(dk);
+    return FOMC_2027_EVENTS.find((f) => f.dk === n) || null;
+  }
+
   function addCalendarDaysDk(dk, deltaDays) {
     const n = Number(dk);
     if (!Number.isFinite(n) || n < 19000101) return 0;
@@ -446,10 +461,23 @@
     return s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : s;
   }
 
+  function getActiveEarningsCalendar() {
+    const winCal = (typeof window !== "undefined" && window.STOCK_EARNINGS_CALENDAR && Array.isArray(window.STOCK_EARNINGS_CALENDAR.events))
+      ? window.STOCK_EARNINGS_CALENDAR
+      : null;
+    const stCal = (state && state.cloudEarningsCalendar && Array.isArray(state.cloudEarningsCalendar.events))
+      ? state.cloudEarningsCalendar
+      : null;
+    if (winCal && stCal) {
+      const wTs = Date.parse(winCal.updatedAt || "") || 0;
+      const sTs = Date.parse(stCal.updatedAt || "") || 0;
+      return sTs > wTs ? stCal : winCal;
+    }
+    return winCal || stCal || { updatedAt: "", source: "default", events: DEFAULT_EARNINGS_EVENTS };
+  }
+
   function getStockEarningsEvents(sym = null) {
-    const raw = (typeof window !== "undefined" && window.STOCK_EARNINGS_CALENDAR && Array.isArray(window.STOCK_EARNINGS_CALENDAR.events))
-      ? window.STOCK_EARNINGS_CALENDAR.events
-      : DEFAULT_EARNINGS_EVENTS;
+    const raw = getActiveEarningsCalendar().events;
     if (!sym) return raw;
     const u = String(sym).toUpperCase();
     return raw.filter((e) => String(e.sym || "").toUpperCase() === u);
@@ -1419,6 +1447,24 @@
       }
     }
 
+    const fomcToday = getFomcEventForDate(todayDk);
+    const fomcTmrw = getFomcEventForDate(addCalendarDaysDk(todayDk, 1));
+    if (fomcToday) {
+      const nowMins = vpNow.hour * 60 + vpNow.minute;
+      const relMins = fomcToday.releaseHourPt * 60;
+      if (nowMins < relMins + 30) {
+        const hasOpenEntered = state.trades.some((t) => (t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED")) === "ENTERED" && t.outcome === "OPEN");
+        if (nowMins >= relMins - 25 && nowMins <= relMins + 15 && hasOpenEntered) urgent = true;
+        if (fomcToday.hits11amCutoff) {
+          alerts.push(`🏦 <strong>FED RATE DECISION TODAY (${esc(fomcToday.releaseTxt)}):</strong> Close open 11:00 AM trades 15 min early at <strong>${esc(fomcToday.earlyExitTxt)}</strong> (and check any 48h runner) before the 11:00 AM Fed whipsaw.`);
+        } else {
+          alerts.push(`🏦 <strong>FED RATE DECISION TODAY (${esc(fomcToday.releaseTxt)}):</strong> 11:00 AM trades close 1h before Fed; if holding an open 48h GOLD/INTC runner, review/protect before <strong>${esc(fomcToday.earlyExitTxt)}</strong>.`);
+        }
+      }
+    } else if (fomcTmrw) {
+      alerts.push(`🏦 <strong>FED DECISION TOMORROW (${esc(fmtDkIso(fomcTmrw.dk))} · ${esc(fomcTmrw.releaseTxt)}):</strong> ${fomcTmrw.hits11amCutoff ? `Plan manual early close at ${esc(fomcTmrw.earlyExitTxt)} tomorrow morning.` : `11:00 AM trades close 1h before Fed; watch any 48h GOLD/INTC runner by ${esc(fomcTmrw.earlyExitTxt)}.`}`);
+    }
+
     if (!alerts.length) {
       eb.hidden = true;
       eb.classList.remove("urgent");
@@ -1872,11 +1918,19 @@
   window.__getPreEarningsIntcCutoffInfoForTest = getPreEarningsIntcCutoffInfo;
   window.__evaluateLockedOpenTradeForTest = evaluateLockedOpenTrade;
   window.__renderEarningsAlertBannerForTest = renderEarningsAlertBanner;
+  window.__getFomcEventForDateForTest = getFomcEventForDate;
+  window.__renderTonightLineupStripForTest = renderTonightLineupStrip;
+  window.__refreshHeaterRadarLiveForTest = refreshHeaterRadarLive;
 
   let syncBusy = false;
+  let resyncQueued = false;
   async function autoSyncLive() {
-    if (syncBusy) return;
+    if (syncBusy) {
+      resyncQueued = true;
+      return;
+    }
     syncBusy = true;
+    resyncQueued = false;
     const statusEl = $("autoSyncStatus");
     if (statusEl) statusEl.textContent = "Checking live Breakout candles…";
     try {
@@ -1988,6 +2042,10 @@
       if (statusEl) statusEl.textContent = `Offline/Sync paused (${err.message}) — showing cached alerts`;
     } finally {
       syncBusy = false;
+      if (resyncQueued) {
+        resyncQueued = false;
+        autoSyncLive();
+      }
     }
   }
 
@@ -3554,7 +3612,7 @@
     };
   }
 
-  function renderTonightLineupStrip() {
+  function renderTonightLineupStrip(nowMs = Date.now()) {
     const el = $("tonightLineupStrip");
     if (!el) return;
     const base = liveRadarCache || (window.HEATER_RADAR_DATA && Array.isArray(window.HEATER_RADAR_DATA.markets) ? window.HEATER_RADAR_DATA.markets : []);
@@ -3566,7 +3624,7 @@
         : "";
       return `<span class="lineup-pill mono">#${idx + 1} <strong>${esc(m.sym)}</strong>${dirTag}</span>`;
     }).join("");
-    const todayDk = Engine.vancouverParts(Date.now()).dateKey;
+    const todayDk = Engine.vancouverParts(nowMs).dateKey;
     const todayMs = dkToUtcMs(todayDk);
     const earnPills = items.map((m) => {
       if (m.cat !== "stock" || state.earningsGuard === false) return "";
@@ -3578,13 +3636,19 @@
       const dTxt = String(ev.startDk).slice(4, 6) + "-" + String(ev.startDk).slice(6, 8);
       return `<span class="earn-pill" title="${esc(ev.note || "Upcoming stock earnings guard")}">📅 ${esc(m.sym)} Earn ${esc(dTxt)}</span>`;
     }).join("");
+    const fomcEv = state.earningsGuard !== false
+      ? (getFomcEventForDate(todayDk) || getFomcEventForDate(addCalendarDaysDk(todayDk, 1)))
+      : null;
+    const fedPill = fomcEv
+      ? `<span class="earn-pill" title="Fed FOMC rate decision ${esc(fmtDkIso(fomcEv.dk))} at ${esc(fomcEv.releaseTxt)} — close/check open trades by ${esc(fomcEv.earlyExitTxt)}">🏦 Fed ${fomcEv.releaseHourPt === 12 ? "12pm" : "11am"} PT</span>`
+      : "";
     const holBadge = isHolidayPauseDate(todayDk)
       ? `<span class="badge off" title="Paused Dec 24 – Jan 2; resumes Sun Jan 3 at 5:00 p.m. PT">🎄 Paused → Jan 3</span>`
       : "";
     const shadowTag = roster.shadowDiff
       ? `<span class="small muted" title="Rule #4 shadow tracking: ${esc(roster.shadowDiff.v33Sym)} same-dir crypto would swap to ${esc(roster.shadowDiff.r4Sym)}">· Shadow R4: ${esc(roster.shadowDiff.r4Sym)}</span>`
       : "";
-    el.innerHTML = `<span class="muted small">Tonight's Top-4:</span>${pills}${earnPills}${holBadge}${shadowTag}`;
+    el.innerHTML = `<span class="muted small">Tonight's Top-4:</span>${pills}${earnPills}${fedPill}${holBadge}${shadowTag}`;
   }
 
   function getActiveRosterKeys() {
@@ -3814,6 +3878,8 @@
       } catch (_) {}
       if (statusEl) statusEl.textContent = `Live Bybit + HL scan (${liveOkCount}/${base.length}) updated ${Engine.vancouverParts(Date.now()).label} PT`;
       renderHeaterRadar();
+      renderTonightLineupStrip();
+      renderEarningsAlertBanner();
       if (getActiveRosterKeys().join(",") !== prevKeys) {
         autoSyncLive();
       }
@@ -4385,10 +4451,17 @@
         }
       }
     }
+    const rCal = remoteState.cloudEarningsCalendar;
+    const rCalTs = (rCal && Array.isArray(rCal.events)) ? (Date.parse(rCal.updatedAt || "") || 0) : 0;
+    const lCalTs = (state.cloudEarningsCalendar && Array.isArray(state.cloudEarningsCalendar.events)) ? (Date.parse(state.cloudEarningsCalendar.updatedAt || "") || 0) : 0;
+    if (rCalTs > lCalTs) {
+      state.cloudEarningsCalendar = rCal;
+      changed = true;
+    }
     const rUpd = Number(remoteState.updatedAt || 0);
     const lUpd = Number(state.updatedAt || 0);
     if (rUpd > lUpd || (!lUpd && rUpd > 0)) {
-      for (const k of ["mode", "boPlan", "boBalanceOffset", "accountEpoch", "freshStartDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "autoTierScale", "dailyShield", "floorRecovery", "nightlyScaleDown", "silverCaution65", "holidayPause", "soundChime"]) {
+      for (const k of ["mode", "boPlan", "boBalanceOffset", "accountEpoch", "freshStartDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "autoTierScale", "dailyShield", "floorRecovery", "nightlyScaleDown", "silverCaution65", "holidayPause", "earningsGuard", "rule4OppDir", "soundChime"]) {
         if (remoteState[k] !== undefined && state[k] !== remoteState[k]) {
           state[k] = remoteState[k];
           changed = true;
@@ -4413,6 +4486,8 @@
       if ($("dailyShieldChk")) $("dailyShieldChk").checked = state.dailyShield !== false;
       if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
       if ($("holidayPauseChk")) $("holidayPauseChk").checked = state.holidayPause !== false;
+      if ($("earningsGuardChk")) $("earningsGuardChk").checked = state.earningsGuard !== false;
+      if ($("rule4OppDirChk")) $("rule4OppDirChk").checked = Boolean(state.rule4OppDir);
       updateSoundBtnUi();
       renderAll();
     }
@@ -4460,7 +4535,9 @@
       cloudHasRemote = true;
       const rJson = rows[0].state_json;
       const merged = mergeRemoteState(rJson);
-      if (Number(state.accountEpoch || 0) > Number(rJson.accountEpoch || 0) || Number(state.updatedAt || 0) > Number(rJson.updatedAt || 0)) {
+      const localCalTs = Date.parse(getActiveEarningsCalendar()?.updatedAt || "") || 0;
+      const remoteCalTs = Date.parse(rJson.cloudEarningsCalendar?.updatedAt || "") || 0;
+      if (Number(state.accountEpoch || 0) > Number(rJson.accountEpoch || 0) || Number(state.updatedAt || 0) > Number(rJson.updatedAt || 0) || localCalTs > remoteCalTs) {
         await pushCloudState();
       }
       updateCloudUi(`Synced ✓ (${Engine.vancouverParts(Date.now()).label} PT)${merged ? " · Updated from cloud" : ""}`);
@@ -4478,6 +4555,16 @@
     if (!sess.user?.id) return false;
     try {
       if (!state.updatedAt) state.updatedAt = Date.now();
+      const activeCal = getActiveEarningsCalendar();
+      const activeCalTs = Date.parse(activeCal?.updatedAt || "") || 0;
+      const storedCalTs = Date.parse(state.cloudEarningsCalendar?.updatedAt || "") || 0;
+      if (activeCal && Array.isArray(activeCal.events) && activeCalTs > storedCalTs) {
+        state.cloudEarningsCalendar = {
+          updatedAt: activeCal.updatedAt,
+          source: activeCal.source || "api.nasdaq.com",
+          events: activeCal.events,
+        };
+      }
       const res = await fetch(`${cfg.url}/rest/v1/journal_state?on_conflict=user_id`, {
         method: "POST",
         headers: {
@@ -4582,7 +4669,7 @@
   const pairedFromUrl = consumePairingHash();
   try {
     const cachedRadar = JSON.parse(localStorage.getItem(LIVE_RADAR_STORAGE_KEY) || "null");
-    if (cachedRadar && Array.isArray(cachedRadar.markets) && cachedRadar.markets.length && Date.now() - Number(cachedRadar.updatedAt || 0) < 15 * 60_000) {
+    if (cachedRadar && Array.isArray(cachedRadar.markets) && cachedRadar.markets.length && Date.now() - Number(cachedRadar.updatedAt || 0) < 12 * 3600_000) {
       liveRadarCache = cachedRadar.markets;
     }
   } catch (_) {}

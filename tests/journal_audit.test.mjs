@@ -1315,3 +1315,78 @@ test("v35 Option A #4: Pine v6 Rotator parity, data/earnings_calendar.js complet
   const syms = new Set(["TSLA", "INTC", "GOOGL", "NBIS", "NVDA", "CRWV", "MU"]);
   for (const s of syms) assert.match(calRaw, new RegExp(`"${s}"`));
 });
+
+test("v35.1 adds 2027 FOMC early-exit warnings, cloud earnings calendar sync, and instant live-radar lineup redraw", async () => {
+  const snap = { syncedAt: "2027-01-05T00:00:00Z", accountEpoch: 20270101, plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
+  const openSilver = {
+    id: "auto_SILVER_20270316", auto: true, decision: "ENTERED", mode: "LIVE", market: "SILVER", direction: "LONG",
+    timePt: "2027-03-16 18:15", dateKey: 20270316, entry: 42.0, fill: 42.0, stop: 41.0, target: 44.5, tpR: 2.5, emaAgree: 3, outcome: "OPEN",
+  };
+  const app = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, accountEpoch: 20270101, freshStartDateKey: 20270103,
+    updatedAt: Date.now() + 999999,
+    trades: [openSilver],
+  }, snap);
+
+  // 1) 2027 FOMC Warning Banner & Pill (EDT 11:00 AM PT -> close 10:45 AM PT; EST Jan 27 12:00 PM PT -> 11:45 AM PT; normal day -> no Fed pill)
+  app.ctx.__renderEarningsAlertBannerForTest(Date.parse("2027-03-17T17:40:00Z")); // 10:40 AM PT (UTC-7)
+  const eb = app.elements.get("earningsAlertBanner");
+  assert.equal(eb.hidden, false);
+  assert.equal(eb.classList.contains("urgent"), true);
+  assert.match(eb.innerHTML, /FED RATE DECISION TODAY \(11:00 AM PT\)/);
+  assert.match(eb.innerHTML, /10:45 AM PT/);
+
+  app.ctx.__renderEarningsAlertBannerForTest(Date.parse("2027-01-27T18:00:00Z")); // 11:00 AM PT (UTC-7)
+  assert.match(eb.innerHTML, /FED RATE DECISION TODAY \(12:00 PM PT\)/);
+  assert.match(eb.innerHTML, /11:45 AM PT/);
+
+  app.ctx.__renderTonightLineupStripForTest(Date.parse("2027-03-16T18:00:00Z"));
+  assert.match(app.elements.get("tonightLineupStrip").innerHTML, /Fed 11am PT/);
+  app.ctx.__renderTonightLineupStripForTest(Date.parse("2027-01-26T18:00:00Z"));
+  assert.match(app.elements.get("tonightLineupStrip").innerHTML, /Fed 12pm PT/);
+  app.ctx.__renderTonightLineupStripForTest(Date.parse("2027-01-05T18:00:00Z"));
+  assert.equal(/Fed \d+pm|Fed \d+am/.test(app.elements.get("tonightLineupStrip").innerHTML), false);
+
+  // 2) Phone Cloud Sync merges newer cloudEarningsCalendar even if remoteState wall-clock updatedAt is older
+  const merged = app.ctx.__mergeRemoteStateForTest({
+    accountEpoch: 20270101,
+    updatedAt: 100,
+    cloudEarningsCalendar: {
+      updatedAt: "2027-01-25T18:00:00Z",
+      source: "api.nasdaq.com",
+      events: [{ sym: "INTC", startDk: 20270128, endDk: 20270128, timing: "BMO", timingConfirmed: true, estimatedWindow: false }],
+    },
+    trades: [],
+  });
+  assert.equal(merged, true);
+  assert.equal(app.getState().cloudEarningsCalendar.updatedAt, "2027-01-25T18:00:00Z");
+  const guardIntc = app.ctx.__getStockEarningsGuardForTest("INTC", 20270127);
+  assert.equal(guardIntc.allowed, false);
+  assert.equal(guardIntc.badge, "PRE-EARNINGS SKIP");
+
+  // 3) refreshHeaterRadarLive immediately redraws #tonightLineupStrip & #earningsAlertBanner without waiting 60s
+  // Build 11 winning Asian FVG sessions for GOLD so GOLD jumps to +20R and promotes into #4 Wildcard / #1 Metal
+  const synBars = [];
+  const MIN15 = 15 * 60_000;
+  for (let day = 0; day < 11; day++) {
+    const t1700 = Date.parse("2026-12-01T00:00:00Z") + day * 86400_000; // 17:00 PT (UTC-7)
+    for (let k = -20; k < 0; k++) synBars.push({ t: t1700 + k * MIN15, o: 4000, h: 4001, l: 3999, c: 4000, v: 10 });
+    synBars.push({ t: t1700 + 0 * MIN15, o: 4000, h: 4001, l: 3999.5, c: 4000, v: 10 }); // 17:00
+    synBars.push({ t: t1700 + 1 * MIN15, o: 4000, h: 4001, l: 3998,   c: 4000.5, v: 10 }); // 17:15
+    synBars.push({ t: t1700 + 2 * MIN15, o: 4000.5, h: 4005, l: 4000.5, c: 4004.5, v: 10 }); // 17:30 displaces
+    synBars.push({ t: t1700 + 3 * MIN15, o: 4004.5, h: 4006, l: 4002.5, c: 4005, v: 10 }); // 17:45 FVG C3 long (stop 3998 -> ~7 pts)
+    synBars.push({ t: t1700 + 4 * MIN15, o: 4005, h: 4030, l: 4004, c: 4028, v: 10 }); // hits 2.5R+ TP cleanly
+  }
+  app.ctx.fetch = async (url, opts) => {
+    const body = String(opts?.body || "");
+    if (body.includes('"xyz:GOLD"')) {
+      return { ok: true, status: 200, json: async () => synBars };
+    }
+    return { ok: false, status: 503, json: async () => [] };
+  };
+  app.elements.get("tonightLineupStrip").innerHTML = "";
+  await app.ctx.__refreshHeaterRadarLiveForTest();
+  const redrawn = app.elements.get("tonightLineupStrip").innerHTML;
+  assert.match(redrawn, /Tonight's Top-4:/);
+  assert.match(redrawn, /GOLD/);
+});
