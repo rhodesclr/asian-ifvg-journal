@@ -19,9 +19,9 @@
     GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   waitCandles: 1, stopCandle: "further_1715_c1", stopBufferAtr: 0.0, useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "Heater Metal · Wait 1 · Further(17:15, C1) SL · Stretch (min 1.2 ATR) · Hold" },
     NBIS:   { coin: "xyz:NBIS",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:NBISUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
     GOOGL:  { coin: "xyz:GOOGL",  maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:GOOGLUSDC.P",  waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
-    SNDK:   { coin: "xyz:SNDK",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SNDKUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
+    SNDK:   { coin: "xyz:SNDK",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SNDKUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Benched (corrupt Oct/Nov feed jumps)" },
     MU:     { coin: "xyz:MU",     maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:MUUSDC.P",     waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
-    SKHY:   { coin: "xyz:SKHY",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SKHYUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
+    SKHY:   { coin: "xyz:SKHY",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SKHYUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Benched (corrupt Oct/Dec contract jumps)" },
     TSLA:   { coin: "xyz:TSLA",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:TSLAUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
     NVDA:   { coin: "xyz:NVDA",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:NVDAUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
     ETH:    { coin: "ETH",        maxLev: 20, maxNotional: 500000, tv: "BYBIT:ETHUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
@@ -50,7 +50,7 @@
     RENDER: { coin: "RENDER",     maxLev: 10, maxNotional: 250000, tv: "BYBIT:RENDERUSDT.P",   isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
     TAO:    { coin: "TAO",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:TAOUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
   };
-  const EXCLUDED_BREAKOUT_MARKETS = new Set();
+  const EXCLUDED_BREAKOUT_MARKETS = new Set(["SKHY", "SNDK"]);
   const ACTIVE_MARKETS = ["SILVER", "INTC", "CRWV", "NBIS"];
   const POOL_MARKETS = Object.keys(MARKET_LIMITS).filter((k) => !EXCLUDED_BREAKOUT_MARKETS.has(k));
   const POOL_SET = new Set(POOL_MARKETS);
@@ -566,6 +566,14 @@
       return tc !== 0 ? tc : String(a.market || "").localeCompare(String(b.market || ""));
     });
 
+    const priorOpenSymbols = new Set();
+    for (const t of state.trades) {
+      const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
+      if (dec === "ENTERED" && t.outcome === "OPEN" && t.actualNetDollars == null && Number(t.dateKey) < dkNum && t.mode === state.mode) {
+        priorOpenSymbols.add(t.market);
+      }
+    }
+
     const priorOpenMetal = state.trades.find((t) => {
       const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
       return dec === "ENTERED" && t.outcome === "OPEN" && t.actualNetDollars == null && Number(t.dateKey) < dkNum && getMarketCategory(t.market) === "metal" && t.mode === state.mode;
@@ -605,6 +613,13 @@
           slotType: "BLOCKED",
           badge: "3+1 CAP",
           reason: "Max 4 trades/night reached",
+        });
+      } else if (priorOpenSymbols.has(t.market)) {
+        decisions.set(t.id, {
+          allowed: false,
+          slotType: "BLOCKED",
+          badge: "OPEN RUNNER",
+          reason: `${t.market} 48h runner still open (Breakout 1-way netting — wait for exit)`,
         });
       } else if (cat === "metal" && priorOpenMetal && priorOpenMetal.market !== t.market) {
         decisions.set(t.id, {
@@ -2800,7 +2815,18 @@
   }
 
   function classifyHeater(m) {
-    if (m.excludedFtmo || EXCLUDED_BREAKOUT_MARKETS.has(m.sym)) {
+    if (EXCLUDED_BREAKOUT_MARKETS.has(m.sym)) {
+      return {
+        tier: "NO_EDGE",
+        order: 6,
+        cls: "heat-gray",
+        dot: "⚪",
+        label: "BENCHED (DATA)",
+        action: "Excluded from active pool until clean feed history",
+        reason: "Historical contract price jump in cache — benched for safety",
+      };
+    }
+    if (m.excludedFtmo) {
       return {
         tier: "NO_EDGE",
         order: 6,
@@ -2902,9 +2928,18 @@
       };
     }
 
-    const proven = Number(m.yearAvgR || 0) >= 0.15 && Number(m.yearTrades || 0) >= 25;
-
-    if (!proven) {
+    if (!POOL_SET.has(m.sym)) {
+      if (EXCLUDED_BREAKOUT_MARKETS.has(m.sym)) {
+        return {
+          tier: "NO_EDGE",
+          order: 5,
+          cls: "heat-gray",
+          dot: "⚪",
+          label: "BENCHED (DATA)",
+          action: "Excluded from active pool until clean feed history",
+          reason: "Historical contract price jump in cache — benched for safety",
+        };
+      }
       if (l10 >= 4.0 || l30 >= 6.0) {
         return {
           tier: "TRAP",
@@ -2922,7 +2957,7 @@
         cls: "heat-gray",
         dot: "⚪",
         label: "NO EDGE",
-        action: "Ignore · Weak full-year baseline",
+        action: "Ignore · Outside 34-market pool",
         reason: `Full year ${fmtSignedR(m.yearAvgR)}/trade`,
       };
     }
@@ -2942,9 +2977,8 @@
 
     const coolReasons = [];
     if (l5 <= -2.5) coolReasons.push(`Last 5 at ${fmtSignedR(l5)} (${m.last5Wins}/5 wins)`);
-    if (ls >= 3 && vr < 0.85) coolReasons.push(`${ls} losses + shrinking candles (${vr.toFixed(2)}x)`);
+    if (ls >= 3) coolReasons.push(`${ls} straight losses (cooling bench until win)`);
     if (l10 < 0) coolReasons.push(`Last 10 slipped negative (${fmtSignedR(l10)})`);
-    if (ls === 4) coolReasons.push("4 straight losses (1 away from bench)");
     if (coolReasons.length > 0) {
       return {
         tier: "COOLING",
@@ -3029,7 +3063,7 @@
         const score = eligible ? domR : domR - 100.0;
         return { ...m, status: st, domDir, domR, eligible, rotScore: score };
       }
-      const eligible = st.tier !== "COLD" && st.tier !== "COOLING" && l10 >= 0 && l5 > -2.5 && ls < 4 && (m.isCore || l10 >= 4.0);
+      const eligible = st.tier !== "COLD" && st.tier !== "COOLING" && st.tier !== "NO_EDGE" && st.tier !== "TRAP" && l10 >= 0 && l5 > -2.5 && ls < 3 && (m.isCore || l10 >= 4.0);
       const score = eligible ? l10 + (m.isCore ? 1.5 : 0.0) : l10 - 100.0;
       return { ...m, status: st, eligible, rotScore: score };
     });

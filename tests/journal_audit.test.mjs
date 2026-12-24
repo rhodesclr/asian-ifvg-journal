@@ -429,7 +429,7 @@ test("Repo contains zero hardcoded Supabase keys and includes mobile PWA manifes
   assert.match(html, /rel="manifest" href="manifest\.webmanifest"/);
   assert.equal(fs.existsSync(path.join(ROOT, "manifest.webmanifest")), true);
 
-  const trackedCandidates = ["index.html", "app.js", "engine.js", "engine.mjs", "styles.css", "manifest.webmanifest", "data/breakout_account.js", "scripts/sync_latest_candles.mjs", "scripts/build_heater_radar.mjs", "scripts/run_v26_complete_audit_mc.mjs", "scripts/run_v27_complete_audit_suite.mjs"];
+  const trackedCandidates = ["index.html", "app.js", "engine.js", "engine.mjs", "styles.css", "manifest.webmanifest", "data/breakout_account.js", "scripts/sync_latest_candles.mjs", "scripts/build_heater_radar.mjs", "scripts/run_v26_complete_audit_mc.mjs", "scripts/run_v27_complete_audit_suite.mjs", "scripts/run_v28_complete_audit_suite.mjs"];
   for (const rel of trackedCandidates) {
     const raw = fs.readFileSync(path.join(ROOT, rel), "utf8");
     assert.equal(/sb_publishable_|sb_secret_|eyJhbGciOiJIUzI1Ni/.test(raw), false, `Found hardcoded key in ${rel}`);
@@ -743,4 +743,42 @@ test("v27 enforces unforced <4 Top-4 roster and strict 1-metal-at-once (never Si
   const priorMap = priorApp.ctx.__evaluateNightly3Plus1ForTest(20270105);
   assert.equal(priorMap.get("tonight_sil").allowed, false);
   assert.equal(priorMap.get("tonight_sil").badge, "1 METAL CAP");
+});
+
+test("v28 excludes SKHY/SNDK, enforces ls>=3 cooling parity, and blocks same-symbol 48h overlap", () => {
+  const classicSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
+
+  // 1) Even if SKHY and SNDK show +12R, excluded markets are labeled BENCHED (DATA) and never enter Top-4
+  const appBenched = loadAppWithPreState({ mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: false }, classicSnap);
+  appBenched.ctx.HEATER_RADAR_DATA.markets = appBenched.ctx.HEATER_RADAR_DATA.markets.map((m) => {
+    if (m.sym === "SKHY" || m.sym === "SNDK") return { ...m, last10R: 12.0, last5R: 8.0, lossStreak: 0 };
+    if (m.sym === "NBIS") return { ...m, last10R: 3.0, last5R: 4.0, lossStreak: 3, volRatio: 1.4 }; // 3 losses on HIGH vol -> must STILL be COOLING!
+    return m;
+  });
+  appBenched.ctx.document.getElementById("radarGroupFilter").dispatch("change");
+  const coreHtml = appBenched.elements.get("heaterCoreGrid").innerHTML;
+  const tblHtmlRel = appBenched.elements.get("heaterTableBody").innerHTML;
+  assert.equal(/SKHY|SNDK/.test(coreHtml), false);
+  assert.equal(/NBIS/.test(coreHtml), false);
+  assert.match(tblHtmlRel, /COOLING OFF[\s\S]{0,400}NBIS/);
+  appBenched.elements.get("radarTierFilter").value = "ALL";
+  appBenched.ctx.document.getElementById("radarTierFilter").dispatch("change");
+  const tblHtmlAll = appBenched.elements.get("heaterTableBody").innerHTML;
+  assert.match(tblHtmlAll, /BENCHED \(DATA\)[\s\S]{0,400}(?:SKHY|SNDK)/);
+
+  // 2) Prior OPEN INTC runner from 2027-01-04 blocks a second INTC trade on 2027-01-05 (Breakout 1-way netting)
+  const mk = (id, market, timePt, dk, decision = "PENDING", outcome = "OPEN") => ({
+    id, auto: true, decision, mode: "LIVE", market, direction: "LONG",
+    timePt, dateKey: dk, entry: 50, fill: 50, stop: 49, target: 52, tpR: 2, emaAgree: 3, outcome,
+  });
+  const overlapApp = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: false,
+    trades: [
+      mk("prev_intc", "INTC", "2027-01-04 18:15", 20270104, "ENTERED", "OPEN"),
+      mk("tonight_intc", "INTC", "2027-01-05 18:15", 20270105, "PENDING", "OPEN"),
+    ],
+  }, classicSnap);
+  const ovMap = overlapApp.ctx.__evaluateNightly3Plus1ForTest(20270105);
+  assert.equal(ovMap.get("tonight_intc").allowed, false);
+  assert.equal(ovMap.get("tonight_intc").badge, "OPEN RUNNER");
 });
