@@ -1,0 +1,58 @@
+=== SECTION 0: CLEAN DATA HYGIENE & v29 PARITY CHECKS (KEPT_34, SKHY/SNDK EXCLUDED) ===
+34-Mkt Hygiene: jumps>25%=0, badOHLC=0 | Overlap check: sameSymbolStillOpen=0 (oppDir=0), twoMetalConcurrent=17 | GapThroughStop=0/203 (extra=0.00R)
+v29 Full 2026 Pool Summary: {"trades":371,"winPct":43.7,"netR":127.2,"avgR":0.343,"maxDD":-10.8}
+
+=== SECTION 1: BLIND OOS FOR MARKET, CORE & PRESET SELECTION (4-PRESET MENU & GLOBAL PARAMS FIXED ON 2026) ===
+1A. Split OOS Fit <=Jul 31 Core: Metals=[GOLD,SILVER] Stock=[INTC] | Pool: GOLD(metal_48h:+48.0R), INTC(runner_1700:+29.2R), SILVER(metal_11am:+23.8R), CRWV(std_stock:+9.0R), NBIS(runner_1700:+3.3R)
+1A. Split OOS Blind Test (Aug-Dec):           {"trades":167,"winPct":45.5,"netR":76.2,"avgR":0.456,"maxDD":-8.8}
+    Compare v29 Aug-Dec:                       {"trades":172,"winPct":44.2,"netR":67.1,"avgR":0.39,"maxDD":-8.8}
+1B. Rolling Monthly Blind OOS (Jun-Dec 2026):  {"trades":237,"winPct":43.9,"netR":86.7,"avgR":0.366,"maxDD":-8.8}
+    Compare v29 Jun-Dec:                       {"trades":242,"winPct":43.4,"netR":82.4,"avgR":0.34,"maxDD":-9.9}
+1C. No-Hindsight Neutral Split (Aug-Dec):      {"trades":139,"winPct":44.6,"netR":39.6,"avgR":0.285,"maxDD":-10.5}
+1C. No-Hindsight Neutral Rolling (Jun-Dec):    {"trades":177,"winPct":40.7,"netR":26.6,"avgR":0.15,"maxDD":-14.1}
+
+=== SECTION 2: STAGGERED-START IN-SAMPLE REPLAY (92 OVERLAPPING STARTS — NOT AN OOS WALK-FORWARD) ===
+v29 34-Mkt Replay (0.45%):             {"trades":371,"winPct":43.7,"netR":127.2,"avgR":0.343,"maxDD":-10.8,"starts":92,"pass":92,"blownD":0,"blownS":0,"openEnd":0,"floatDailyTouch":0,"medDays":63}
+v29 34-Mkt Replay (0.75%):             {"trades":371,"winPct":43.7,"netR":127.2,"avgR":0.343,"maxDD":-10.8,"starts":92,"pass":92,"blownD":0,"blownS":0,"openEnd":0,"floatDailyTouch":0,"medDays":35}
+v29 45-Mkt Unfiltered (0.45%):         {"trades":400,"winPct":41.8,"netR":114.3,"avgR":0.286,"maxDD":-12,"starts":92,"pass":92,"blownD":0,"blownS":0,"openEnd":0,"floatDailyTouch":0,"medDays":53}
+v29 45-Mkt Rolling-Past(0.45%):        {"trades":362,"winPct":43.1,"netR":117.3,"avgR":0.324,"maxDD":-10.8,"starts":92,"pass":92,"blownD":0,"blownS":0,"openEnd":0,"floatDailyTouch":0,"medDays":66}
+
+=== SECTION 3: DST-SAFE DYNAMIC-HEATER + TRUE 00:30 UTC EXIT BOOTSTRAP (5,000 TRIALS) ===
+v29 Dynamic 0.45% (0% decay):          {"trials":5000,"passPct":"95.82","nonPassPct":"4.18","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"4.18","medDays":63}
+v29 Dynamic 0.45% (-20% decay):        {"trials":5000,"passPct":"72.84","nonPassPct":"27.16","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"27.16","medDays":110}
+v29 Dynamic 0.75% (0% decay):          {"trials":5000,"passPct":"89.10","nonPassPct":"10.90","dailyBlownPct":"0.14","staticBlownPct":"0.00","stalledPct":"10.76","medDays":33}
+v29 Dynamic 0.75% (-20% decay):        {"trials":5000,"passPct":"65.20","nonPassPct":"34.80","dailyBlownPct":"0.22","staticBlownPct":"0.00","stalledPct":"34.58","medDays":48}
+
+=== SECTION 4A: IN-SAMPLE 10,000-TRIAL WIN-RATE & WINNER-SIZE DECAY MATRIX (NON-PASS = BLOWN + STALLED) ===
+v29 0.45% Baseline (0% dec, 0pt WR):   {"trades":371,"effWrPct":"43.7","passPct":"99.79","nonPassPct":"0.21","blownPct":"0.00","stalledPct":"0.21","dailyPct":"0.00","medDays":60,"notionalClipPct":"0.00"}
+v29 0.45% (-20% Winner Size):          {"trades":371,"effWrPct":"43.7","passPct":"91.20","nonPassPct":"8.80","blownPct":"0.00","stalledPct":"8.80","dailyPct":"0.00","medDays":118,"notionalClipPct":"0.00"}
+v29 0.45% (-4pt Win Rate -> 39.7%):    {"trades":371,"effWrPct":"39.7","passPct":"94.33","nonPassPct":"5.67","blownPct":"0.00","stalledPct":"5.67","dailyPct":"0.00","medDays":85,"notionalClipPct":"0.00"}
+v29 0.45% (-6pt Win Rate -> 37.7%):    {"trades":371,"effWrPct":"37.7","passPct":"81.61","nonPassPct":"18.39","blownPct":"0.00","stalledPct":"18.39","dailyPct":"0.00","medDays":105,"notionalClipPct":"0.00"}
+v29 0.75% Baseline (0% dec, 0pt WR):   {"trades":371,"effWrPct":"43.7","passPct":"98.45","nonPassPct":"1.55","blownPct":"0.00","stalledPct":"1.55","dailyPct":"0.00","medDays":33,"notionalClipPct":"0.00"}
+v29 0.75% (-20% Winner Size):          {"trades":371,"effWrPct":"43.7","passPct":"84.29","nonPassPct":"15.71","blownPct":"0.00","stalledPct":"15.71","dailyPct":"0.00","medDays":55,"notionalClipPct":"0.00"}
+v29 0.75% (-30% Winner Size):          {"trades":371,"effWrPct":"43.7","passPct":"59.15","nonPassPct":"40.85","blownPct":"0.00","stalledPct":"40.85","dailyPct":"0.00","medDays":71,"notionalClipPct":"0.00"}
+v29 0.75% (-4pt Win Rate -> 39.7%):    {"trades":371,"effWrPct":"39.7","passPct":"85.88","nonPassPct":"14.12","blownPct":"0.00","stalledPct":"14.12","dailyPct":"0.00","medDays":43,"notionalClipPct":"0.00"}
+v29 0.75% (-6pt Win Rate -> 37.7%):    {"trades":371,"effWrPct":"37.7","passPct":"73.33","nonPassPct":"26.67","blownPct":"0.00","stalledPct":"26.67","dailyPct":"0.00","medDays":47,"notionalClipPct":"0.00"}
+v29 $100k 0.75% (Notional Clipping):   {"trades":371,"effWrPct":"43.7","passPct":"97.92","nonPassPct":"2.08","blownPct":"0.00","stalledPct":"2.08","dailyPct":"0.00","medDays":36,"notionalClipPct":"10.72"}
+v29 Untuned Uniform (0.75%):           {"trades":299,"effWrPct":"41.5","passPct":"18.41","nonPassPct":"81.59","blownPct":"0.00","stalledPct":"81.59","dailyPct":"0.00","medDays":78,"notionalClipPct":"1.17"}
+
+=== SECTION 4B: OUT-OF-SAMPLE MONTE CARLO PASS-RATE MATRIX (10,000 TRIALS ON STRICT OOS WEEKS) ===
+OOS 1B Rolling (Jun-Dec) 0.45%:        {"trades":237,"effWrPct":"43.9","passPct":"99.22","nonPassPct":"0.78","blownPct":"0.00","stalledPct":"0.78","dailyPct":"0.00","medDays":53,"notionalClipPct":"0.00"}
+OOS 1B Rolling (Jun-Dec) 0.75%:        {"trades":237,"effWrPct":"43.9","passPct":"97.54","nonPassPct":"2.46","blownPct":"0.00","stalledPct":"2.46","dailyPct":"0.00","medDays":30,"notionalClipPct":"0.00"}
+OOS 1B Rolling 0.75% (-20% Winners):   {"trades":237,"effWrPct":"43.9","passPct":"82.16","nonPassPct":"17.84","blownPct":"0.00","stalledPct":"17.84","dailyPct":"0.00","medDays":52,"notionalClipPct":"0.00"}
+OOS 1C Neutral Split (Aug-Dec) 0.45%:  {"trades":139,"effWrPct":"44.6","passPct":"88.06","nonPassPct":"11.94","blownPct":"0.00","stalledPct":"11.94","dailyPct":"0.00","medDays":90,"notionalClipPct":"0.00"}
+OOS 1C Neutral Split (Aug-Dec) 0.75%:  {"trades":139,"effWrPct":"44.6","passPct":"85.63","nonPassPct":"14.37","blownPct":"0.00","stalledPct":"14.37","dailyPct":"0.00","medDays":48,"notionalClipPct":"0.61"}
+OOS 1C Neutral Roll (Jun-Dec) 0.45%:   {"trades":177,"effWrPct":"40.7","passPct":"56.08","nonPassPct":"43.92","blownPct":"0.00","stalledPct":"43.92","dailyPct":"0.00","medDays":121,"notionalClipPct":"0.00"}
+OOS 1C Neutral Roll (Jun-Dec) 0.75%:   {"trades":177,"effWrPct":"40.7","passPct":"57.21","nonPassPct":"42.79","blownPct":"0.00","stalledPct":"42.79","dailyPct":"0.00","medDays":53,"notionalClipPct":"0.36"}
+
+=== SECTION 5: EXECUTION TIMING SPECTRUM & 2/3-EMA TP CAP TEST ===
+Exact Close (+half-spread):            {"trades":371,"winPct":43.7,"netR":127.2,"avgR":0.343,"maxDD":-10.8}
+Symmetric Human Jitter (upper bound):  {"trades":375,"winPct":44.5,"netR":134.5,"avgR":0.359,"maxDD":-14.2}
+100%-Adverse 1-Bar Chase (downside):   {"trades":333,"winPct":44.1,"netR":82,"avgR":0.246,"maxDD":-11.4}
+2/3-EMA Unaligned TP Cap (9 clean non-crypto markets, 125 in-path setups): Normal=19.37R vs CapAtEMA=-8.89R (REJECTED)
+
+=== SECTION 6: FULL 3-YEAR (2024-2026) AUDIT STREAM ===
+  Year 2024    : {"trades":104,"winPct":31.7,"netR":-8,"avgR":-0.076,"maxDD":-15.4}
+  Year 2025    : {"trades":155,"winPct":34.2,"netR":1.1,"avgR":0.007,"maxDD":-28.2}
+  Year 2026    : {"trades":371,"winPct":43.7,"netR":127.2,"avgR":0.343,"maxDD":-10.8}
+  Year ALL_3YR : {"trades":630,"winPct":39.4,"netR":120.4,"avgR":0.191,"maxDD":-28.2}

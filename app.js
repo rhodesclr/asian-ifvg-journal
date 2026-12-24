@@ -14,9 +14,9 @@
   const CRYPTO_HEATER_RULE = "Crypto Heater · One-Way +5..8.5R + 3/3 EMA50 · Closer(17:00, C1) >=0.6 ATR · Stretch · 11:00 a.m. Exit";
   const MARKET_LIMITS = {
     INTC:   { coin: "xyz:INTC",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P",   waitCandles: 0, stopCandle: "1700_c1_min06",        stopBufferAtr: 0.0,  useStretch: true,  minStopAtr: 0.0, cutoff: null, ruleLabel: "17:00 SL (C1 if <0.6 ATR) · Stretch 2.0-3.5R · Hold" },
-    CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: false, minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Flat 2.0R · 11:00 a.m. Exit" },
+    CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: false, minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Flat 2.0R · 11:00 a.m. Exit" },
     SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "closer_1700_c1",       stopBufferAtr: 0.0,  useStretch: true,  minStopAtr: 1.2, cutoff: 11,   ruleLabel: "Wait 1 · Closer(17:00, FVG C1) SL · Stretch (min 1.2 ATR) · 11:00 a.m. Exit" },
-    GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   waitCandles: 1, stopCandle: "further_1715_c1", stopBufferAtr: 0.0, useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "Heater Metal · Wait 1 · Further(17:15, C1) SL · Stretch (min 1.2 ATR) · Hold" },
+    GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   waitCandles: 1, stopCandle: "further_1715_c1", stopBufferAtr: 0.0, useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "Core Metal · Wait 1 · Further(17:15, C1) SL · Stretch (min 1.2 ATR) · Hold" },
     NBIS:   { coin: "xyz:NBIS",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:NBISUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
     GOOGL:  { coin: "xyz:GOOGL",  maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:GOOGLUSDC.P",  waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
     SNDK:   { coin: "xyz:SNDK",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SNDKUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Benched (corrupt Oct/Nov feed jumps)" },
@@ -51,7 +51,7 @@
     TAO:    { coin: "TAO",        maxLev: 10, maxNotional: 250000, tv: "BYBIT:TAOUSDT.P",      isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0.0, cutoff: 11, ruleLabel: CRYPTO_HEATER_RULE },
   };
   const EXCLUDED_BREAKOUT_MARKETS = new Set(["SKHY", "SNDK"]);
-  const ACTIVE_MARKETS = ["SILVER", "INTC", "CRWV", "NBIS"];
+  const ACTIVE_MARKETS = ["SILVER", "INTC", "GOLD"];
   const POOL_MARKETS = Object.keys(MARKET_LIMITS).filter((k) => !EXCLUDED_BREAKOUT_MARKETS.has(k));
   const POOL_SET = new Set(POOL_MARKETS);
 
@@ -574,11 +574,6 @@
       }
     }
 
-    const priorOpenMetal = state.trades.find((t) => {
-      const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
-      return dec === "ENTERED" && t.outcome === "OPEN" && t.actualNetDollars == null && Number(t.dateKey) < dkNum && getMarketCategory(t.market) === "metal" && t.mode === state.mode;
-    });
-
     const catCnt = { metal: 0, stock: 0, crypto: 0 };
     let wildUsed = false;
     let takenCnt = 0;
@@ -621,20 +616,6 @@
           badge: "OPEN RUNNER",
           reason: `${t.market} 48h runner still open (Breakout 1-way netting — wait for exit)`,
         });
-      } else if (cat === "metal" && priorOpenMetal && priorOpenMetal.market !== t.market) {
-        decisions.set(t.id, {
-          allowed: false,
-          slotType: "BLOCKED",
-          badge: "1 METAL CAP",
-          reason: `${priorOpenMetal.market} still open — max 1 metal at once`,
-        });
-      } else if (cat === "metal" && catCnt.metal >= 1) {
-        decisions.set(t.id, {
-          allowed: false,
-          slotType: "BLOCKED",
-          badge: "1 METAL CAP",
-          reason: "Max 1 metal at once (Gold/Silver never held together)",
-        });
       } else if (catCnt[cat] === 0) {
         catCnt[cat]++;
         takenCnt++;
@@ -644,7 +625,7 @@
           badge: `1 ${cat.toUpperCase()}`,
           reason: "",
         });
-      } else if (st.wildcardUnlocked && !wildUsed && cat !== "metal") {
+      } else if (st.wildcardUnlocked && !wildUsed) {
         catCnt[cat]++;
         wildUsed = true;
         takenCnt++;
@@ -3054,30 +3035,57 @@
 
     const scored = pool.map((m) => {
       const st = classifyHeater(m);
+      const cat = getMarketCategory(m.sym);
       const l10 = Number(m.last10R || 0);
       const l5 = Number(m.last5R || 0);
       const ls = Number(m.lossStreak || 0);
       if (m.group === "crypto") {
         const { domDir, domR } = getCryptoDirStats(m);
-        const eligible = st.tier === "HEATER" && domDir !== null && domR <= 8.5 && l10 >= 0 && l5 > -2.5 && ls < 3;
-        const score = eligible ? domR : domR - 100.0;
-        return { ...m, status: st, domDir, domR, eligible, rotScore: score };
+        const isHeater = st.tier === "HEATER" && domDir !== null && domR <= 8.5 && l10 >= 0 && l5 > -2.5 && ls < 3;
+        const primaryScore = isHeater ? domR : domR - 100.0;
+        return { ...m, cat, status: st, domDir, domR, isHeater, eligible: isHeater, primaryScore, heaterScore: domR, rotScore: primaryScore };
       }
-      const eligible = st.tier !== "COLD" && st.tier !== "COOLING" && st.tier !== "NO_EDGE" && st.tier !== "TRAP" && l10 >= 0 && l5 > -2.5 && ls < 3 && (m.isCore || l10 >= 4.0);
-      const score = eligible ? l10 + (m.isCore ? 1.5 : 0.0) : l10 - 100.0;
-      return { ...m, status: st, eligible, rotScore: score };
+      const healthy = st.tier !== "COLD" && st.tier !== "COOLING" && st.tier !== "NO_EDGE" && st.tier !== "TRAP" && l10 >= 0 && l5 > -2.5 && ls < 3;
+      const isHeater = healthy && l10 >= 4.0;
+      const eligible = healthy && (m.isCore || isHeater);
+      const bonus = (cat === "stock" && m.isCore) ? 1.5 : 0.0;
+      const primaryScore = eligible ? l10 + bonus : l10 - 100.0;
+      return { ...m, cat, status: st, isHeater, eligible, primaryScore, heaterScore: l10, rotScore: primaryScore };
     });
 
-    scored.sort((a, b) => b.rotScore - a.rotScore);
-    const slots = new Map();
-    const activeKeys = [];
-    for (const item of scored) {
-      if (item.eligible && activeKeys.length < 4) {
-        activeKeys.push(item.sym);
-        slots.set(item.sym, activeKeys.length);
+    const pickBest = (list, catName) => {
+      let best = null;
+      for (const x of list) {
+        if (x.cat === catName && x.eligible && (!best || x.primaryScore > best.primaryScore)) best = x;
+      }
+      return best;
+    };
+
+    const chosen = [
+      pickBest(scored, "metal"),
+      pickBest(scored, "stock"),
+      pickBest(scored, "crypto"),
+    ].filter(Boolean);
+    const chosenSet = new Set(chosen.map((x) => x.sym));
+
+    let bestWildcard = null;
+    for (const x of scored) {
+      if (!chosenSet.has(x.sym) && x.isHeater && (!bestWildcard || x.heaterScore > bestWildcard.heaterScore)) {
+        bestWildcard = x;
       }
     }
-    const onDeck = scored.find((x) => !slots.has(x.sym) && x.status.tier !== "COLD" && x.status.tier !== "NO_EDGE") || scored.find((x) => !slots.has(x.sym)) || null;
+    if (bestWildcard && chosen.length < 4) chosen.push(bestWildcard);
+
+    const slots = new Map();
+    const activeKeys = [];
+    for (const item of chosen) {
+      activeKeys.push(item.sym);
+      slots.set(item.sym, activeKeys.length);
+    }
+
+    scored.sort((a, b) => b.rotScore - a.rotScore);
+    const remSorted = [...scored].filter((x) => !slots.has(x.sym)).sort((a, b) => b.heaterScore - a.heaterScore);
+    const onDeck = remSorted.find((x) => x.status.tier !== "COLD" && x.status.tier !== "NO_EDGE" && x.status.tier !== "TRAP") || remSorted[0] || null;
     return { activeKeys: activeKeys.length ? activeKeys : [...ACTIVE_MARKETS], slots, onDeck, ranked: scored };
   }
 
@@ -3109,9 +3117,7 @@
       if (roster.onDeck) {
         const od = roster.onDeck;
         const weakActive = roster.activeKeys.map((k) => bySym.get(k)).filter(Boolean).slice(-1)[0];
-        const weakScore = weakActive
-          ? (weakActive.group === "crypto" ? getCryptoDirStats(weakActive).domR : Number(weakActive.last10R || 0) + (weakActive.isCore ? 1.5 : 0))
-          : 4.0;
+        const weakScore = weakActive ? Number(weakActive.heaterScore ?? weakActive.rotScore ?? 4.0) : 4.0;
         const needed = Math.max(4.0, weakScore).toFixed(1);
         const odScoreTxt = od.group === "crypto" ? `${getCryptoDirStats(od).domDir || "1-Way"} ${fmtSignedR(getCryptoDirStats(od).domR)}` : fmtSignedR(od.last10R);
         $("onDeckNote").innerHTML = `<strong>#5 On Deck:</strong> ${esc(od.sym)} (${odScoreTxt} last 10) · Needs ≥ <strong>+${needed}R</strong> to swap into Top 4${weakActive ? ` (ahead of #4 ${esc(weakActive.sym)})` : ""}.`;
