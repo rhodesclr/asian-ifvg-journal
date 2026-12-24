@@ -78,7 +78,9 @@ plotEma15    = input.bool(true, "Show EMA50 (15m)", group=grpDisplay)
 plotEma1h    = input.bool(true, "Show EMA50 (1h)",  group=grpDisplay)
 plotEma4h    = input.bool(true, "Show EMA50 (4h)",  group=grpDisplay)
 shadeSession = input.bool(true, "Shade session", group=grpDisplay)
-extendBars   = input.int(48, "Extend FVG box & lines (bars)", minval=1, maxval=500, group=grpDisplay)
+snapToExit   = input.bool(true, "End FVG box & SL/TP lines at trade exit", group=grpDisplay,
+     tooltip="Trims each past trade's FVG zone and Entry/Stop/Target lines right at the candle where SL, TP, morning cutoff, or 48h exit occurred, and marks the exact exit candle.")
+extendBars   = input.int(6, "Live open trade right padding (bars)", minval=1, maxval=500, group=grpDisplay)
 
 // ----------------------- Effective Per-Ticker Rules -------------------------
 string tkrUpper     = str.upper(syminfo.ticker)
@@ -210,6 +212,14 @@ type SignalDrawings
     label lblTarget
     label lblSignal
     label lblExit
+    bool  isOpen
+    int   dir
+    float entryPx
+    float stopPx
+    float targetPx
+    float tpR
+    int   openDate
+    int   openTime
 
 var array<SignalDrawings> drawings = array.new<SignalDrawings>()
 
@@ -304,37 +314,66 @@ if is15m and barstate.isconfirmed
                 cHistD.shift()
             bgOpen := false
 
-    if tradeOpen
-        bool hitS = openDir > 0 ? low <= openStop : high >= openStop
-        bool hitT = openDir > 0 ? high >= openTarget : low <= openTarget
-        if hitS or hitT
-            tradeOpen := false
-        else if effUseCutoff and ((closeDateKey > openDateKey and closeHour >= effCutoffHour) or (time_close - openSignalTime >= 86400000))
-            tradeOpen := false
-            float openRisk = math.abs(openEntry - openStop)
-            float curR = openRisk > 0 ? (openDir * (close - openEntry)) / openRisk : 0.0
-            string cutTag = (effCutoffHour < 12 ? str.tostring(effCutoffHour) + "AM" : (effCutoffHour == 12 ? "12PM" : str.tostring(effCutoffHour - 12) + "PM")) + " EXIT"
-            label lblEx = label.new(bar_index, close,
-                 cutTag + " (" + (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##") + "R)\n" + str.tostring(close, format.mintick),
-                 style=openDir > 0 ? label.style_label_down : label.style_label_up,
-                 color=color.new(color.purple, 15), textcolor=color.white, size=size.small)
-            if drawings.size() > 0
-                SignalDrawings cur = drawings.get(drawings.size() - 1)
-                if not na(cur.lblExit)
-                    label.delete(cur.lblExit)
-                cur.lblExit := lblEx
-            string exitWhen = str.format_time(time_close, "yyyy-MM-dd HH:mm", tzInput)
-            string exitMsg = str.format(
-                 "TIME EXIT ({0}:00) Asian FVG {1} {2}\nTP/SL not hit by morning cutoff - close trade now at {3} ({4}R)\nOrig Entry {5}  Stop {6}  Target {7}\n{8} {9}",
-                 str.tostring(effCutoffHour),
-                 openDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
-                 str.tostring(close, format.mintick),
-                 (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##"),
-                 str.tostring(openEntry, format.mintick),
-                 str.tostring(openStop, format.mintick),
-                 str.tostring(openTarget, format.mintick),
-                 exitWhen, tzInput)
-            alert(exitMsg, alert.freq_once_per_bar_close)
+    if drawings.size() > 0
+        for dIdx = 0 to drawings.size() - 1
+            SignalDrawings d = drawings.get(dIdx)
+            if d.isOpen
+                bool hitS   = d.dir > 0 ? low <= d.stopPx : high >= d.stopPx
+                bool hitT   = not hitS and (d.dir > 0 ? high >= d.targetPx : low <= d.targetPx)
+                bool hitCut = not hitS and not hitT and effUseCutoff and ((closeDateKey > d.openDate and closeHour >= effCutoffHour) or (time_close - d.openTime >= 86400000))
+                bool hit48h = not hitS and not hitT and not hitCut and (time_close - d.openTime >= 172800000)
+                if hitS or hitT or hitCut or hit48h
+                    d.isOpen := false
+                    if dIdx == drawings.size() - 1
+                        tradeOpen := false
+                    if snapToExit
+                        box.set_right(d.b, bar_index)
+                        line.set_x2(d.lEntry, bar_index)
+                        line.set_x2(d.lStop, bar_index)
+                        line.set_x2(d.lTarget, bar_index)
+                        if not na(d.lblEntry)
+                            label.delete(d.lblEntry)
+                            d.lblEntry := na
+                        if not na(d.lblStop)
+                            label.delete(d.lblStop)
+                            d.lblStop := na
+                        if not na(d.lblTarget)
+                            label.delete(d.lblTarget)
+                            d.lblTarget := na
+                    float exitY = hitS ? d.stopPx : (hitT ? d.targetPx : close)
+                    float dRisk = math.abs(d.entryPx - d.stopPx)
+                    float curR  = dRisk > 0.0 ? (d.dir * (exitY - d.entryPx)) / dRisk : 0.0
+                    string exTitle = hitT ? ("TP +" + str.tostring(d.tpR, "#.##") + "R") : (hitS ? "SL -1.00R" : (hitCut ? ((effCutoffHour < 12 ? str.tostring(effCutoffHour) + "AM" : (effCutoffHour == 12 ? "12PM" : str.tostring(effCutoffHour - 12) + "PM")) + " EXIT (" + (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##") + "R)") : ("48H EXIT (" + (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##") + "R)")))
+                    color exCol = hitT ? color.new(color.green, 15) : (hitS ? color.new(color.red, 15) : color.new(color.purple, 15))
+                    string exSty = (hitT or (not hitS and d.dir > 0)) ? (d.dir > 0 ? label.style_label_down : label.style_label_up) : (d.dir > 0 ? label.style_label_up : label.style_label_down)
+                    if not na(d.lblExit)
+                        label.delete(d.lblExit)
+                    d.lblExit := label.new(bar_index, exitY, exTitle + "\n" + fmtPx(exitY), style=exSty, color=exCol, textcolor=color.white, size=size.small)
+                    if hitCut and dIdx == drawings.size() - 1
+                        string exitWhen = str.format_time(time_close, "yyyy-MM-dd HH:mm", tzInput)
+                        string exitMsg = str.format(
+                             "TIME EXIT ({0}:00) Asian FVG {1} {2}\nTP/SL not hit by morning cutoff - close trade now at {3} ({4}R)\nOrig Entry {5}  Stop {6}  Target {7}\n{8} {9}",
+                             str.tostring(effCutoffHour),
+                             d.dir > 0 ? "LONG" : "SHORT", syminfo.ticker,
+                             fmtPx(close),
+                             (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##"),
+                             fmtPx(d.entryPx),
+                             fmtPx(d.stopPx),
+                             fmtPx(d.targetPx),
+                             exitWhen, tzInput)
+                        alert(exitMsg, alert.freq_once_per_bar_close)
+                else if snapToExit
+                    int rx = bar_index + extendBars
+                    box.set_right(d.b, rx)
+                    line.set_x2(d.lEntry, rx)
+                    line.set_x2(d.lStop, rx)
+                    line.set_x2(d.lTarget, rx)
+                    if not na(d.lblEntry)
+                        label.set_x(d.lblEntry, rx)
+                    if not na(d.lblStop)
+                        label.set_x(d.lblStop, rx)
+                    if not na(d.lblTarget)
+                        label.set_x(d.lblTarget, rx)
 
     if inSession
         if na(sessDateKey) or sessDateKey != dateKey
@@ -446,22 +485,30 @@ if is15m and barstate.isconfirmed
                         longSignal  := candDir > 0
                         shortSignal := candDir < 0
 
-                        if drawings.size() >= 95
+                        if drawings.size() >= 120
                             SignalDrawings old = drawings.shift()
-                            box.delete(old.b)
-                            line.delete(old.lEntry)
-                            line.delete(old.lStop)
-                            line.delete(old.lTarget)
-                            label.delete(old.lblEntry)
-                            label.delete(old.lblStop)
-                            label.delete(old.lblTarget)
-                            label.delete(old.lblSignal)
+                            if not na(old.b)
+                                box.delete(old.b)
+                            if not na(old.lEntry)
+                                line.delete(old.lEntry)
+                            if not na(old.lStop)
+                                line.delete(old.lStop)
+                            if not na(old.lTarget)
+                                line.delete(old.lTarget)
+                            if not na(old.lblEntry)
+                                label.delete(old.lblEntry)
+                            if not na(old.lblStop)
+                                label.delete(old.lblStop)
+                            if not na(old.lblTarget)
+                                label.delete(old.lblTarget)
+                            if not na(old.lblSignal)
+                                label.delete(old.lblSignal)
                             if not na(old.lblExit)
                                 label.delete(old.lblExit)
 
                         color dirColor = candDir > 0 ? color.green : color.red
                         color boxCol   = candDir > 0 ? #1E90FF : color.orange
-                        int   x2       = bar_index + extendBars
+                        int   x2       = bar_index + (snapToExit ? extendBars : 48)
                         box bZone = box.new(bar_index - 2, candGh, x2, candGl,
                              border_color=color.new(boxCol, 0),
                              bgcolor=color.new(boxCol, 84))
@@ -478,7 +525,7 @@ if is15m and barstate.isconfirmed
                              (candDir > 0 ? "LONG" : "SHORT") + " [" + sigG + " " + str.tostring(sigGM, "#.##") + "x]\n" + fmtPx(entry),
                              style=candDir > 0 ? label.style_label_up : label.style_label_down,
                              color=dirColor, textcolor=color.white, size=size.normal)
-                        drawings.push(SignalDrawings.new(bZone, lEnt, lStp, lTgt, lblEnt, lblStp, lblTgt, lblSig, na))
+                        drawings.push(SignalDrawings.new(bZone, lEnt, lStp, lTgt, lblEnt, lblStp, lblTgt, lblSig, na, true, candDir, entry, stop, target, effTpR, dateKey, time_close))
 
                         string gapStr = na(gapAtr) ? "n/a" : str.tostring(gapAtr, "#.##") + " ATR"
                         string msg = str.format(
