@@ -2,6 +2,8 @@
 bundle_stage/
 AUDIT_FOR_EXTERNAL_AI_*.md
 data/audit_47mkt_15m_candles.json
+data/audit_36mkt_3yr_15m_candles.json
+THREE_RANDOM_MONTHS_WALKTHROUGH_*.md
 data/xyz_stocks_15m.json
 data/year_15m_cache.json
 data/breakout_strict1700_cache.json
