@@ -369,6 +369,8 @@ test("Graded risk A+/A/B/C respects Safe $15.91 (1/4 buf) ceiling and live-fill 
     useGradedRisk: true,
     autoTierScale: false,
     nightlyScaleDown: false,
+    dailyShield: false,
+    floorRecovery: false,
     trades: [
       mkPending("p_silver_aplus", "SILVER", "2026-12-22 18:15", 3, 42.0, 42.0, 41.0), // 1.50x clamped at Safe $15.91
       mkPending("p_crwv_c", "CRWV", "2026-12-22 19:30", 3, 55.0, 55.0, 54.0),       // Grade C 0.50x -> $7.95
@@ -591,7 +593,7 @@ test("Healthy 1-Step Classic scales FTMO grades above 1.0x (A+ 1.35x, C 0.50x) a
 
   // 1) 0.75% base ($75): GOLD Grade A+ scales to 1.50x = $112.50 incl. fees+swap; Grade C scales to 0.50x = $37.50!
   const app75 = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, feePct: 0.02, useGradedRisk: true, autoTierScale: false, nightlyScaleDown: false, holidayPause: false,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, feePct: 0.02, useGradedRisk: true, autoTierScale: false, nightlyScaleDown: false, dailyShield: false, floorRecovery: false, holidayPause: false,
     trades: [
       mkPending("c_aplus", "GOLD", "2026-12-24 18:15", 3), // A+ 1.50x -> $112.50 max risk
       mkPending("c_c", "SILVER", "2026-12-24 19:30", 3),   // C  0.50x -> $37.50 max risk
@@ -603,7 +605,7 @@ test("Healthy 1-Step Classic scales FTMO grades above 1.0x (A+ 1.35x, C 0.50x) a
 
   // 2) 1.00% base ($100) with open Trade #1 ($135.00 total risk): Trade #2 sees uncommitted daily room ($300 - $135 = $165 -> 1/2 = $82.50 cap)!
   const app100 = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, feePct: 0.02, useGradedRisk: true, autoTierScale: false, nightlyScaleDown: false, holidayPause: false,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, feePct: 0.02, useGradedRisk: true, autoTierScale: false, nightlyScaleDown: false, dailyShield: false, floorRecovery: false, holidayPause: false,
     trades: [
       { ...mkPending("t1_open", "GOLD", "2026-12-24 18:00", 3), decision: "ENTERED", boQty: 125.84 }, // 125.84 * (1 + 0.0398 + 0.033) = $135.00 open committed
       mkPending("t2_pend", "INTC", "2026-12-24 18:30", 3),
@@ -621,7 +623,7 @@ test("Automatic per-asset Breakout fees deduct 0.04%/side+swap on Crypto, 0.02%/
     timePt: "2026-12-24 18:15", dateKey: 20261224, entry: 100, fill: 100, stop: 99, target: 102, tpR: 2, emaAgree: 3, outcome: "OPEN",
   });
   const appAuto = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, useGradedRisk: false, autoTierScale: false, nightlyScaleDown: false, holidayPause: false,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, useGradedRisk: false, autoTierScale: false, nightlyScaleDown: false, dailyShield: false, floorRecovery: false, holidayPause: false,
     trades: [
       mkPending("fee_bch", "BCH"),
       mkPending("fee_gold", "GOLD"),
@@ -1109,4 +1111,81 @@ test("v33 decouples Daily Shield from Auto Tier and enforces $9,550 Fixed-$10 re
   const pSlots = appPause.ctx.__evaluateNightly3Plus1ForTest(20270105);
   assert.equal(pSlots.get("pause_sil").allowed, false);
   assert.equal(pSlots.get("pause_sil").badge, "FLOOR PAUSE");
+});
+
+test("v33.1 Quick-Trade cockpit forces dailyShield=true + floorRecovery=true on legacy upgrade and gates Rule #4 default-OFF", () => {
+  // 1) Legacy state with nightlyScaleDown:false and undefined dailyShield/floorRecovery must upgrade BOTH to true, while rule4OppDir defaults false (v33 frozen)
+  const upgraded = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, nightlyScaleDown: false,
+    holidayPause: false, accountEpoch: 20270101, freshStartDateKey: 20270103, trades: [],
+  });
+  assert.equal(upgraded.getState().dailyShield, true);
+  assert.equal(upgraded.getState().floorRecovery, true);
+  assert.equal(upgraded.getState().rule4OppDir, false);
+  assert.equal(upgraded.elements.get("dailyShieldChk").checked, true);
+  assert.equal(upgraded.elements.get("rule4OppDirChk").checked, false);
+
+  // Clean cockpit elements render (#tonightLineupStrip + closed #settingsDrawer + closed #statsDrawer in index.html)
+  const lineupHtml = upgraded.elements.get("tonightLineupStrip").innerHTML;
+  assert.match(lineupHtml, /Tonight's Top-4:/);
+  assert.match(lineupHtml, /SILVER/);
+  const htmlRaw = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  assert.match(htmlRaw, /<details class="settings-drawer" id="settingsDrawer">/);
+  assert.match(htmlRaw, /<details class="card manual-drawer" id="statsDrawer">/);
+  assert.equal(/id="settingsDrawer"[^>]*open/.test(htmlRaw), false);
+  assert.equal(/id="statsDrawer"[^>]*open/.test(htmlRaw), false);
+
+  // 2) With rule4OppDir=false (v33 frozen default), same-direction BNB SHORT is still allowed; toggling rule4OppDirChk ON switches to Rule #4
+  const classicSnap = { syncedAt: "2027-01-05T00:00:00Z", accountEpoch: 20270101, plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
+  const appToggle = loadAppWithPreState({ mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false }, classicSnap);
+  appToggle.ctx.HEATER_RADAR_DATA.markets = appToggle.ctx.HEATER_RADAR_DATA.markets.map((m) => {
+    if (m.group === "stock") return { ...m, last10R: -3.0, last5R: -3.0, lossStreak: 3 };
+    if (m.sym === "BNB") return { ...m, long10R: -1.0, short10R: 5.8, last10R: 4.8, last5R: 3.5, lossStreak: 0, domDir: "SHORT", domR: 5.8 };
+    if (m.sym === "SOL") return { ...m, long10R: 6.2, short10R: -1.0, last10R: 5.2, last5R: 4.2, lossStreak: 0, domDir: "LONG", domR: 6.2 };
+    return m;
+  });
+  appToggle.ctx.document.getElementById("radarGroupFilter").dispatch("change");
+  assert.match(appToggle.elements.get("heaterCoreGrid").innerHTML, /ROSTER #2.*BCH/);
+  assert.match(appToggle.elements.get("heaterCoreGrid").innerHTML, /ROSTER #3.*SOL/);
+
+  // Enable Rule #4 via checkbox: now with SOL cool, same-dir BNB SHORT is blocked and GOLD takes #3; with SOL LONG +6.2R, SOL takes #3
+  appToggle.elements.get("rule4OppDirChk").checked = true;
+  appToggle.elements.get("rule4OppDirChk").dispatch("change");
+  assert.equal(appToggle.getState().rule4OppDir, true);
+  assert.match(appToggle.elements.get("heaterCoreGrid").innerHTML, /ROSTER #3.*SOL/);
+
+  appToggle.ctx.HEATER_RADAR_DATA.markets = appToggle.ctx.HEATER_RADAR_DATA.markets.map((m) =>
+    m.sym === "SOL" ? { ...m, long10R: 1.0, short10R: 0.5, last10R: 1.5, last5R: 0.5, lossStreak: 0, domDir: null, domR: 1.0 } : m
+  );
+  appToggle.ctx.document.getElementById("radarGroupFilter").dispatch("change");
+  const r4NoSol = appToggle.elements.get("heaterCoreGrid").innerHTML;
+  assert.match(r4NoSol, /ROSTER #3.*GOLD/);
+  assert.equal(/BNB/.test(r4NoSol), false);
+
+  // Toggling OFF restores v33 immediately (BNB allowed into #3 ahead of GOLD)
+  appToggle.elements.get("rule4OppDirChk").checked = false;
+  appToggle.elements.get("rule4OppDirChk").dispatch("change");
+  assert.match(appToggle.elements.get("heaterCoreGrid").innerHTML, /ROSTER #3.*BNB/);
+
+  // 3) Nightly 3+1 respects rule4OppDir flag: OFF allows BNB SHORT as WILDCARD #4; ON blocks BNB SHORT with SAME-DIR CRYPTO
+  const mkCr = (id, market, direction, timePt) => ({
+    id, auto: true, decision: "PENDING", mode: "LIVE", market, direction,
+    timePt, dateKey: 20270105, entry: 100, fill: 100, stop: direction === "LONG" ? 99 : 101, target: direction === "LONG" ? 102 : 98, tpR: 2, emaAgree: 3, outcome: "OPEN",
+  });
+  const nightApp = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false,
+    accountEpoch: 20270101, freshStartDateKey: 20270103,
+    trades: [
+      mkCr("c1_bch", "BCH", "SHORT", "2027-01-05 18:00"),
+      mkCr("c2_bnb", "BNB", "SHORT", "2027-01-05 18:15"),
+      mkCr("c3_sol", "SOL", "LONG", "2027-01-05 18:30"),
+    ],
+  }, classicSnap);
+  assert.equal(nightApp.ctx.__evaluateNightly3Plus1ForTest(20270105).get("c2_bnb").badge, "WILDCARD #4");
+  nightApp.elements.get("rule4OppDirChk").checked = true;
+  nightApp.elements.get("rule4OppDirChk").dispatch("change");
+  const r4Night = nightApp.ctx.__evaluateNightly3Plus1ForTest(20270105);
+  assert.equal(r4Night.get("c2_bnb").allowed, false);
+  assert.equal(r4Night.get("c2_bnb").badge, "SAME-DIR CRYPTO");
+  assert.equal(r4Night.get("c3_sol").badge, "WILDCARD #4");
 });

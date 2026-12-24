@@ -583,8 +583,44 @@ input[type=email], input[type=password] {
 }
 .fast-step-btn.copied { border-color: var(--good); background: rgba(62, 207, 142, 0.22); }
 .fast-step-lbl { font-size: 11px; color: var(--muted); font-family: var(--sans, system-ui); }
-.fast-step-val { font-size: 14px; font-weight: 700; color: var(--text); }
+.fast-step-val { font-size: 16px; font-weight: 700; color: var(--text); }
 .fast-exec-sub { display: flex; gap: 10px; flex-wrap: wrap; }
 @media (max-width: 640px) {
   .fast-step-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* 1-Screen Quick-Trade Cockpit & Collapsible Settings Drawer */
+.cockpit-top {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; flex-wrap: wrap;
+}
+.lineup-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lineup-pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 8px; border-radius: 999px; font-size: 12px;
+  background: var(--surface-2); border: 1px solid rgba(62, 207, 142, 0.38);
+}
+.sync-quick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; position: relative; }
+.settings-drawer { position: relative; }
+.settings-drawer > summary { list-style: none; user-select: none; }
+.settings-drawer > summary::-webkit-details-marker { display: none; }
+.settings-drawer[open] > summary { border-color: var(--accent); color: var(--text); background: rgba(91, 140, 255, 0.14); }
+.settings-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 90;
+  width: min(760px, 92vw);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.settings-actions {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  padding-top: 10px; border-top: 1px solid var(--divider);
+}
+.dd-sub-detail { display: none; }
+.fast-step-btn { padding: 10px 12px; }
+.risk-pill { font-size: 14px; padding: 4px 10px; }
+@media (max-width: 640px) {
+  .sync-quick { margin-left: 0; width: 100%; }
+  .settings-pop { right: auto; left: 0; width: min(94vw, 520px); }
 }

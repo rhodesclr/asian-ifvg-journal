@@ -95,10 +95,13 @@
             parsed.migratedSmartScale_v31 = true;
           }
           if (parsed.dailyShield === undefined) {
-            parsed.dailyShield = parsed.nightlyScaleDown === false ? false : true;
+            parsed.dailyShield = true;
           }
           if (parsed.floorRecovery === undefined) {
-            parsed.floorRecovery = parsed.nightlyScaleDown === false ? false : true;
+            parsed.floorRecovery = true;
+          }
+          if (parsed.rule4OppDir === undefined) {
+            parsed.rule4OppDir = false;
           }
           const needPreTodayFix = !parsed.migratedPreTodaySkipped;
           parsed.trades.forEach((t) => {
@@ -130,6 +133,7 @@
       autoTierScale: true,
       dailyShield: true,
       floorRecovery: true,
+      rule4OppDir: false,
       nightlyScaleDown: true,
       silverCaution65: false,
       holidayPause: true,
@@ -642,10 +646,12 @@
 
     const catCnt = { metal: 0, stock: 0, crypto: 0 };
     let wildUsed = false;
+    let firstCryptoDir = null;
     let takenCnt = 0;
     let pendingCommittedUsd = 0;
     const decisions = new Map();
     const useDailyShield = state.dailyShield !== false;
+    const useRule4 = Boolean(state.rule4OppDir);
 
     for (const t of sorted) {
       const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
@@ -653,6 +659,7 @@
       if (dec === "ENTERED") {
         const isWild = catCnt[cat] >= 1;
         if (isWild) wildUsed = true;
+        if (cat === "crypto" && !firstCryptoDir && t.direction) firstCryptoDir = t.direction;
         catCnt[cat]++;
         takenCnt++;
         decisions.set(t.id, {
@@ -695,6 +702,7 @@
           reason: `${t.market} 48h runner still open (Breakout 1-way netting — wait for exit)`,
         });
       } else if (catCnt[cat] === 0) {
+        if (cat === "crypto" && !firstCryptoDir && t.direction) firstCryptoDir = t.direction;
         catCnt[cat]++;
         takenCnt++;
         const rowSlot = {
@@ -710,6 +718,13 @@
         if (useDailyShield && Number(t.entry) > 0 && Number(t.stop) > 0) {
           pendingCommittedUsd += calcSuggestedTradeRisk(t, st, rowSlot).suggestedUsd;
         }
+      } else if (useRule4 && cat === "crypto" && st.wildcardUnlocked && !wildUsed && firstCryptoDir && t.direction && t.direction === firstCryptoDir) {
+        decisions.set(t.id, {
+          allowed: false,
+          slotType: "BLOCKED",
+          badge: "SAME-DIR CRYPTO",
+          reason: `Rule #4: 2nd crypto requires opposite direction (1 LONG + 1 SHORT; already ${firstCryptoDir} tonight)`,
+        });
       } else if (st.wildcardUnlocked && !wildUsed) {
         catCnt[cat]++;
         wildUsed = true;
@@ -793,6 +808,13 @@
     const pillTxt = (st.isBreached || st.isFloorPaused)
       ? "Paused $0.00"
       : `${riskWarn ? "Safe " : ""}$${beforeFeeSafeUsd.toFixed(2)} <span class="copy-ico">⧉</span>`;
+    const briefRiskHtml = st.isBreached
+      ? `Static floor breached (\$${st.staticFloor.toFixed(2)}) · Pause entries`
+      : (st.isFloorPaused
+        ? `⚠ FLOOR PAUSED (≤$${(st.staticFloor + st.floorStopRoom).toFixed(0)} / $${st.maxDdRoomLeft.toFixed(2)} left)`
+        : `Max $${st.safeRiskUsd.toFixed(2)} incl. fees · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> stops · ${st.inFloorRecovery ? `FLOOR $${st.floorFixedUsd.toFixed(0)}/tr` : (st.wildcardUnlocked ? "3+1 Ready" : "Max 1/cat")}${st.useDailyShield ? " · Shield ON" : " · ⚠ Shield OFF"}`);
+
+    renderTonightLineupStrip();
 
     grid.innerHTML = `
       <div class="dd-card">
@@ -815,7 +837,8 @@
       <div class="dd-card">
         <div class="dd-lbl">Breakout Risk $ (Before Fees)</div>
         <div><button type="button" class="risk-pill ${st.isBreached || st.isFloorPaused || riskWarn ? "warn" : "ok"} mono" data-copy="${(st.isBreached || st.isFloorPaused) ? "0.00" : beforeFeeSafeUsd.toFixed(2)}" title="Click to copy $${(st.isBreached || st.isFloorPaused) ? "0.00" : beforeFeeSafeUsd.toFixed(2)} before-fee Breakout risk (holds back ~10% for trade + overnight fees)">${pillTxt}</button></div>
-        <div class="dd-sub">${riskSubHtml}</div>
+        <div class="dd-sub dd-sub-brief">${briefRiskHtml}</div>
+        <div class="dd-sub dd-sub-detail">${riskSubHtml}</div>
       </div>
     `;
   }
@@ -1792,6 +1815,11 @@
         }
       });
     }
+    saveState();
+    renderAll();
+  });
+  $("rule4OppDirChk")?.addEventListener("change", () => {
+    state.rule4OppDir = Boolean($("rule4OppDirChk").checked);
     saveState();
     renderAll();
   });
@@ -3257,20 +3285,33 @@
       return best;
     };
 
+    const topCrypto = pickBest(scored, "crypto");
     const chosen = [
       pickBest(scored, "metal"),
       pickBest(scored, "stock"),
-      pickBest(scored, "crypto"),
+      topCrypto,
     ].filter(Boolean);
     const chosenSet = new Set(chosen.map((x) => x.sym));
+    const useRule4 = Boolean(state.rule4OppDir);
 
     let bestWildcard = null;
     for (const x of scored) {
-      if (!chosenSet.has(x.sym) && x.isHeater && (!bestWildcard || x.heaterScore > bestWildcard.heaterScore)) {
+      const oppCryptoOk = !useRule4 || x.cat !== "crypto" || !topCrypto || (Boolean(x.domDir) && Boolean(topCrypto.domDir) && x.domDir !== topCrypto.domDir);
+      if (!chosenSet.has(x.sym) && x.isHeater && oppCryptoOk && (!bestWildcard || x.heaterScore > bestWildcard.heaterScore)) {
         bestWildcard = x;
       }
     }
     if (bestWildcard && chosen.length < 4) chosen.push(bestWildcard);
+
+    let shadowWildcard = null;
+    if (!useRule4 && bestWildcard && bestWildcard.cat === "crypto" && topCrypto && bestWildcard.domDir === topCrypto.domDir) {
+      for (const x of scored) {
+        const oppCryptoOk = x.cat !== "crypto" || !topCrypto || (Boolean(x.domDir) && Boolean(topCrypto.domDir) && x.domDir !== topCrypto.domDir);
+        if (!chosenSet.has(x.sym) && x.isHeater && oppCryptoOk && (!shadowWildcard || x.heaterScore > shadowWildcard.heaterScore)) {
+          shadowWildcard = x;
+        }
+      }
+    }
 
     const slots = new Map();
     const activeKeys = [];
@@ -3282,7 +3323,36 @@
     scored.sort((a, b) => b.rotScore - a.rotScore);
     const remSorted = [...scored].filter((x) => !slots.has(x.sym)).sort((a, b) => b.heaterScore - a.heaterScore);
     const onDeck = remSorted.find((x) => x.status.tier !== "COLD" && x.status.tier !== "NO_EDGE" && x.status.tier !== "TRAP") || remSorted[0] || null;
-    return { activeKeys: activeKeys.length ? activeKeys : [...ACTIVE_MARKETS], slots, onDeck, ranked: scored };
+    return {
+      activeKeys: activeKeys.length ? activeKeys : [...ACTIVE_MARKETS],
+      slots,
+      onDeck,
+      ranked: scored,
+      chosenItems: chosen,
+      shadowDiff: shadowWildcard ? { v33Sym: bestWildcard.sym, r4Sym: shadowWildcard.sym } : null,
+    };
+  }
+
+  function renderTonightLineupStrip() {
+    const el = $("tonightLineupStrip");
+    if (!el) return;
+    const base = liveRadarCache || (window.HEATER_RADAR_DATA && Array.isArray(window.HEATER_RADAR_DATA.markets) ? window.HEATER_RADAR_DATA.markets : []);
+    const roster = computeActiveRoster(base);
+    const items = roster.chosenItems || [];
+    const pills = items.map((m, idx) => {
+      const dirTag = m.group === "crypto" && m.domDir
+        ? ` <span class="${m.domDir === "LONG" ? "good" : "bad"}">${esc(m.domDir)}</span>`
+        : "";
+      return `<span class="lineup-pill mono">#${idx + 1} <strong>${esc(m.sym)}</strong>${dirTag}</span>`;
+    }).join("");
+    const todayDk = Engine.vancouverParts(Date.now()).dateKey;
+    const holBadge = isHolidayPauseDate(todayDk)
+      ? `<span class="badge off" title="Paused Dec 24 – Jan 2; resumes Sun Jan 3 at 5:00 p.m. PT">🎄 Paused → Jan 3</span>`
+      : "";
+    const shadowTag = roster.shadowDiff
+      ? `<span class="small muted" title="Rule #4 shadow tracking: ${esc(roster.shadowDiff.v33Sym)} same-dir crypto would swap to ${esc(roster.shadowDiff.r4Sym)}">· Shadow R4: ${esc(roster.shadowDiff.r4Sym)}</span>`
+      : "";
+    el.innerHTML = `<span class="muted small">Tonight's Top-4:</span>${pills}${holBadge}${shadowTag}`;
   }
 
   function getActiveRosterKeys() {
@@ -4301,6 +4371,7 @@
   if ($("dailyShieldChk")) $("dailyShieldChk").checked = state.dailyShield !== false;
   if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
   if ($("holidayPauseChk")) $("holidayPauseChk").checked = state.holidayPause !== false;
+  if ($("rule4OppDirChk")) $("rule4OppDirChk").checked = Boolean(state.rule4OppDir);
   updateClock();
   setInterval(updateClock, 1000);
   updateSizeCalc();
