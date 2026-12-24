@@ -83,6 +83,7 @@
           if (!Array.isArray(parsed.importedTradeIds)) parsed.importedTradeIds = [];
           if (parsed.useGradedRisk === undefined) parsed.useGradedRisk = true;
           if (parsed.silverCaution65 === undefined) parsed.silverCaution65 = false;
+          if (parsed.soundChime === undefined) parsed.soundChime = true;
           const needPreTodayFix = !parsed.migratedPreTodaySkipped;
           parsed.trades.forEach((t) => {
             if (!t.decision) t.decision = t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED";
@@ -109,6 +110,7 @@
       feePct: 0.02,
       useGradedRisk: true,
       silverCaution65: false,
+      soundChime: true,
       updatedAt: 0,
       trades: [],
     };
@@ -529,18 +531,6 @@
       list.push(extraCandidate);
     }
 
-    let earlyLossTs = null;
-    for (const t of list) {
-      const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
-      if (dec !== "ENTERED") continue;
-      if (t.outcome === "LOSS" || (t.actualNetDollars != null && Number(t.actualNetDollars) < 0)) {
-        const lTs = Number(t.closedTs || getTradeTimestampMs(t));
-        if (Number.isFinite(lTs) && lTs > 0) {
-          earlyLossTs = earlyLossTs == null ? lTs : Math.min(earlyLossTs, lTs);
-        }
-      }
-    }
-
     const sorted = [...list].sort((a, b) => {
       const da = (a.decision || "ENTERED") === "ENTERED" ? 0 : 1;
       const db = (b.decision || "ENTERED") === "ENTERED" ? 0 : 1;
@@ -576,15 +566,7 @@
         });
         continue;
       }
-      const sigTs = getTradeTimestampMs(t);
-      if (earlyLossTs != null && sigTs > 0 && earlyLossTs <= sigTs) {
-        decisions.set(t.id, {
-          allowed: false,
-          slotType: "BLOCKED",
-          badge: "NIGHT PAUSED (1L)",
-          reason: "Early stop-out tonight — pause remaining setups",
-        });
-      } else if (takenCnt >= 4) {
+      if (takenCnt >= 4) {
         decisions.set(t.id, {
           allowed: false,
           slotType: "BLOCKED",
@@ -1217,6 +1199,54 @@
     };
   }
 
+  let alertAudioCtx = null;
+  const chimedEarlyKeys = new Set();
+  const chimedConfirmedIds = new Set();
+  let chimeBootstrapped = false;
+
+  function playAlertChime(kind = "confirmed", forceTest = false) {
+    if (!forceTest && state.soundChime === false) return;
+    try {
+      const Ctx = (typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext)) || null;
+      if (!Ctx) return;
+      if (!alertAudioCtx) alertAudioCtx = new Ctx();
+      if (alertAudioCtx.state === "suspended" && typeof alertAudioCtx.resume === "function") {
+        alertAudioCtx.resume().catch(() => {});
+      }
+      const now = alertAudioCtx.currentTime;
+      const notes = kind === "early" ? [523.25, 659.25] : [587.33, 739.99, 880.0];
+      notes.forEach((freq, idx) => {
+        const osc = alertAudioCtx.createOscillator();
+        const gain = alertAudioCtx.createGain();
+        const t0 = now + idx * 0.11;
+        osc.type = kind === "early" ? "sine" : "triangle";
+        osc.frequency.setValueAtTime(freq, t0);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(kind === "early" ? 0.11 : 0.16, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24);
+        osc.connect(gain);
+        gain.connect(alertAudioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.25);
+      });
+    } catch (_) {}
+  }
+
+  function updateSoundBtnUi() {
+    const btn = $("soundChimeBtn");
+    if (!btn) return;
+    const on = state.soundChime !== false;
+    btn.classList.toggle("on", on);
+    btn.textContent = on ? "🔔 Chime: ON" : "🔇 Muted";
+  }
+
+  $("soundChimeBtn")?.addEventListener("click", () => {
+    state.soundChime = state.soundChime === false;
+    updateSoundBtnUi();
+    saveState();
+    if (state.soundChime) playAlertChime("confirmed", true);
+  });
+
   function renderEarlyWarnBanner(formingList) {
     const eb = $("earlyWarnBanner");
     if (!eb) return;
@@ -1252,16 +1282,20 @@
           </div>
           <div class="prestage-pills">
             <div class="prestage-item">
+              <span class="lbl">1. Market</span>
+              <button type="button" class="copy-qty-btn mono" data-copy="${esc(f.market)}" title="Copy market ticker for Breakout">${esc(f.market)} ⧉</button>
+            </div>
+            <div class="prestage-item">
+              <span class="lbl">Breakout Risk $ <span class="good">(Before Fee)</span></span>
+              <button type="button" class="copy-qty-btn mono" data-copy="${esc(f.beforeFeeRiskUsd.toFixed(2))}" title="Type this before-fee dollar amount into Breakout — stays within Safe cap after trade + overnight fees">$${esc(f.beforeFeeRiskUsd.toFixed(2))} ⧉</button>
+            </div>
+            <div class="prestage-item">
               <span class="lbl">Stop <span class="good">(LOCKED)</span></span>
               <button type="button" class="copy-qty-btn mono" data-copy="${esc(stopStr)}" title="Final stop price — locked before candle close">${esc(stopStr)} ⧉</button>
             </div>
             <div class="prestage-item">
               <span class="lbl">Est. Target (${tpLbl}R)</span>
               <button type="button" class="copy-qty-btn mono" data-copy="${esc(tgtStr)}" title="Live estimate — locks at candle close">${esc(tgtStr)} ⧉</button>
-            </div>
-            <div class="prestage-item">
-              <span class="lbl">Breakout Risk $ <span class="good">(Before Fee)</span></span>
-              <button type="button" class="copy-qty-btn mono" data-copy="${esc(f.beforeFeeRiskUsd.toFixed(2))}" title="Type this before-fee dollar amount into Breakout — stays within Safe cap after trade + overnight fees">$${esc(f.beforeFeeRiskUsd.toFixed(2))} ⧉</button>
             </div>
             <div class="prestage-item">
               <span class="lbl">Est. Qty</span>
@@ -1276,6 +1310,114 @@
       .join("");
     eb.hidden = false;
   }
+
+  function renderFastExecBanner(pendingRows, boStatus, getRowSlot) {
+    const fb = $("fastExecBanner");
+    if (!fb) return;
+    const actionable = (pendingRows || []).filter((t) => {
+      const dec = t.decision || "PENDING";
+      if (dec !== "PENDING" || t.outcome !== "OPEN") return false;
+      const sl = getRowSlot ? getRowSlot(t) : null;
+      return !sl || sl.allowed !== false;
+    });
+    if (!actionable.length) {
+      fb.hidden = true;
+      fb.innerHTML = "";
+      return;
+    }
+    fb.innerHTML = actionable
+      .map((t) => {
+        const res = computeTradeResult(t);
+        const sug = calcSuggestedTradeRisk(t, boStatus);
+        const sz = calcBreakoutSize(t, sug.suggestedUsd);
+        const qtyStr = t.boQty > 0 ? formatBreakoutQty(t.market, Number(t.boQty)) : (sz ? formatBreakoutQty(t.market, sz.qty) : "");
+        const qtyNum = Number(qtyStr || 0);
+        const entryPx = Number(t.fill || t.entry || 0);
+        const stopPx = Number(t.stop || 0);
+        const hasValidStop = qtyNum > 0 && entryPx > 0 && stopPx > 0 && Math.abs(entryPx - stopPx) > 0;
+        const priceRiskUsd = hasValidStop ? Number((Math.abs(entryPx - stopPx) * qtyNum).toFixed(2)) : sug.suggestedUsd;
+        const feeForRow = hasValidStop ? Number((getStopFeeAndSwapPerUnit(entryPx, stopPx, t.market) * qtyNum).toFixed(2)) : 0;
+        const totalRiskWithFee = Number((priceRiskUsd + feeForRow).toFixed(2));
+        const dirNum = t.userEditedPrices ? 0 : (t.direction === "LONG" ? 1 : -1);
+        const entryClean = fmtPrice(entryPx);
+        const stopClean = t.stop ? fmtPrice(t.stop, dirNum) : "-";
+        const tgtClean = t.target ? fmtPrice(t.target, dirNum) : "-";
+        const tpLbl = t.tpR ? Number(t.tpR).toFixed(2).replace(/\.?0+$/, "") : "2";
+        const gCls = sug.grade === "A+" ? "aplus" : sug.grade.toLowerCase();
+        const dirCls = t.direction === "LONG" ? "good" : "bad";
+        const sl = getRowSlot ? getRowSlot(t) : null;
+        const slotPill = sl ? `<span class="slot-pill ${sl.slotType === "WILDCARD" ? "slot-wildcard" : "slot-primary"}">${esc(sl.badge)}</span>` : "";
+        return `<div class="fast-exec-card" data-fast-id="${esc(t.id)}">
+          <div class="fast-exec-top">
+            <div class="prestage-title">
+              <span class="badge in">⚡ CONFIRMED · FAST-COPY</span>
+              <strong class="mono">${esc(t.market)}</strong>
+              <strong class="${dirCls} mono">${esc(t.direction)}</strong>
+              <span class="grade-pill grade-${gCls}">${esc(sug.grade)}</span>
+              ${slotPill}
+              <span class="mono small muted">${esc(t.timePt)} PT</span>
+            </div>
+            <div class="fast-exec-actions">
+              <button type="button" class="btn-enter" data-act="enter" data-id="${esc(t.id)}" title="Mark Entered in Journal">✓ Entered</button>
+              <button type="button" class="btn-skip" data-act="skip" data-id="${esc(t.id)}" title="Skip this alert">✕ Skip</button>
+            </div>
+          </div>
+          <div class="fast-step-grid">
+            <button type="button" class="fast-step-btn next-step mono" data-step="1" data-copy="${esc(t.market)}" title="Step 1: Copy Market Ticker">
+              <span class="fast-step-lbl">1. Market</span>
+              <span class="fast-step-val">${esc(t.market)} ⧉</span>
+            </button>
+            <button type="button" class="fast-step-btn mono" data-step="2" data-copy="${priceRiskUsd.toFixed(2)}" title="Step 2: Copy Before-Fee Dollar Risk for Breakout">
+              <span class="fast-step-lbl">2. Before-Fee $</span>
+              <span class="fast-step-val">$${priceRiskUsd.toFixed(2)} ⧉</span>
+            </button>
+            <button type="button" class="fast-step-btn mono" data-step="3" data-copy="${esc(stopClean)}" title="Step 3: Copy Stop Price">
+              <span class="fast-step-lbl">3. Stop Price</span>
+              <span class="fast-step-val">${esc(stopClean)} ⧉</span>
+            </button>
+            <button type="button" class="fast-step-btn mono" data-step="4" data-copy="${esc(tgtClean)}" title="Step 4: Copy Target Price">
+              <span class="fast-step-lbl">4. Target (${tpLbl}R)</span>
+              <span class="fast-step-val">${esc(tgtClean)} ⧉</span>
+            </button>
+          </div>
+          <div class="fast-exec-sub mono small muted">
+            Entry ${esc(entryClean)} · Est. Qty ${esc(qtyStr || "-")} · Total Risk $${totalRiskWithFee.toFixed(2)} (incl. $${feeForRow.toFixed(2)} fee) · EMA ${Number(t.emaAgree ?? 0)}/3
+          </div>
+        </div>`;
+      })
+      .join("");
+    fb.hidden = false;
+  }
+
+  $("fastExecBanner")?.addEventListener("click", (e) => {
+    const actBtn = e.target.closest("[data-act]");
+    if (actBtn) {
+      const act = actBtn.dataset.act;
+      if (act === "enter" || act === "skip") applyDecisionToggle(actBtn.dataset.id, act);
+      return;
+    }
+    const copyEl = e.target.closest("[data-copy]");
+    if (!copyEl) return;
+    const val = copyEl.dataset.copy;
+    const card = copyEl.closest(".fast-exec-card");
+    const curStep = Number(copyEl.dataset.step || 0);
+    if (card && curStep > 0) {
+      card.querySelectorAll(".fast-step-btn").forEach((b) => b.classList.remove("next-step"));
+      const nextBtn = card.querySelector(`.fast-step-btn[data-step="${curStep + 1}"]`);
+      if (nextBtn) nextBtn.classList.add("next-step");
+    }
+    copyTextReliable(val).then((ok) => {
+      if (!ok) return;
+      const valEl = copyEl.querySelector(".fast-step-val") || copyEl;
+      const origHtml = valEl.innerHTML;
+      copyEl.classList.add("copied");
+      valEl.innerHTML = `✓ Copied`;
+      setTimeout(() => {
+        copyEl.classList.remove("copied");
+        valEl.innerHTML = origHtml;
+      }, 1200);
+    });
+  });
 
   $("earlyWarnBanner")?.addEventListener("click", (e) => {
     const copyEl = e.target.closest("[data-copy]");
@@ -1382,6 +1524,27 @@
       renderAll();
 
       renderEarlyWarnBanner(formingList);
+
+      const newEarly = formingList.filter((f) => {
+        const k = `${f.market}_${f.closeTs}`;
+        if (chimedEarlyKeys.has(k)) return false;
+        chimedEarlyKeys.add(k);
+        return true;
+      });
+      const todayIsoChime = Engine.vancouverParts(Date.now()).label.slice(0, 10);
+      const newConf = state.trades.filter((tr) =>
+        getTradeDateIso(tr) === todayIsoChime &&
+        !isSkippedTrade(tr) &&
+        (tr.decision || "PENDING") === "PENDING" &&
+        tr.outcome === "OPEN" &&
+        !chimedConfirmedIds.has(tr.id)
+      );
+      if (newConf.length) {
+        newConf.forEach((tr) => chimedConfirmedIds.add(tr.id));
+        if (chimeBootstrapped) playAlertChime("confirmed");
+      } else if (newEarly.length && chimeBootstrapped) {
+        playAlertChime("early");
+      }
 
       const nowPt = Engine.vancouverParts(Date.now()).label;
       if (statusEl) {
@@ -1867,6 +2030,7 @@
       .join("");
     };
     const emptyTodayMsg = `No valid alerts have fired yet tonight (${esc(todayIso)} · watching <strong>${esc(getActiveRosterKeys().join(", "))}</strong>). Your synced trades are in <button type="button" class="btn sm" data-goto-tab="history" style="margin:0 4px">Past Trades (${historyRows.length})</button> and <button type="button" class="btn sm" data-goto-tab="calendar">P&amp;L Calendar</button>.`;
+    renderFastExecBanner(todayRows, boStatus, getRowSlot);
     $("tradeLogBody").innerHTML = renderRowsHtml(todayRows, emptyTodayMsg);
     if ($("historyLogBody")) {
       $("historyLogBody").innerHTML = renderRowsHtml(historyRows, "No past trades match this filter.");
@@ -1874,6 +2038,37 @@
     if ($("skippedLogBody")) {
       $("skippedLogBody").innerHTML = renderRowsHtml(skippedRows, "No skipped alerts archived yet.");
     }
+  }
+
+  function applyDecisionToggle(id, act) {
+    const t = state.trades.find((x) => x.id === id);
+    if (!t) return;
+    if (act === "enter") {
+      t.decision = t.decision === "ENTERED" ? "PENDING" : "ENTERED";
+      if (t.decision === "ENTERED") {
+        if (t.outcome === "SKIPPED") t.outcome = "OPEN";
+        t.acctSize = state.acctSize;
+        t.riskPct = state.riskPct;
+        t.feePct = getMarketFeeProfile(t.market).sideFeePct;
+        freezeTradeOnEnter(t, null, true);
+      } else if (t.actualNetDollars == null) {
+        clearTradeLock(t);
+      }
+    } else if (act === "skip") {
+      t.decision = t.decision === "SKIPPED" ? "PENDING" : "SKIPPED";
+      if (t.decision === "SKIPPED") {
+        if (t.actualNetDollars == null) clearTradeLock(t);
+      } else if (t.outcome === "SKIPPED") {
+        t.outcome = "OPEN";
+      }
+    }
+    reconcileBreakoutAutoDuplicates();
+    const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
+    if (Array.isArray(snapOpen) && snapOpen.length) {
+      applyBreakoutLiveSnapshot(true);
+    }
+    saveState();
+    renderAll();
   }
 
   function bindTradeTableEvents(tbodyEl) {
@@ -1910,40 +2105,8 @@
     const t = state.trades.find((x) => x.id === id);
     if (!t) return;
     const act = btn.dataset.act;
-    if (act === "enter") {
-      t.decision = t.decision === "ENTERED" ? "PENDING" : "ENTERED";
-      if (t.decision === "ENTERED") {
-        if (t.outcome === "SKIPPED") t.outcome = "OPEN";
-        t.acctSize = state.acctSize;
-        t.riskPct = state.riskPct;
-        t.feePct = getMarketFeeProfile(t.market).sideFeePct;
-        freezeTradeOnEnter(t, null, true);
-      } else if (t.actualNetDollars == null) {
-        clearTradeLock(t);
-      }
-      reconcileBreakoutAutoDuplicates();
-      const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
-      if (Array.isArray(snapOpen) && snapOpen.length) {
-        applyBreakoutLiveSnapshot(true);
-      }
-
-      saveState();
-      renderAll();
-    } else if (act === "skip") {
-      t.decision = t.decision === "SKIPPED" ? "PENDING" : "SKIPPED";
-      if (t.decision === "SKIPPED") {
-        if (t.actualNetDollars == null) clearTradeLock(t);
-      } else if (t.outcome === "SKIPPED") {
-        t.outcome = "OPEN";
-      }
-      reconcileBreakoutAutoDuplicates();
-      const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
-      if (Array.isArray(snapOpen) && snapOpen.length) {
-        applyBreakoutLiveSnapshot(true);
-      }
-
-      saveState();
-      renderAll();
+    if (act === "enter" || act === "skip") {
+      applyDecisionToggle(id, act);
     } else if (act === "toggle-mode") {
       t.mode = t.mode === "LIVE" ? "PAPER" : "LIVE";
       reconcileBreakoutAutoDuplicates();
@@ -3578,7 +3741,7 @@
     const rUpd = Number(remoteState.updatedAt || 0);
     const lUpd = Number(state.updatedAt || 0);
     if (rUpd > lUpd || (!lUpd && rUpd > 0)) {
-      for (const k of ["mode", "boPlan", "boBalanceOffset", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "silverCaution65"]) {
+      for (const k of ["mode", "boPlan", "boBalanceOffset", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "silverCaution65", "soundChime"]) {
         if (remoteState[k] !== undefined && state[k] !== remoteState[k]) {
           state[k] = remoteState[k];
           changed = true;
@@ -3598,6 +3761,7 @@
       if ($("feePct")) $("feePct").value = state.feePct;
       if ($("useGradedRiskChk")) $("useGradedRiskChk").checked = state.useGradedRisk !== false;
       if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
+      updateSoundBtnUi();
       renderAll();
     }
     return changed;
@@ -3774,6 +3938,9 @@
   seedFromEmbeddedAudit();
   applyBreakoutLiveSnapshot();
   reconcileBreakoutAutoDuplicates();
+  state.trades.forEach((t) => chimedConfirmedIds.add(t.id));
+  chimeBootstrapped = true;
+  updateSoundBtnUi();
   if ($("boPlan")) $("boPlan").value = state.boPlan || "classic1";
   $("acctSize").value = state.acctSize;
   $("riskPct").value = state.riskPct;

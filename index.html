@@ -10,7 +10,7 @@
   <title>Asian FVG 2R — Breakout Trading Journal &amp; Audit</title>
   <link rel="preconnect" href="https://api.fontshare.com">
   <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=jet-brains-mono@400,500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261223_v24">
+  <link rel="stylesheet" href="styles.css?v=20261223_v25">
 </head>
 <body>
   <header class="top">
@@ -79,12 +79,14 @@
             <span class="inline-lbl mono small" title="Automatic Breakout official fees: Stocks &amp; Metals 0.02%/side, Crypto 0.04%/side, plus 0.0055% every 4h (0.033%/day) overnight swap">Fees: <strong>Auto (0.02%/0.04% + Swap)</strong><input id="feePct" type="hidden" value="0.02"></span>
             <label class="inline-lbl chk-inline" title="Scale suggested risk by A+/A/B/C setup grade (never exceeds Safe Guard cap)"><input id="useGradedRiskChk" type="checkbox" checked> Graded A+..C</label>
             <label class="inline-lbl chk-inline" title="Optional 0.65x safety cap on SILVER (2-yr gross DD is 2x Gold)"><input id="silverCautionChk" type="checkbox"> Silver 0.65x</label>
+            <button id="soundChimeBtn" class="btn sm sound-btn on" type="button" title="Toggle audible chime on Early Warning &amp; Confirmed candle close (click to test)">🔔 Chime: ON</button>
           </div>
         </div>
         <div id="boDrawdownGrid" class="bo-dd-grid"></div>
       </div>
 
       <div id="earlyWarnBanner" class="banner early-banner" hidden></div>
+      <div id="fastExecBanner" class="banner fast-exec-banner" hidden></div>
 
       <div class="banner warn">
         <strong>Breakout Top-4 (36-Market 3+1 Wildcard · Silver &amp; Gold + Stocks + Crypto):</strong> Live alerts &amp; outcomes sync automatically for your Top-4 roster (<strong>SILVER</strong>, <strong>GOLD</strong> Heater, <strong>INTC</strong>, <strong>CRWV</strong> / <strong>NBIS</strong>, and Bybit Crypto Heaters) with <strong>Max 1 Stock + 1 Crypto + 1 Metal + #4 Wildcard/night</strong> &amp; FTMO-style <strong>A+..C</strong> scaling. Click <strong>✓ Entered</strong> to lock sizing or <strong>✕ Skip</strong> to archive.
@@ -691,11 +693,11 @@
     </div>
   </div>
 
-  <script src="engine.js?v=20261223_v24"></script>
-  <script src="data/backtest_results.js?v=20261223_v24"></script>
-  <script src="data/heater_radar.js?v=20261223_v24"></script>
-  <script src="data/breakout_account.js?v=20261223_v24" onerror="this.remove()"></script>
-  <script src="data/cloud_config.local.js?v=20261223_v24" onerror="this.remove()"></script>
-  <script src="app.js?v=20261223_v24"></script>
+  <script src="engine.js?v=20261223_v25"></script>
+  <script src="data/backtest_results.js?v=20261223_v25"></script>
+  <script src="data/heater_radar.js?v=20261223_v25"></script>
+  <script src="data/breakout_account.js?v=20261223_v25" onerror="this.remove()"></script>
+  <script src="data/cloud_config.local.js?v=20261223_v25" onerror="this.remove()"></script>
+  <script src="app.js?v=20261223_v25"></script>
 </body>
 </html>

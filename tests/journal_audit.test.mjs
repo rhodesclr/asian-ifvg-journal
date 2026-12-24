@@ -621,3 +621,41 @@ test("Automatic per-asset Breakout fees deduct 0.04%/side+swap on Crypto, 0.02%/
   assert.match(html, /fee_gold[\s\S]{0,1200}Breakout <strong>\$93\.21<\/strong>[\s\S]{0,160}Risk \$100\.00 \(incl\. \$6\.79 fee\)/);
   assert.match(html, /fee_nbis[\s\S]{0,1200}Breakout <strong>\$94\.17<\/strong>[\s\S]{0,160}Risk \$99\.99 \(incl\. \$5\.82 fee\)/);
 });
+
+test("Removed 1L brake allows subsequent setups after early stop-out, and Fast-Copy bar + Chime toggle work", () => {
+  const todayIso = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver" }).format(new Date());
+  const todayDk = Number(todayIso.replace(/-/g, ""));
+  const earlyCloseMs = Date.parse(`${todayIso}T18:10:00-07:00`);
+  const classicSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
+  const appFast = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, useGradedRisk: true,
+    trades: [
+      { id: "loss_intc", auto: true, decision: "ENTERED", mode: "LIVE", market: "INTC", direction: "LONG", timePt: `${todayIso} 17:45`, dateKey: todayDk, closedTs: earlyCloseMs, entry: 50, fill: 50, stop: 49, target: 52, tpR: 2, emaAgree: 3, outcome: "LOSS", actualNetDollars: -90.00 },
+      { id: "pend_silver", auto: true, decision: "PENDING", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: `${todayIso} 18:15`, dateKey: todayDk, entry: 42, fill: 42, stop: 41, target: 44.5, tpR: 2.5, emaAgree: 3, outcome: "OPEN" },
+    ],
+  }, classicSnap);
+
+  // 1) No 1L brake: SILVER remains allowed on the same night after INTC stopped out early
+  const slots = appFast.ctx.__evaluateNightly3Plus1ForTest(todayDk);
+  assert.equal(slots.get("pend_silver").allowed, true);
+  const fastBannerEl = appFast.elements.get("fastExecBanner");
+  assert.equal(fastBannerEl.hidden, false);
+  const fastHtml = fastBannerEl.innerHTML;
+  assert.equal(/NIGHT PAUSED/.test(fastHtml), false);
+
+  // 2) Fast-Copy bar shows all 4 sequential step buttons + inline Enter/Skip
+  assert.match(fastHtml, /CONFIRMED · FAST-COPY/);
+  assert.match(fastHtml, /data-step="1" data-copy="SILVER"/);
+  assert.match(fastHtml, /data-step="2" data-copy="\d+\.\d{2}"/);
+  assert.match(fastHtml, /data-step="3" data-copy="41\.00"/);
+  assert.match(fastHtml, /data-step="4" data-copy="44\.50"/);
+  assert.match(fastHtml, /data-act="enter" data-id="pend_silver"/);
+  assert.match(fastHtml, /data-act="skip" data-id="pend_silver"/);
+
+  // 3) Chime button defaults ON and toggles soundChime cleanly
+  const chimeBtn = appFast.elements.get("soundChimeBtn");
+  assert.equal(appFast.getState().soundChime, true);
+  chimeBtn.dispatch("click");
+  assert.equal(appFast.getState().soundChime, false);
+  assert.match(chimeBtn.textContent, /Muted/);
+});

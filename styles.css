@@ -552,3 +552,39 @@ input[type=email], input[type=password] {
   .prestage-meta { margin-left: 0; width: 100%; }
   .prestage-pills { gap: 10px; }
 }
+
+/* Sound Chime Toggle & Fast-Copy Execution Bar */
+.sound-btn { border-color: var(--border); color: var(--muted); }
+.sound-btn.on { border-color: rgba(62, 207, 142, 0.5); background: rgba(62, 207, 142, 0.12); color: var(--good); }
+.fast-exec-banner {
+  background: rgba(62, 207, 142, 0.08);
+  border: 1px solid rgba(62, 207, 142, 0.45);
+  border-left: 4px solid var(--good);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fast-exec-banner[hidden] { display: none; }
+.fast-exec-card { display: flex; flex-direction: column; gap: 8px; }
+.fast-exec-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fast-exec-actions { display: flex; align-items: center; gap: 6px; }
+.fast-step-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.fast-step-btn {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; color: var(--text); cursor: pointer; text-align: left;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.fast-step-btn:hover { border-color: rgba(91, 140, 255, 0.7); background: rgba(91, 140, 255, 0.1); }
+.fast-step-btn.next-step {
+  border-color: var(--good); background: rgba(62, 207, 142, 0.16);
+  box-shadow: 0 0 0 1px rgba(62, 207, 142, 0.35);
+}
+.fast-step-btn.copied { border-color: var(--good); background: rgba(62, 207, 142, 0.22); }
+.fast-step-lbl { font-size: 11px; color: var(--muted); font-family: var(--sans, system-ui); }
+.fast-step-val { font-size: 14px; font-weight: 700; color: var(--text); }
+.fast-exec-sub { display: flex; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .fast-step-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
