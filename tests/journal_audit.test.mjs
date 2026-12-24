@@ -695,3 +695,52 @@ test("v26 sets 0.75% default risk, enforces Dec 24-Jan 2 Holiday Pause, and reso
   assert.equal(migrated.ctx.__getTradeTimestampMsForTest({ timePt: "2026-01-15 18:00" }), Date.parse("2026-01-16T02:15:00Z"));
   assert.equal(migrated.ctx.__getTradeTimestampMsForTest({ timePt: "2026-12-22 18:00" }), Date.parse("2026-12-23T01:15:00Z"));
 });
+
+test("v27 enforces unforced <4 Top-4 roster and strict 1-metal-at-once (never Silver + Gold together)", () => {
+  const classicSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
+
+  // 1) Unforced Top-4 roster: when Core=SILVER, INTC healthy, CRWV cooling, and NO non-core hits >= +4.0R -> active roster has ONLY 2 markets (no lukewarm backup forced in)
+  const appSparse = loadAppWithPreState({ mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: false }, classicSnap);
+  const pruned = appSparse.ctx.HEATER_RADAR_DATA.markets.map((m) => {
+    if (m.isCore) return m.sym === "CRWV" ? { ...m, last10R: -1.5, last5R: -3.0, lossStreak: 2 } : m;
+    return { ...m, last10R: 2.5, last5R: 1.0, lossStreak: 0, long10R: 1.0, short10R: 1.0, domDir: null, domR: 1.0 };
+  });
+  appSparse.ctx.HEATER_RADAR_DATA.markets = pruned;
+  appSparse.ctx.document.getElementById("radarGroupFilter").dispatch("change");
+  const coreSparse = appSparse.elements.get("heaterCoreGrid").innerHTML;
+  assert.match(coreSparse, /ROSTER #1.*INTC|ROSTER #1.*SILVER/);
+  assert.match(coreSparse, /ROSTER #2.*INTC|ROSTER #2.*SILVER/);
+  assert.equal(/ROSTER #[34]/.test(coreSparse), false);
+
+  // 2) Single-metal rule: SILVER entered tonight blocks GOLD (never uses Wildcard #4), while a 2nd Stock still uses WILDCARD #4
+  const mk = (id, market, timePt, dk, decision = "PENDING", outcome = "OPEN") => ({
+    id, auto: true, decision, mode: "LIVE", market, direction: "LONG",
+    timePt, dateKey: dk, entry: 50, fill: 50, stop: 49, target: 52, tpR: 2, emaAgree: 3, outcome,
+  });
+  const sameNightApp = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: false,
+    trades: [
+      mk("m_sil", "SILVER", "2027-01-05 18:00", 20270105, "ENTERED", "OPEN"),
+      mk("m_intc", "INTC", "2027-01-05 18:15", 20270105, "ENTERED", "OPEN"),
+      mk("m_gold", "GOLD", "2027-01-05 18:30", 20270105, "PENDING", "OPEN"),
+      mk("m_nbis", "NBIS", "2027-01-05 18:45", 20270105, "PENDING", "OPEN"),
+    ],
+  }, classicSnap);
+  const sameMap = sameNightApp.ctx.__evaluateNightly3Plus1ForTest(20270105);
+  assert.equal(sameMap.get("m_gold").allowed, false);
+  assert.equal(sameMap.get("m_gold").badge, "1 METAL CAP");
+  assert.equal(sameMap.get("m_nbis").allowed, true);
+  assert.equal(sameMap.get("m_nbis").slotType, "WILDCARD");
+
+  // 3) Prior-night 48h OPEN GOLD trade blocks tonight's SILVER
+  const priorApp = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: false,
+    trades: [
+      mk("prev_gold", "GOLD", "2027-01-04 18:15", 20270104, "ENTERED", "OPEN"),
+      mk("tonight_sil", "SILVER", "2027-01-05 18:00", 20270105, "PENDING", "OPEN"),
+    ],
+  }, classicSnap);
+  const priorMap = priorApp.ctx.__evaluateNightly3Plus1ForTest(20270105);
+  assert.equal(priorMap.get("tonight_sil").allowed, false);
+  assert.equal(priorMap.get("tonight_sil").badge, "1 METAL CAP");
+});

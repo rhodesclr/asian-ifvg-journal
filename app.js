@@ -566,6 +566,11 @@
       return tc !== 0 ? tc : String(a.market || "").localeCompare(String(b.market || ""));
     });
 
+    const priorOpenMetal = state.trades.find((t) => {
+      const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
+      return dec === "ENTERED" && t.outcome === "OPEN" && t.actualNetDollars == null && Number(t.dateKey) < dkNum && getMarketCategory(t.market) === "metal" && t.mode === state.mode;
+    });
+
     const catCnt = { metal: 0, stock: 0, crypto: 0 };
     let wildUsed = false;
     let takenCnt = 0;
@@ -601,6 +606,20 @@
           badge: "3+1 CAP",
           reason: "Max 4 trades/night reached",
         });
+      } else if (cat === "metal" && priorOpenMetal && priorOpenMetal.market !== t.market) {
+        decisions.set(t.id, {
+          allowed: false,
+          slotType: "BLOCKED",
+          badge: "1 METAL CAP",
+          reason: `${priorOpenMetal.market} still open — max 1 metal at once`,
+        });
+      } else if (cat === "metal" && catCnt.metal >= 1) {
+        decisions.set(t.id, {
+          allowed: false,
+          slotType: "BLOCKED",
+          badge: "1 METAL CAP",
+          reason: "Max 1 metal at once (Gold/Silver never held together)",
+        });
       } else if (catCnt[cat] === 0) {
         catCnt[cat]++;
         takenCnt++;
@@ -610,7 +629,7 @@
           badge: `1 ${cat.toUpperCase()}`,
           reason: "",
         });
-      } else if (st.wildcardUnlocked && !wildUsed) {
+      } else if (st.wildcardUnlocked && !wildUsed && cat !== "metal") {
         catCnt[cat]++;
         wildUsed = true;
         takenCnt++;
@@ -2999,12 +3018,6 @@
     const pool = (radarList || []).filter((m) => POOL_SET.has(m.sym));
     if (!pool.length) return { activeKeys: [...ACTIVE_MARKETS], slots: new Map(), onDeck: null, ranked: [] };
 
-    const coreHealthyCnt = pool.filter((m) => {
-      if (!m.isCore) return false;
-      const st = classifyHeater(m);
-      return st.tier !== "COLD" && st.tier !== "COOLING";
-    }).length;
-
     const scored = pool.map((m) => {
       const st = classifyHeater(m);
       const l10 = Number(m.last10R || 0);
@@ -3016,7 +3029,7 @@
         const score = eligible ? domR : domR - 100.0;
         return { ...m, status: st, domDir, domR, eligible, rotScore: score };
       }
-      const eligible = st.tier !== "COLD" && st.tier !== "COOLING" && l10 >= 0 && l5 > -2.5 && ls < 4 && (m.isCore || l10 >= 4.0 || coreHealthyCnt < 4);
+      const eligible = st.tier !== "COLD" && st.tier !== "COOLING" && l10 >= 0 && l5 > -2.5 && ls < 4 && (m.isCore || l10 >= 4.0);
       const score = eligible ? l10 + (m.isCore ? 1.5 : 0.0) : l10 - 100.0;
       return { ...m, status: st, eligible, rotScore: score };
     });

@@ -132,6 +132,7 @@ function buildRotatedStream(sigsBySym, universe, requireRollingPositive = false)
   const all = universe.flatMap((s) => sigsBySym.get(s) || []).sort((a, b) => a.t - b.t);
   const closed = new Map(universe.map((s) => [s, []]));
   const pend = [];
+  const openMetals = [];
   const taken = [];
   const byNight = new Map();
 
@@ -142,20 +143,12 @@ function buildRotatedStream(sigsBySym, universe, requireRollingPositive = false)
         pend.splice(k, 1);
       }
     }
+    for (let k = openMetals.length - 1; k >= 0; k--) {
+      if (openMetals[k].exitTs <= sig.t) openMetals.splice(k, 1);
+    }
     pend.push(sig);
     const md = sig.dateKey % 10000;
     if (md >= 1224 || md <= 102) continue;
-
-    let ch = 0;
-    for (const cs of ["SILVER", "INTC", "CRWV"]) {
-      const h = closed.get(cs) || [];
-      if (!h.length) continue;
-      const l10 = h.slice(-10).reduce((a, x) => a + x.netR, 0);
-      const l5 = h.slice(-5).reduce((a, x) => a + x.netR, 0);
-      let ls = 0;
-      for (let z = h.length - 1; z >= 0; z--) { if (h[z].netR <= 0) ls++; else break; }
-      if (l10 >= 0 && l5 > -2.5 && ls < 4) ch++;
-    }
 
     const ranked = [];
     let cDir = 0;
@@ -182,7 +175,7 @@ function buildRotatedStream(sigsBySym, universe, requireRollingPositive = false)
         const cold = l10 <= -4 || ls >= 5;
         const cool = !cold && (l5 <= -2.5 || l10 < 0 || ls >= 3);
         const heat = !cold && !cool && l10 >= 4;
-        if (!cold && !cool && (isCo || heat || ch < 4)) ranked.push({ sym, score: l10 + (isCo ? 1.5 : 0) });
+        if (!cold && !cool && (isCo || heat)) ranked.push({ sym, score: l10 + (isCo ? 1.5 : 0) });
       }
     }
     ranked.sort((a, b) => b.score - a.score);
@@ -193,10 +186,12 @@ function buildRotatedStream(sigsBySym, universe, requireRollingPositive = false)
     if (!byNight.has(sig.dateKey)) byNight.set(sig.dateKey, { metal: 0, stock: 0, crypto: 0, wild: false, cnt: 0 });
     const st = byNight.get(sig.dateKey);
     if (st.cnt >= 4) continue;
+    if (sig.cat === "metal" && (st.metal >= 1 || openMetals.some((m) => m.sym !== sig.sym))) continue;
     if (st[sig.cat] === 0) st[sig.cat]++;
-    else if (!st.wild) { st.wild = true; st[sig.cat]++; }
+    else if (!st.wild && sig.cat !== "metal") { st.wild = true; st[sig.cat]++; }
     else continue;
     st.cnt++;
+    if (sig.cat === "metal") openMetals.push(sig);
     taken.push({ ...sig, rk: rk + 1 });
   }
   return taken;
@@ -279,7 +274,8 @@ function runBootstrapMc(taken, acctSize = 10000, baseRiskPct = 0.0075, winHaircu
         for (const tr of dTrades) {
           const sRoom = bal - sFloor, dRoom = bal - dFloor;
           if (cnt.metal + cnt.stock + cnt.crypto >= 4) break;
-          if (cnt[tr.cat] === 0) {} else if (sRoom >= wildThresh && !wild) wild = true; else continue;
+          if (tr.cat === "metal" && cnt.metal >= 1) continue;
+          if (cnt[tr.cat] === 0) {} else if (sRoom >= wildThresh && !wild && tr.cat !== "metal") wild = true; else continue;
           cnt[tr.cat]++;
           totalTrades++;
           const maxSafe = Math.min(Math.max(0, dRoom - comm) / 2, Math.max(0, sRoom - comm) / 4);
