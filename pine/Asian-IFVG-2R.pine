@@ -133,19 +133,19 @@ calcTargetR(float riskPts, float atrVal) =>
 calcGrade(int hr, int mn, int agree) =>
     bool isPrime = (hr * 60 + mn) <= 19 * 60
     string g = "B"
-    float gm = 0.85
+    float gm = 0.80
     if useAuto and isCryptoAuto
         g  := "A"
         gm := 1.0
     else if isIntcAuto
-        g  := agree >= 3 ? "A+" : (agree == 2 ? "A" : "B")
-        gm := agree >= 3 ? 1.20 : (agree == 2 ? 1.00 : 0.85)
+        g  := agree >= 3 ? "A+" : ((agree == 2 or agree == 0) ? "A" : "B")
+        gm := agree >= 3 ? 1.35 : ((agree == 2 or agree == 0) ? 1.00 : 0.80)
     else if not isPrime
         g  := "C"
         gm := 0.50
     else
-        g  := agree >= 3 ? "A+" : (agree == 2 ? "A" : "B")
-        gm := agree >= 3 ? 1.35 : (agree == 2 ? 1.10 : 0.85)
+        g  := agree >= 3 ? "A+" : ((agree == 2 or agree == 0) ? "A" : "B")
+        gm := agree >= 3 ? 1.50 : ((agree == 2 or agree == 0) ? 1.00 : 0.80)
     [g, gm]
 
 resolveStopBase(int dir, float entryPx, float c1Wick, string mode, float openL, float openH, float s1715L, float s1715H, float swL, float swH, float atrVal) =>

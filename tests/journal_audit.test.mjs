@@ -366,10 +366,12 @@ test("Graded risk A+/A/B/C respects Safe $15.91 (1/4 buf) ceiling and live-fill 
     riskPct: 0.45,
     feePct: 0.02,
     useGradedRisk: true,
+    autoTierScale: false,
+    nightlyScaleDown: false,
     trades: [
-      mkPending("p_silver_aplus", "SILVER", "2026-12-22 18:15", 3, 42.0, 42.0, 41.0), // 1.35x clamped at Safe $15.91
+      mkPending("p_silver_aplus", "SILVER", "2026-12-22 18:15", 3, 42.0, 42.0, 41.0), // 1.50x clamped at Safe $15.91
       mkPending("p_crwv_c", "CRWV", "2026-12-22 19:30", 3, 55.0, 55.0, 54.0),       // Grade C 0.50x -> $7.95
-      mkPending("p_slip", "NBIS", "2026-12-22 18:00", 1, 80.0, 81.0, 79.0),          // liveDist=2.0 > chartDist=1.0 -> Grade B ($13.52) sized on $2.00 stop distance (~6.65 qty)
+      mkPending("p_slip", "NBIS", "2026-12-22 18:00", 1, 80.0, 81.0, 79.0),          // liveDist=2.0 > chartDist=1.0 -> Grade B 0.80x ($12.73) sized on $2.00 stop distance (~6.20 qty)
     ],
   }, fixedSnap);
   const html = elements.get("tradeLogBody").innerHTML;
@@ -377,7 +379,7 @@ test("Graded risk A+/A/B/C respects Safe $15.91 (1/4 buf) ceiling and live-fill 
   assert.match(html, /Breakout <strong>\$15\.50<\/strong>[\s\S]{0,160}Risk \$15\.90/); // floored 15.5 SILVER <= $15.91 Safe cap incl. trade+swap fees!
   assert.match(html, /p_crwv_c[\s\S]{0,600}grade-c/);
   assert.match(html, /Breakout <strong>\$7\.69<\/strong>[\s\S]{0,160}Risk \$7\.95/);
-  assert.match(html, /data-act="edit-qty" data-id="p_slip" value="6\.59"/);
+  assert.match(html, /data-act="edit-qty" data-id="p_slip" value="6\.20"/);
 });
 
 test("Heater Radar unlocks GOLD Heater and color-codes Bybit Crypto & Stock Heaters", () => {
@@ -449,7 +451,7 @@ test("Repo contains zero hardcoded Supabase keys and includes mobile PWA manifes
   assert.match(html, /rel="manifest" href="manifest\.webmanifest"/);
   assert.equal(fs.existsSync(path.join(ROOT, "manifest.webmanifest")), true);
 
-  const trackedCandidates = ["index.html", "app.js", "engine.js", "engine.mjs", "styles.css", "manifest.webmanifest", "data/breakout_account.js", "scripts/sync_latest_candles.mjs", "scripts/build_heater_radar.mjs", "scripts/run_v26_complete_audit_mc.mjs", "scripts/run_v27_complete_audit_suite.mjs", "scripts/run_v28_complete_audit_suite.mjs", "scripts/run_v29_complete_audit_suite.mjs"];
+  const trackedCandidates = ["index.html", "app.js", "engine.js", "engine.mjs", "styles.css", "manifest.webmanifest", "data/breakout_account.js", "scripts/sync_latest_candles.mjs", "scripts/build_heater_radar.mjs", "scripts/run_v26_complete_audit_mc.mjs", "scripts/run_v27_complete_audit_suite.mjs", "scripts/run_v28_complete_audit_suite.mjs", "scripts/run_v29_complete_audit_suite.mjs", "scripts/run_v31_complete_audit_suite.mjs"];
   for (const rel of trackedCandidates) {
     const raw = fs.readFileSync(path.join(ROOT, rel), "utf8");
     assert.equal(/sb_publishable_|sb_secret_|eyJhbGciOiJIUzI1Ni/.test(raw), false, `Found hardcoded key in ${rel}`);
@@ -586,21 +588,21 @@ test("Healthy 1-Step Classic scales FTMO grades above 1.0x (A+ 1.35x, C 0.50x) a
     timePt, dateKey: 20261224, entry: 100, fill: 100, stop: 99, target: 102, tpR: 2, emaAgree, outcome: "OPEN",
   });
 
-  // 1) 0.75% base ($75): SILVER Grade A+ scales to 1.35x = $101.25 incl. fees+swap ($99.00 <= before-fee < $101.25); Grade C scales to 0.50x = $37.50!
+  // 1) 0.75% base ($75): GOLD Grade A+ scales to 1.50x = $112.50 incl. fees+swap; Grade C scales to 0.50x = $37.50!
   const app75 = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, feePct: 0.02, useGradedRisk: true, holidayPause: false,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, feePct: 0.02, useGradedRisk: true, autoTierScale: false, nightlyScaleDown: false, holidayPause: false,
     trades: [
-      mkPending("c_aplus", "GOLD", "2026-12-24 18:15", 3), // A+ 1.35x -> $101.25 max risk
+      mkPending("c_aplus", "GOLD", "2026-12-24 18:15", 3), // A+ 1.50x -> $112.50 max risk
       mkPending("c_c", "SILVER", "2026-12-24 19:30", 3),   // C  0.50x -> $37.50 max risk
     ],
   }, classicSnap);
   const h75 = app75.elements.get("tradeLogBody").innerHTML;
-  assert.match(h75, /c_aplus[\s\S]{0,1200}Risk \$101\.2/);
+  assert.match(h75, /c_aplus[\s\S]{0,1200}Risk \$112\.[45]/);
   assert.match(h75, /c_c[\s\S]{0,1200}Risk \$37\.4/);
 
   // 2) 1.00% base ($100) with open Trade #1 ($135.00 total risk): Trade #2 sees uncommitted daily room ($300 - $135 = $165 -> 1/2 = $82.50 cap)!
   const app100 = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, feePct: 0.02, useGradedRisk: true, holidayPause: false,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, feePct: 0.02, useGradedRisk: true, autoTierScale: false, nightlyScaleDown: false, holidayPause: false,
     trades: [
       { ...mkPending("t1_open", "GOLD", "2026-12-24 18:00", 3), decision: "ENTERED", boQty: 125.84 }, // 125.84 * (1 + 0.0398 + 0.033) = $135.00 open committed
       mkPending("t2_pend", "INTC", "2026-12-24 18:30", 3),
@@ -618,7 +620,7 @@ test("Automatic per-asset Breakout fees deduct 0.04%/side+swap on Crypto, 0.02%/
     timePt: "2026-12-24 18:15", dateKey: 20261224, entry: 100, fill: 100, stop: 99, target: 102, tpR: 2, emaAgree: 3, outcome: "OPEN",
   });
   const appAuto = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, useGradedRisk: false, holidayPause: false,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, useGradedRisk: false, autoTierScale: false, nightlyScaleDown: false, holidayPause: false,
     trades: [
       mkPending("fee_bch", "BCH"),
       mkPending("fee_gold", "GOLD"),
@@ -942,4 +944,69 @@ test("v30 swaps journal to fresh 2027 $10k 1-Step Classic, blocks stale cloud re
   assert.equal(mJan02.get("hol_jan02").badge, "HOLIDAY PAUSE");
   assert.equal(mJan03.get("live_jan03").allowed, true);
   assert.equal(mJan03.get("live_jan03").badge, "1 METAL");
+});
+
+test("v31 enforces Smart Grading (0/3=A, 1/3=B), Auto Balance-Tier Scaling ($9.5k..$25k+), and 100/75/50/25% 4-Slot Daily Shield", () => {
+  const mkPending = (id, market, timePt, emaAgree) => ({
+    id, auto: true, decision: "PENDING", mode: "LIVE", market, direction: "LONG",
+    timePt, dateKey: 20270105, entry: 100, fill: 100, stop: 99, target: 103, tpR: 3, emaAgree, outcome: "OPEN",
+  });
+  const app31 = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, accountEpoch: 20270101, freshStartDateKey: 20270103,
+    trades: [
+      mkPending("n1_gold", "GOLD", "2027-01-05 18:15", 3),   // Slot #1 A+ 1.50x -> $112.50
+      mkPending("n2_intc", "INTC", "2027-01-05 18:15", 3),   // Slot #2 75% capped at daily pool -> $56.10
+      mkPending("n3_bch",  "BCH",  "2027-01-05 18:15", 3),   // Slot #3 50% capped at daily pool -> $27.47
+      mkPending("n4_sil",  "SILVER", "2027-01-05 18:15", 3), // Slot #4 25% capped at daily pool -> $13.45
+    ],
+  });
+
+  // 1) All 8 balance tiers on $10,000 start
+  const tierFn = app31.ctx.__calcAutoTierBaseRiskForTest;
+  assert.equal(Number(tierFn(9450, 10000).baseUsd.toFixed(2)), 47.25);  // <=$9,500: 0.50%
+  assert.equal(Number(tierFn(9600, 10000).baseUsd.toFixed(2)), 57.60);  // $9.5k-$9.75k: 0.60%
+  assert.equal(Number(tierFn(10000, 10000).baseUsd.toFixed(2)), 75.00); // $9.75k-$10.25k: 0.75%
+  assert.equal(Number(tierFn(10250, 10000).baseUsd.toFixed(2)), 100.00);// $10.25k-$12.5k: $100
+  assert.equal(Number(tierFn(12500, 10000).baseUsd.toFixed(2)), 125.00);// $12.5k-$15k: $125
+  assert.equal(Number(tierFn(15000, 10000).baseUsd.toFixed(2)), 150.00);// $15k-$17.5k: $150
+  assert.equal(Number(tierFn(17500, 10000).baseUsd.toFixed(2)), 175.00);// $17.5k-$20k: $175
+  assert.equal(Number(tierFn(20000, 10000).baseUsd.toFixed(2)), 200.00);// $20k+: 1.00% live ($200)
+  assert.equal(Number(tierFn(25000, 10000).baseUsd.toFixed(2)), 250.00);// $25k: 1.00% live ($250)
+
+  // 2) Smart Grading: 0/3 gets Grade A (1.00x = $75.00), while 1/3 gets Grade B (0.80x = $60.00)
+  const bo10k = { baseRiskUsd: 75, dailyRoomLeft: 300, maxDdRoomLeft: 600, openCommittedRiskUsd: 0, liveBalance: 10000, maxSafeUsd: 113.52 };
+  const s0 = app31.ctx.__calcSuggestedTradeRiskForTest(mkPending("g0", "GOLD", "2027-01-05 18:15", 0), bo10k, { nightOrder: 1, slotMult: 1, priorPendingUsd: 0 });
+  const s1 = app31.ctx.__calcSuggestedTradeRiskForTest(mkPending("g1", "GOLD", "2027-01-05 18:15", 1), bo10k, { nightOrder: 1, slotMult: 1, priorPendingUsd: 0 });
+  assert.equal(s0.grade, "A");
+  assert.equal(s0.gradeMult, 1.0);
+  assert.equal(s0.suggestedUsd, 75);
+  assert.equal(s1.grade, "B");
+  assert.equal(s1.gradeMult, 0.8);
+  assert.equal(s1.suggestedUsd, 60);
+
+  // 3) 4 concurrent A+ trades ordered by Roster (#1 SILVER -> #2 INTC -> #3 BCH -> #4 GOLD) at $10k ($300 daily limit):
+  //    total risk = $112.50 + $56.10 + $27.47 + $13.45 = $209.52 (< $300!)
+  const slotsMap = app31.ctx.__evaluateNightly3Plus1ForTest(20270105);
+  const trMap = new Map(app31.getState().trades.map((t) => [t.id, t]));
+  const rSil = app31.ctx.__calcSuggestedTradeRiskForTest(trMap.get("n4_sil"),  bo10k, slotsMap.get("n4_sil"));
+  const rInt = app31.ctx.__calcSuggestedTradeRiskForTest(trMap.get("n2_intc"), bo10k, slotsMap.get("n2_intc"));
+  const rBch = app31.ctx.__calcSuggestedTradeRiskForTest(trMap.get("n3_bch"),  bo10k, slotsMap.get("n3_bch"));
+  const rGld = app31.ctx.__calcSuggestedTradeRiskForTest(trMap.get("n1_gold"), bo10k, slotsMap.get("n1_gold"));
+  assert.equal(Number(rSil.suggestedUsd.toFixed(2)), 112.50);
+  assert.equal(Number(rInt.suggestedUsd.toFixed(2)), 56.10);
+  assert.equal(Number(rBch.suggestedUsd.toFixed(2)), 27.47);
+  assert.equal(Number(rGld.suggestedUsd.toFixed(2)), 13.45);
+  const total4 = rSil.suggestedUsd + rInt.suggestedUsd + rBch.suggestedUsd + rGld.suggestedUsd;
+  assert.ok(total4 > 209 && total4 < 210, `Expected 4x A+ sum ~$209.52, got ${total4.toFixed(2)}`);
+
+  // 4) Skipping Slot #1 (SILVER) cleanly promotes Slot #2 (INTC) to Slot #1 (100% weight, Grade A+ 1.35x -> $101.25)
+  const stSkip = app31.getState();
+  stSkip.trades.find((x) => x.id === "n4_sil").decision = "SKIPPED";
+  app31.ctx.localStorage.setItem("asian_ifvg_journal_v1", JSON.stringify(stSkip));
+  const afterSkip = loadAppWithPreState(stSkip);
+  const skipSlots = afterSkip.ctx.__evaluateNightly3Plus1ForTest(20270105);
+  const intcTr = afterSkip.getState().trades.find((x) => x.id === "n2_intc");
+  const intcAfterSkip = afterSkip.ctx.__calcSuggestedTradeRiskForTest(intcTr, bo10k, skipSlots.get("n2_intc"));
+  assert.equal(skipSlots.get("n2_intc").nightOrder, 1);
+  assert.equal(Number(intcAfterSkip.suggestedUsd.toFixed(2)), 101.25);
 });

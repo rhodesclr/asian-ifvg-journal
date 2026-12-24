@@ -368,25 +368,27 @@ test("1700_c1_min06 and closer_1700_c1_min06 fall back to wider wick when stop i
 });
 
 test("gradeAsianFvgSignal applies asset-aware A+/A/B/C multipliers and parses [Grade ...] alerts", () => {
-  assert.deepEqual(gradeAsianFvgSignal(18, 15, 3, "SILVER"), { grade: "A+", riskMult: 1.35 });
-  assert.deepEqual(gradeAsianFvgSignal(19, 0, 2, "CRWV"), { grade: "A", riskMult: 1.1 });
-  assert.deepEqual(gradeAsianFvgSignal("2026-12-21 18:30", null, 1, "NBIS"), { grade: "B", riskMult: 0.85 });
+  assert.deepEqual(gradeAsianFvgSignal(18, 15, 3, "SILVER"), { grade: "A+", riskMult: 1.5 });
+  assert.deepEqual(gradeAsianFvgSignal(19, 0, 2, "CRWV"), { grade: "A", riskMult: 1.0 });
+  assert.deepEqual(gradeAsianFvgSignal(18, 15, 0, "GOLD"), { grade: "A", riskMult: 1.0 });
+  assert.deepEqual(gradeAsianFvgSignal("2026-12-21 18:30", null, 1, "NBIS"), { grade: "B", riskMult: 0.8 });
   assert.deepEqual(gradeAsianFvgSignal(19, 15, 3, "SILVER"), { grade: "C", riskMult: 0.5 });
 
   // INTC exempt from 19:15+ late penalty
-  assert.deepEqual(gradeAsianFvgSignal(19, 45, 3, "INTC"), { grade: "A+", riskMult: 1.2 });
+  assert.deepEqual(gradeAsianFvgSignal(19, 45, 3, "INTC"), { grade: "A+", riskMult: 1.35 });
   assert.deepEqual(gradeAsianFvgSignal(20, 15, 2, "INTC"), { grade: "A", riskMult: 1.0 });
-  assert.deepEqual(gradeAsianFvgSignal(20, 30, 0, "INTC"), { grade: "B", riskMult: 0.85 });
+  assert.deepEqual(gradeAsianFvgSignal(20, 30, 0, "INTC"), { grade: "A", riskMult: 1.0 });
+  assert.deepEqual(gradeAsianFvgSignal(20, 30, 1, "INTC"), { grade: "B", riskMult: 0.8 });
 
   // Crypto One-Way Heaters already require 3/3 EMA50 -> steady 1.0x
   assert.deepEqual(gradeAsianFvgSignal(19, 45, 3, "CRYPTO"), { grade: "A", riskMult: 1.0 });
 
-  const p = parseTradingViewAlert(`CONFIRMED Asian FVG SHORT HIP3XYZ:SILVERUSDC.P [Grade A+ | 1.35x]
+  const p = parseTradingViewAlert(`CONFIRMED Asian FVG SHORT HIP3XYZ:SILVERUSDC.P [Grade A+ | 1.5x]
 Entry 42.131  Stop 42.300  Target 41.711 (2.49R)
 Risk 0.169 pts (0.40%)  EMA agree 3/3  Gap size 0.65 ATR
 2026-12-21 18:45 America/Vancouver - enter now on next candle open`);
   assert.equal(p.grade, "A+");
-  assert.equal(p.gradeMult, 1.35);
+  assert.equal(p.gradeMult, 1.5);
 });
 
 test("Fix #2 adds +0.05 ATR cushion outward while keeping Target anchored and rounds 2 decimals directionally", () => {

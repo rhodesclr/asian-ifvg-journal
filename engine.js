@@ -703,15 +703,15 @@
       return { grade: "A", riskMult: 1.0 };
     }
     if (mkt === "INTC") {
-      if (agree >= 3) return { grade: "A+", riskMult: 1.2 };
-      if (agree === 2) return { grade: "A", riskMult: 1.0 };
-      return { grade: "B", riskMult: 0.85 };
+      if (agree >= 3) return { grade: "A+", riskMult: 1.35 };
+      if (agree === 2 || agree === 0) return { grade: "A", riskMult: 1.0 };
+      return { grade: "B", riskMult: 0.8 };
     }
     const isPrime = hr * 60 + mn <= 19 * 60;
     if (!isPrime) return { grade: "C", riskMult: 0.5 };
-    if (agree >= 3) return { grade: "A+", riskMult: 1.35 };
-    if (agree === 2) return { grade: "A", riskMult: 1.1 };
-    return { grade: "B", riskMult: 0.85 };
+    if (agree >= 3) return { grade: "A+", riskMult: 1.5 };
+    if (agree === 2 || agree === 0) return { grade: "A", riskMult: 1.0 };
+    return { grade: "B", riskMult: 0.8 };
   }
 
   function parseTradingViewAlert(rawText) {
