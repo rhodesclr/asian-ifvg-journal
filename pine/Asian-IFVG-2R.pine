@@ -207,12 +207,14 @@ type SignalDrawings
     line  lEntry
     line  lStop
     line  lTarget
+    line  lResult
     label lblEntry
     label lblStop
     label lblTarget
     label lblSignal
     label lblExit
     bool  isOpen
+    int   openBar
     int   dir
     float entryPx
     float stopPx
@@ -343,12 +345,17 @@ if is15m and barstate.isconfirmed
                     float exitY = hitS ? d.stopPx : (hitT ? d.targetPx : close)
                     float dRisk = math.abs(d.entryPx - d.stopPx)
                     float curR  = dRisk > 0.0 ? (d.dir * (exitY - d.entryPx)) / dRisk : 0.0
-                    string exTitle = hitT ? ("TP +" + str.tostring(d.tpR, "#.##") + "R") : (hitS ? "SL -1.00R" : (hitCut ? ((effCutoffHour < 12 ? str.tostring(effCutoffHour) + "AM" : (effCutoffHour == 12 ? "12PM" : str.tostring(effCutoffHour - 12) + "PM")) + " EXIT (" + (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##") + "R)") : ("48H EXIT (" + (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##") + "R)")))
-                    color exCol = hitT ? color.new(color.green, 15) : (hitS ? color.new(color.red, 15) : color.new(color.purple, 15))
-                    string exSty = (hitT or (not hitS and d.dir > 0)) ? (d.dir > 0 ? label.style_label_down : label.style_label_up) : (d.dir > 0 ? label.style_label_up : label.style_label_down)
+                    if not na(d.lResult)
+                        line.delete(d.lResult)
+                    color arrowCol = hitT ? color.lime : (hitS ? color.red : (curR >= 0 ? color.aqua : color.orange))
+                    d.lResult := line.new(d.openBar, d.entryPx, bar_index, exitY, color=arrowCol, width=2, style=line.style_arrow_right)
+                    string exTitle = hitT ? ("TP HIT (+" + str.tostring(d.tpR, "#.##") + "R)") : (hitS ? "SL HIT (-1.00R)" : (hitCut ? ((effCutoffHour < 12 ? str.tostring(effCutoffHour) + "AM" : (effCutoffHour == 12 ? "12PM" : str.tostring(effCutoffHour - 12) + "PM")) + " EXIT (" + (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##") + "R)") : ("48H EXIT (" + (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##") + "R)")))
+                    color exCol = hitT ? color.new(#00C853, 5) : (hitS ? color.new(#D50000, 5) : color.new(#8E24AA, 10))
+                    bool placeAbove = hitT ? (d.dir > 0) : (hitS ? (d.dir < 0) : (exitY >= d.entryPx))
+                    string exSty = placeAbove ? label.style_label_down : label.style_label_up
                     if not na(d.lblExit)
                         label.delete(d.lblExit)
-                    d.lblExit := label.new(bar_index, exitY, exTitle + "\n" + fmtPx(exitY), style=exSty, color=exCol, textcolor=color.white, size=size.small)
+                    d.lblExit := label.new(bar_index, exitY, exTitle + "\n" + fmtPx(exitY), style=exSty, color=exCol, textcolor=color.white, size=size.normal)
                     if hitCut and dIdx == drawings.size() - 1
                         string exitWhen = str.format_time(time_close, "yyyy-MM-dd HH:mm", tzInput)
                         string exitMsg = str.format(
@@ -485,7 +492,7 @@ if is15m and barstate.isconfirmed
                         longSignal  := candDir > 0
                         shortSignal := candDir < 0
 
-                        if drawings.size() >= 120
+                        if drawings.size() >= 115
                             SignalDrawings old = drawings.shift()
                             if not na(old.b)
                                 box.delete(old.b)
@@ -495,6 +502,8 @@ if is15m and barstate.isconfirmed
                                 line.delete(old.lStop)
                             if not na(old.lTarget)
                                 line.delete(old.lTarget)
+                            if not na(old.lResult)
+                                line.delete(old.lResult)
                             if not na(old.lblEntry)
                                 label.delete(old.lblEntry)
                             if not na(old.lblStop)
@@ -525,7 +534,7 @@ if is15m and barstate.isconfirmed
                              (candDir > 0 ? "LONG" : "SHORT") + " [" + sigG + " " + str.tostring(sigGM, "#.##") + "x]\n" + fmtPx(entry),
                              style=candDir > 0 ? label.style_label_up : label.style_label_down,
                              color=dirColor, textcolor=color.white, size=size.normal)
-                        drawings.push(SignalDrawings.new(bZone, lEnt, lStp, lTgt, lblEnt, lblStp, lblTgt, lblSig, na, true, candDir, entry, stop, target, effTpR, dateKey, time_close))
+                        drawings.push(SignalDrawings.new(bZone, lEnt, lStp, lTgt, na, lblEnt, lblStp, lblTgt, lblSig, na, true, bar_index, candDir, entry, stop, target, effTpR, dateKey, time_close))
 
                         string gapStr = na(gapAtr) ? "n/a" : str.tostring(gapAtr, "#.##") + " ATR"
                         string msg = str.format(
@@ -662,6 +671,6 @@ if barstate.islast
 
 // ----------------------------- Signal Markers -------------------------------
 plotshape(longSignal,  title="Long signal",  style=shape.triangleup,   location=location.belowbar,
-     color=color.green, size=size.small, text="LONG",  textcolor=color.white)
+     color=color.green, size=size.small)
 plotshape(shortSignal, title="Short signal", style=shape.triangledown, location=location.abovebar,
-     color=color.red,   size=size.small, text="SHORT", textcolor=color.white)
+     color=color.red,   size=size.small)
