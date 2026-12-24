@@ -94,6 +94,12 @@
             if (parsed.nightlyScaleDown === undefined) parsed.nightlyScaleDown = true;
             parsed.migratedSmartScale_v31 = true;
           }
+          if (parsed.dailyShield === undefined) {
+            parsed.dailyShield = parsed.nightlyScaleDown === false ? false : true;
+          }
+          if (parsed.floorRecovery === undefined) {
+            parsed.floorRecovery = parsed.nightlyScaleDown === false ? false : true;
+          }
           const needPreTodayFix = !parsed.migratedPreTodaySkipped;
           parsed.trades.forEach((t) => {
             if (!t.decision) t.decision = t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED";
@@ -122,6 +128,8 @@
       feePct: 0.02,
       useGradedRisk: true,
       autoTierScale: true,
+      dailyShield: true,
+      floorRecovery: true,
       nightlyScaleDown: true,
       silverCaution65: false,
       holidayPause: true,
@@ -521,25 +529,39 @@
     const uncommittedMaxDdRoom = Math.max(0, maxDdRoomLeft - openCommittedRiskUsd);
 
     const useAutoTier = state.autoTierScale !== false;
-    const useScaleDown = state.nightlyScaleDown !== false;
+    const useDailyShield = state.dailyShield !== false;
+    const useFloorRule = state.floorRecovery !== false;
     const manualRiskPct = Number(state.riskPct || 0.75);
     const tierInfo = useAutoTier ? calcAutoTierBaseRisk(liveBalance, startAcct) : null;
     const baseRiskUsd = useAutoTier ? Math.max(0, tierInfo.baseUsd) : Math.max(0, liveBalance * (manualRiskPct / 100));
     const effRiskPct = useAutoTier ? tierInfo.effPct : manualRiskPct;
     const tierLabel = useAutoTier ? tierInfo.tierLbl : `${manualRiskPct.toFixed(2)}%`;
 
+    const isBreached = maxDdRoomLeft <= 0 || window.BREAKOUT_LIVE_ACCOUNT?.accountStatus === "BREACHED";
+    const floorReviewRoom = Number((0.25 * maxDdUsd).toFixed(2));
+    const floorStopRoom = Number(((50 / 600) * maxDdUsd).toFixed(2));
+    const floorFixedUsd = Number((0.001 * startAcct).toFixed(2));
+    const floorSafetyBuf = Number((0.002 * startAcct).toFixed(2));
+    const isFloorPaused = useFloorRule && !isBreached && maxDdRoomLeft <= floorStopRoom;
+    const inFloorRecovery = useFloorRule && !isBreached && !isFloorPaused && maxDdRoomLeft <= floorReviewRoom;
+
     const safeDailyPool = Math.max(0, dailyRoomLeft * 0.86 - openCommittedRiskUsd * 1.16);
-    const maxSafeUsd = useScaleDown
-      ? Math.max(0, Math.min(safeDailyPool * 0.44, uncommittedMaxDdRoom / 4))
-      : Math.max(0, Math.min(uncommittedDailyRoom / 2, uncommittedMaxDdRoom / 4));
-    const safeRiskUsd = Math.max(0, Math.min(baseRiskUsd, maxSafeUsd));
+    const maxSafeUsd = isFloorPaused
+      ? 0
+      : (useDailyShield
+        ? Math.max(0, Math.min(safeDailyPool * 0.44, uncommittedMaxDdRoom / 4))
+        : Math.max(0, Math.min(uncommittedDailyRoom / 2, uncommittedMaxDdRoom / 4)));
+    let safeRiskUsd = Math.max(0, Math.min(baseRiskUsd, maxSafeUsd));
+    if (inFloorRecovery) {
+      const recCap = Math.max(0, Math.min(maxSafeUsd, uncommittedMaxDdRoom - floorSafetyBuf));
+      safeRiskUsd = Math.max(0, Math.min(floorFixedUsd, recCap));
+    }
     const effectiveRoomLeft = Math.min(uncommittedDailyRoom, uncommittedMaxDdRoom);
     const limitingFloorLbl = uncommittedMaxDdRoom <= uncommittedDailyRoom ? "uncommitted DD left" : "uncommitted daily left";
     const safeStopsLeft = safeRiskUsd > 0 ? effectiveRoomLeft / safeRiskUsd : 0;
     const lossesLeftToday = baseRiskUsd > 0 ? uncommittedDailyRoom / baseRiskUsd : 0;
     const wildcardReadyThreshold = Number(Math.min(150, 0.5 * maxDdUsd).toFixed(2));
-    const isBreached = maxDdRoomLeft <= 0 || window.BREAKOUT_LIVE_ACCOUNT?.accountStatus === "BREACHED";
-    const wildcardUnlocked = !isBreached && maxDdRoomLeft >= wildcardReadyThreshold;
+    const wildcardUnlocked = !isBreached && !isFloorPaused && maxDdRoomLeft >= wildcardReadyThreshold;
 
     return {
       plan,
@@ -565,10 +587,18 @@
       wildcardReadyThreshold,
       wildcardUnlocked,
       isBreached,
+      useFloorRule,
+      floorReviewRoom,
+      floorStopRoom,
+      floorFixedUsd,
+      floorSafetyBuf,
+      inFloorRecovery,
+      isFloorPaused,
       baseRiskUsd,
       effRiskPct,
       tierLabel,
-      useScaleDown,
+      useDailyShield,
+      useScaleDown: useDailyShield,
       maxSafeUsd,
       safeRiskUsd,
       effectiveRoomLeft,
@@ -615,7 +645,7 @@
     let takenCnt = 0;
     let pendingCommittedUsd = 0;
     const decisions = new Map();
-    const useScaleDown = state.nightlyScaleDown !== false;
+    const useDailyShield = state.dailyShield !== false;
 
     for (const t of sorted) {
       const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
@@ -642,6 +672,13 @@
           slotType: "BLOCKED",
           badge: "HOLIDAY PAUSE",
           reason: "Holiday Pause (Dec 24 - Jan 2) — archived for paper tracking",
+        });
+      } else if (st.isFloorPaused) {
+        decisions.set(t.id, {
+          allowed: false,
+          slotType: "BLOCKED",
+          badge: "FLOOR PAUSE",
+          reason: `Floor Rule (≤$${(st.staticFloor + st.floorStopRoom).toFixed(0)} / ≤$${st.floorStopRoom.toFixed(0)} DD left) — stop & review forward log`,
         });
       } else if (takenCnt >= 4) {
         decisions.set(t.id, {
@@ -670,7 +707,7 @@
           priorPendingUsd: Number(pendingCommittedUsd.toFixed(2)),
         };
         decisions.set(t.id, rowSlot);
-        if (useScaleDown && Number(t.entry) > 0 && Number(t.stop) > 0) {
+        if (useDailyShield && Number(t.entry) > 0 && Number(t.stop) > 0) {
           pendingCommittedUsd += calcSuggestedTradeRisk(t, st, rowSlot).suggestedUsd;
         }
       } else if (st.wildcardUnlocked && !wildUsed) {
@@ -687,7 +724,7 @@
           priorPendingUsd: Number(pendingCommittedUsd.toFixed(2)),
         };
         decisions.set(t.id, rowSlot);
-        if (useScaleDown && Number(t.entry) > 0 && Number(t.stop) > 0) {
+        if (useDailyShield && Number(t.entry) > 0 && Number(t.stop) > 0) {
           pendingCommittedUsd += calcSuggestedTradeRisk(t, st, rowSlot).suggestedUsd;
         }
       } else {
@@ -712,7 +749,7 @@
       if (state.autoTierScale !== false) {
         $("riskPct").value = st.effRiskPct;
         $("riskPct").disabled = true;
-        $("riskPct").title = `Auto Tier active: ${st.tierLabel} ($${st.baseRiskUsd.toFixed(2)} base) — uncheck "Auto Tier + Shield" to set manually`;
+        $("riskPct").title = `Auto Tier active: ${st.tierLabel} ($${st.baseRiskUsd.toFixed(2)} base) — uncheck "Auto Tier" to set manually (Daily Shield stays active)`;
       } else {
         $("riskPct").value = state.riskPct;
         $("riskPct").disabled = false;
@@ -725,11 +762,14 @@
     const ddBarCls = st.isBreached || st.maxDdUsedPct >= 75 ? "danger" : st.maxDdUsedPct >= 45 ? "warn" : "ok";
     const riskWarn = st.safeRiskUsd < st.baseRiskUsd - 0.01;
     const openNote = st.openCommittedRiskUsd > 0 ? ` · Open risk -$${st.openCommittedRiskUsd.toFixed(2)} deducted` : "";
-    const slotNote = st.useScaleDown ? " · Daily Shield (44%)" : "";
+    const shieldNote = st.useDailyShield ? " · Daily Shield (44%)" : " · ⚠ Shield OFF";
+    const floorNote = st.inFloorRecovery
+      ? ` · ⚠ FLOOR REVIEW (≤$${(st.staticFloor + st.floorReviewRoom).toFixed(0)}): Fixed $${st.floorFixedUsd.toFixed(2)} recovery (stops ≤$${(st.staticFloor + st.floorStopRoom).toFixed(0)})`
+      : "";
     const modeNote = (st.wildcardUnlocked
       ? "3+1 Wildcard READY"
-      : `3+1 Tight (<$${st.wildcardReadyThreshold.toFixed(0)}) · Max 1/cat`) + slotNote;
-    const beforeFeeSafeUsd = st.isBreached ? 0 : Number((st.safeRiskUsd * 0.90).toFixed(2));
+      : `3+1 Tight (<$${st.wildcardReadyThreshold.toFixed(0)}) · Max 1/cat`) + shieldNote + floorNote;
+    const beforeFeeSafeUsd = (st.isBreached || st.isFloorPaused) ? 0 : Number((st.safeRiskUsd * 0.90).toFixed(2));
     const beforeFeeBaseUsd = Number((st.baseRiskUsd * 0.90).toFixed(2));
     const feeSwapDesc = `Before fees for Breakout (max $${st.safeRiskUsd.toFixed(2)} after auto fees: Stk/Met 0.02%/side · Crypto 0.04%/side + 0.033%/d swap)`;
     const baseDesc = state.autoTierScale !== false
@@ -737,14 +777,20 @@
       : `${Number(state.riskPct || 0.75).toFixed(2)}% of live balance`;
     const riskSubHtml = st.isBreached
       ? `Static floor breached ($${st.staticFloor.toFixed(2)}) · Pause live entries`
-      : (st.baseRiskUsd > st.effectiveRoomLeft
-        ? `${feeSwapDesc} · 1/4 of $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl} · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops left${openNote} · ${modeNote}`
-        : (riskWarn
-          ? `${feeSwapDesc} · Capped from <span class="copy-px mono" data-copy="${beforeFeeBaseUsd.toFixed(2)}" title="Click to copy $${beforeFeeBaseUsd.toFixed(2)}">$${beforeFeeBaseUsd.toFixed(2)}</span> (1/4 buf) · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`
-          : `${feeSwapDesc} · ${baseDesc} · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`));
+      : (st.isFloorPaused
+        ? `⚠ FLOOR PAUSED (≤$${(st.staticFloor + st.floorStopRoom).toFixed(0)} / $${st.maxDdRoomLeft.toFixed(2)} DD left) · Stop &amp; review forward log`
+        : (st.inFloorRecovery
+          ? `${feeSwapDesc} · <strong>FLOOR REVIEW (Fixed $${st.floorFixedUsd.toFixed(2)} recovery)</strong> · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`
+          : (st.baseRiskUsd > st.effectiveRoomLeft
+            ? `${feeSwapDesc} · 1/4 of $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl} · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops left${openNote} · ${modeNote}`
+            : (riskWarn
+              ? `${feeSwapDesc} · Capped from <span class="copy-px mono" data-copy="${beforeFeeBaseUsd.toFixed(2)}" title="Click to copy $${beforeFeeBaseUsd.toFixed(2)}">$${beforeFeeBaseUsd.toFixed(2)}</span> (1/4 buf) · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`
+              : `${feeSwapDesc} · ${baseDesc} · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`))));
 
-    const ddLeftTxt = st.isBreached ? "$0.00 left (FLOOR HIT)" : `$${st.maxDdRoomLeft.toFixed(2)} left`;
-    const pillTxt = st.isBreached
+    const ddLeftTxt = st.isBreached
+      ? "$0.00 left (FLOOR HIT)"
+      : (st.isFloorPaused ? `$${st.maxDdRoomLeft.toFixed(2)} left (FLOOR PAUSE)` : `$${st.maxDdRoomLeft.toFixed(2)} left`);
+    const pillTxt = (st.isBreached || st.isFloorPaused)
       ? "Paused $0.00"
       : `${riskWarn ? "Safe " : ""}$${beforeFeeSafeUsd.toFixed(2)} <span class="copy-ico">⧉</span>`;
 
@@ -768,7 +814,7 @@
       </div>
       <div class="dd-card">
         <div class="dd-lbl">Breakout Risk $ (Before Fees)</div>
-        <div><button type="button" class="risk-pill ${st.isBreached || riskWarn ? "warn" : "ok"} mono" data-copy="${st.isBreached ? "0.00" : beforeFeeSafeUsd.toFixed(2)}" title="Click to copy $${st.isBreached ? "0.00" : beforeFeeSafeUsd.toFixed(2)} before-fee Breakout risk (holds back ~10% for trade + overnight fees)">${pillTxt}</button></div>
+        <div><button type="button" class="risk-pill ${st.isBreached || st.isFloorPaused || riskWarn ? "warn" : "ok"} mono" data-copy="${(st.isBreached || st.isFloorPaused) ? "0.00" : beforeFeeSafeUsd.toFixed(2)}" title="Click to copy $${(st.isBreached || st.isFloorPaused) ? "0.00" : beforeFeeSafeUsd.toFixed(2)} before-fee Breakout risk (holds back ~10% for trade + overnight fees)">${pillTxt}</button></div>
         <div class="dd-sub">${riskSubHtml}</div>
       </div>
     `;
@@ -994,35 +1040,47 @@
     const baseUsd = boStatus.baseRiskUsd;
     const gInfo = getTradeGradeInfo(t);
     const useGraded = state.useGradedRisk !== false;
-    const useScaleDown = state.nightlyScaleDown !== false;
+    const useDailyShield = state.dailyShield !== false;
     const effSlot = slotInfo !== undefined
       ? slotInfo
       : (t?.dateKey && t?.id && Number(t.dateKey) >= AUTO_ACTIVE_START_DATEKEY && !isSkippedTrade(t)
         ? evaluateNightly3Plus1(t.dateKey, boStatus, t).get(t.id)
         : null);
     const slotMult = 1.0;
-    const priorPend = (useScaleDown && effSlot && effSlot.priorPendingUsd > 0) ? effSlot.priorPendingUsd : 0;
+    const priorPend = (useDailyShield && effSlot && effSlot.priorPendingUsd > 0) ? effSlot.priorPendingUsd : 0;
+
+    if (boStatus.isFloorPaused) {
+      return { suggestedUsd: 0, baseUsd, slotMult, nightOrder: effSlot?.nightOrder || 1, reason: "floor pause", grade: gInfo.grade, gradeMult: gInfo.riskMult };
+    }
 
     let guardCapUsd = boStatus.maxSafeUsd != null ? boStatus.maxSafeUsd : boStatus.safeRiskUsd;
-    if (useScaleDown) {
+    if (useDailyShield) {
       const totCommitted = boStatus.openCommittedRiskUsd + priorPend;
       const slotDailyPool = Math.max(0, boStatus.dailyRoomLeft * 0.86 - totCommitted * 1.16);
       const slotStaticCap = Math.max(0, boStatus.maxDdRoomLeft - totCommitted) / 4;
       guardCapUsd = Math.max(0, Math.min(slotDailyPool * 0.44, slotStaticCap));
     }
 
-    const slotRefUsd = Math.min(baseUsd, guardCapUsd);
-    let suggestedUsd = useGraded ? Math.min(guardCapUsd, slotRefUsd * gInfo.riskMult) : slotRefUsd;
+    let suggestedUsd;
     const reasons = [];
-    if (useGraded && gInfo.riskMult !== 1.0) {
-      reasons.push(`${gInfo.grade} ${gInfo.riskMult.toFixed(2)}x`);
+    if (boStatus.inFloorRecovery) {
+      const totCommitted = boStatus.openCommittedRiskUsd + priorPend;
+      const recCap = Math.max(0, Math.min(guardCapUsd, boStatus.maxDdRoomLeft - totCommitted - (boStatus.floorSafetyBuf || 20)));
+      suggestedUsd = Math.min(boStatus.floorFixedUsd || 10, recCap);
+      reasons.push(`floor $${(boStatus.floorFixedUsd || 10).toFixed(0)} recovery`);
+    } else {
+      const slotRefUsd = Math.min(baseUsd, guardCapUsd);
+      suggestedUsd = useGraded ? Math.min(guardCapUsd, slotRefUsd * gInfo.riskMult) : slotRefUsd;
+      if (useGraded && gInfo.riskMult !== 1.0) {
+        reasons.push(`${gInfo.grade} ${gInfo.riskMult.toFixed(2)}x`);
+      }
+      if (state.silverCaution65 && t?.market === "SILVER") {
+        suggestedUsd *= 0.65;
+        reasons.push("Silver 0.65x");
+      }
+      suggestedUsd = Math.min(guardCapUsd, Math.max(0, suggestedUsd));
+      if (suggestedUsd < baseUsd - 0.01 && !reasons.length) reasons.push("dd cap");
     }
-    if (state.silverCaution65 && t?.market === "SILVER") {
-      suggestedUsd *= 0.65;
-      reasons.push("Silver 0.65x");
-    }
-    suggestedUsd = Math.min(guardCapUsd, Math.max(0, suggestedUsd));
-    if (suggestedUsd < baseUsd - 0.01 && !reasons.length) reasons.push("dd cap");
 
     const lim = MARKET_LIMITS[t.market];
     const dir = t.direction === "LONG" ? 1 : -1;
@@ -1709,9 +1767,12 @@
     renderAll();
   });
   $("autoTierRiskChk")?.addEventListener("change", () => {
-    const on = Boolean($("autoTierRiskChk").checked);
-    state.autoTierScale = on;
-    state.nightlyScaleDown = on;
+    state.autoTierScale = Boolean($("autoTierRiskChk").checked);
+    saveState();
+    renderAll();
+  });
+  $("dailyShieldChk")?.addEventListener("change", () => {
+    state.dailyShield = Boolean($("dailyShieldChk").checked);
     saveState();
     renderAll();
   });
@@ -4025,7 +4086,7 @@
     const rUpd = Number(remoteState.updatedAt || 0);
     const lUpd = Number(state.updatedAt || 0);
     if (rUpd > lUpd || (!lUpd && rUpd > 0)) {
-      for (const k of ["mode", "boPlan", "boBalanceOffset", "accountEpoch", "freshStartDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "autoTierScale", "nightlyScaleDown", "silverCaution65", "holidayPause", "soundChime"]) {
+      for (const k of ["mode", "boPlan", "boBalanceOffset", "accountEpoch", "freshStartDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "autoTierScale", "dailyShield", "floorRecovery", "nightlyScaleDown", "silverCaution65", "holidayPause", "soundChime"]) {
         if (remoteState[k] !== undefined && state[k] !== remoteState[k]) {
           state[k] = remoteState[k];
           changed = true;
@@ -4047,6 +4108,7 @@
       if ($("feePct")) $("feePct").value = state.feePct;
       if ($("useGradedRiskChk")) $("useGradedRiskChk").checked = state.useGradedRisk !== false;
       if ($("autoTierRiskChk")) $("autoTierRiskChk").checked = state.autoTierScale !== false;
+      if ($("dailyShieldChk")) $("dailyShieldChk").checked = state.dailyShield !== false;
       if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
       if ($("holidayPauseChk")) $("holidayPauseChk").checked = state.holidayPause !== false;
       updateSoundBtnUi();
@@ -4236,6 +4298,7 @@
   $("feePct").value = state.feePct;
   if ($("useGradedRiskChk")) $("useGradedRiskChk").checked = state.useGradedRisk !== false;
   if ($("autoTierRiskChk")) $("autoTierRiskChk").checked = state.autoTierScale !== false;
+  if ($("dailyShieldChk")) $("dailyShieldChk").checked = state.dailyShield !== false;
   if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
   if ($("holidayPauseChk")) $("holidayPauseChk").checked = state.holidayPause !== false;
   updateClock();

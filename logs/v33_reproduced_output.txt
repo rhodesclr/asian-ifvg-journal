@@ -1,0 +1,51 @@
+=== SECTION 0 & 1: STREAM & BLIND / NEUTRAL OOS SUMMARY ===
+2026 Pool Summary: {"trades":371,"winPct":43.7,"netR":127.2,"avgR":0.343,"maxDD":-10.8}
+1A. Split OOS Blind (Aug-Dec):    {"trades":167,"winPct":45.5,"netR":76.2,"avgR":0.456,"maxDD":-8.8}
+1B. Rolling Blind (Jun-Dec):      {"trades":237,"winPct":43.9,"netR":86.7,"avgR":0.366,"maxDD":-8.8}
+1C. Neutral Split (Aug-Dec):      {"trades":139,"winPct":44.6,"netR":39.6,"avgR":0.285,"maxDD":-10.5}
+1C. Neutral Rolling (Jun-Dec):    {"trades":177,"winPct":40.7,"netR":26.6,"avgR":0.15,"maxDD":-14.1}
+
+=== SECTION 2: STAGGERED IN-SAMPLE REPLAY (92 STARTS) ===
+0.45% + Decoupled Shield Replay:  {"trades":371,"winPct":43.7,"netR":127.2,"avgR":0.343,"maxDD":-10.8,"starts":92,"pass":92,"blownD":0,"blownS":0,"openEnd":0,"floatDailyTouch":0,"medDays":54}
+v33 Default (AutoTier+Shld+Flr):  {"trades":371,"winPct":43.7,"netR":127.2,"avgR":0.343,"maxDD":-10.8,"starts":92,"pass":92,"blownD":0,"blownS":0,"openEnd":0,"floatDailyTouch":0,"medDays":34}
+
+=== SECTION 3 & 4A/4B: TRUE-UTC 5,000-TRIAL MONTE CARLO ($10k -> $11k, DECOUPLED SHIELD & FLOOR RULE) ===
+0.45% + Shield ON  (0% / -20%):   {"trades":371,"effWrPct":"43.7","passPct":"96.28","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"3.72","parkedFloorPct":"2.92","medDays":47,"notionalClipPct":"0.00","p25Bal":11020,"medBal":11045,"p75Bal":11080} | {"trades":371,"effWrPct":"43.7","passPct":"79.34","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"20.66","parkedFloorPct":"10.32","medDays":72,"notionalClipPct":"0.00","p25Bal":11004,"medBal":11027,"p75Bal":11057}
+0.75% Flat (Old 1/2 Guard, NO Shld): {"trades":371,"effWrPct":"43.7","passPct":"91.96","dailyBlownPct":"0.12","staticBlownPct":"0.00","stalledPct":"7.92","parkedFloorPct":"7.64","medDays":26,"notionalClipPct":"0.26","p25Bal":11026,"medBal":11067,"p75Bal":11122} | {"trades":371,"effWrPct":"43.7","passPct":"77.14","dailyBlownPct":"0.34","staticBlownPct":"0.00","stalledPct":"22.52","parkedFloorPct":"20.56","medDays":41,"notionalClipPct":"0.21","p25Bal":11003,"medBal":11041,"p75Bal":11088}
+0.75% Flat + Shield ON (0%/-20%): {"trades":371,"effWrPct":"43.7","passPct":"92.66","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"7.34","parkedFloorPct":"6.98","medDays":28,"notionalClipPct":"0.25","p25Bal":11026,"medBal":11069,"p75Bal":11117} | {"trades":371,"effWrPct":"43.7","passPct":"76.62","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"23.38","parkedFloorPct":"20.20","medDays":43,"notionalClipPct":"0.24","p25Bal":11002,"medBal":11037,"p75Bal":11082}
+v32 AutoTier+Shield (No Flr Stp): {"trades":371,"effWrPct":"43.7","passPct":"92.82","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"7.18","parkedFloorPct":"6.86","medDays":28,"notionalClipPct":"0.42","p25Bal":11028,"medBal":11071,"p75Bal":11135} | {"trades":371,"effWrPct":"43.7","passPct":"76.28","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"23.72","parkedFloorPct":"20.00","medDays":43,"notionalClipPct":"0.33","p25Bal":11002,"medBal":11037,"p75Bal":11088}
+v33 Default Baseline (0%):        {"trades":371,"effWrPct":"43.7","passPct":"92.08","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"7.92","parkedFloorPct":"6.70","medDays":28,"notionalClipPct":"0.38","p25Bal":11027,"medBal":11073,"p75Bal":11136}
+v33 Default (-20% Winners):       {"trades":371,"effWrPct":"43.7","passPct":"75.34","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"24.66","parkedFloorPct":"19.82","medDays":42,"notionalClipPct":"0.30","p25Bal":11001,"medBal":11036,"p75Bal":11088}
+v33 Default (-30% Winners):       {"trades":371,"effWrPct":"43.7","passPct":"54.78","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"45.22","parkedFloorPct":"34.98","medDays":50,"notionalClipPct":"0.28","p25Bal":9447,"medBal":11008,"p75Bal":11059}
+v33 Default (-4pt WR -> 39.7%):   {"trades":371,"effWrPct":"39.7","passPct":"78.70","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"21.30","parkedFloorPct":"18.52","medDays":35,"notionalClipPct":"0.33","p25Bal":11006,"medBal":11052,"p75Bal":11115}
+v33 Default $100k Classic:        {"trades":371,"effWrPct":"43.7","passPct":"92.54","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"7.46","parkedFloorPct":"6.08","medDays":34,"notionalClipPct":"11.76","p25Bal":110262,"medBal":110657,"p75Bal":111212}
+v33 Strict OOS 1B Rolling (0%):   {"trades":237,"effWrPct":"43.9","passPct":"96.60","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"3.40","parkedFloorPct":"2.50","medDays":29,"notionalClipPct":"0.19","p25Bal":11031,"medBal":11072,"p75Bal":11133}
+v33 Strict OOS 1B Roll (-20%):    {"trades":237,"effWrPct":"43.9","passPct":"76.78","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"23.22","parkedFloorPct":"14.30","medDays":46,"notionalClipPct":"0.13","p25Bal":11003,"medBal":11039,"p75Bal":11089}
+v33 Strict OOS 1C Neutral Split:  {"trades":139,"effWrPct":"44.6","passPct":"81.74","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"18.26","parkedFloorPct":"13.18","medDays":45,"notionalClipPct":"1.62","p25Bal":11011,"medBal":11053,"p75Bal":11109}
+v33 Strict OOS 1C Neutral Roll:   {"trades":177,"effWrPct":"40.7","passPct":"51.88","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"48.12","parkedFloorPct":"33.14","medDays":57,"notionalClipPct":"1.22","p25Bal":9448,"medBal":11005,"p75Bal":11071}
+
+=== SECTION 4C: 6-MONTH FUNDED & FLOOR-RECOVERY / 0-FOR-4 DAILY SHIELD ===
+0.45% + Shield 6-Mo Funded:       {"dailyBlownPct":"0.00","staticBlownPct":"0.00","parkedFloorPct":"2.68","p25Bal":12821,"medBal":13888,"p75Bal":15015}
+v33 Default 6-Mo Funded (0%):     {"dailyBlownPct":"0.00","staticBlownPct":"0.00","parkedFloorPct":"7.42","p25Bal":13898,"medBal":16052,"p75Bal":18314}
+v33 Default 6-Mo (-20% Winners):  {"dailyBlownPct":"0.00","staticBlownPct":"0.00","parkedFloorPct":"21.06","p25Bal":9687,"medBal":12129,"p75Bal":13773}
+
+Exact Worst-Case 0-for-4 All-A+ (1.50x) Nightly Loss w/ v33 Floor Rule & Daily Shield ($10k Start Account):
+  Bal $  9450 | Base $  0 | 3% Daily $284 | [$0.00, $0.00, $0.00, $0.00] = $0.00 (FLOOR PAUSE ($0))
+  Bal $  9520 | Base $ 10 | 3% Daily $286 | [$10.00, $10.00, $10.00, $10.00] = $40.00 (FLOOR REVIEW ($10 fixed))
+  Bal $  9800 | Base $ 74 | 3% Daily $294 | [$100.00, $60.21, $29.48, $14.43] = $204.12 (69.4% nom | w/16% $236.78)
+  Bal $ 10000 | Base $ 75 | 3% Daily $300 | [$112.50, $56.10, $27.47, $13.45] = $209.52 (69.8% nom | w/16% $243.04)
+  Bal $ 10250 | Base $100 | 3% Daily $308 | [$116.36, $56.97, $27.89, $13.66] = $214.88 (69.9% nom | w/16% $249.26)
+  Bal $ 12500 | Base $125 | 3% Daily $375 | [$141.90, $69.47, $34.02, $16.65] = $262.04 (69.9% nom | w/16% $303.97)
+  Bal $ 15000 | Base $150 | 3% Daily $450 | [$170.28, $83.37, $40.82, $19.98] = $314.45 (69.9% nom | w/16% $364.76)
+  Bal $ 17500 | Base $175 | 3% Daily $525 | [$198.66, $97.26, $47.62, $23.32] = $366.86 (69.9% nom | w/16% $425.56)
+  Bal $ 20000 | Base $200 | 3% Daily $600 | [$227.04, $111.16, $54.42, $26.65] = $419.27 (69.9% nom | w/16% $486.35)
+  Bal $ 25000 | Base $250 | 3% Daily $750 | [$283.80, $138.95, $68.03, $33.31] = $524.09 (69.9% nom | w/16% $607.94)
+
+=== SECTION 5: 3-YEAR STREAM & 2024-2025 BAD-REGIME FLOOR RULE CHECK (3,000 TRIALS) ===
+  Year 2024    : {"trades":104,"winPct":31.7,"netR":-8,"avgR":-0.076,"maxDD":-15.4}
+  Year 2025    : {"trades":155,"winPct":34.2,"netR":1.1,"avgR":0.007,"maxDD":-28.2}
+  Year 2026    : {"trades":371,"winPct":43.7,"netR":127.2,"avgR":0.343,"maxDD":-10.8}
+  Year ALL_3YR : {"trades":630,"winPct":39.4,"netR":120.4,"avgR":0.191,"maxDD":-28.2}
+  2024-25 Bad Regime (v32 No-Floor): {"trades":259,"effWrPct":"33.2","passPct":"22.43","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"77.57","parkedFloorPct":"54.40","medDays":64,"notionalClipPct":"2.80","p25Bal":9417,"medBal":9431,"p75Bal":10454}
+  2024-25 Bad Regime (v33 Flr $10):  {"trades":259,"effWrPct":"33.2","passPct":"22.07","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"77.93","parkedFloorPct":"44.50","medDays":71,"notionalClipPct":"2.48","p25Bal":9446,"medBal":9491,"p75Bal":10349}
+  2024-25 Bad Regime (0.45%+Shield): {"trades":259,"effWrPct":"33.2","passPct":"11.47","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"88.53","parkedFloorPct":"32.33","medDays":120,"notionalClipPct":"2.06","p25Bal":9419,"medBal":9845,"p75Bal":10358}

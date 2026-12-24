@@ -131,6 +131,7 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
     riskPct: 0.45,
     feePct: 0.02,
     migratedRisk075_v26: true,
+    floorRecovery: false,
     boBalanceOffset: 0,
     lastBreakoutAccountSync: "2026-12-21T04:52:00Z", // even when sync timestamp already matches!
     trades: [
@@ -451,7 +452,7 @@ test("Repo contains zero hardcoded Supabase keys and includes mobile PWA manifes
   assert.match(html, /rel="manifest" href="manifest\.webmanifest"/);
   assert.equal(fs.existsSync(path.join(ROOT, "manifest.webmanifest")), true);
 
-  const trackedCandidates = ["index.html", "app.js", "engine.js", "engine.mjs", "styles.css", "manifest.webmanifest", "data/breakout_account.js", "scripts/sync_latest_candles.mjs", "scripts/build_heater_radar.mjs", "scripts/run_v26_complete_audit_mc.mjs", "scripts/run_v27_complete_audit_suite.mjs", "scripts/run_v28_complete_audit_suite.mjs", "scripts/run_v29_complete_audit_suite.mjs", "scripts/run_v31_complete_audit_suite.mjs", "scripts/run_v32_complete_audit_suite.mjs"];
+  const trackedCandidates = ["index.html", "app.js", "engine.js", "engine.mjs", "styles.css", "manifest.webmanifest", "data/breakout_account.js", "scripts/sync_latest_candles.mjs", "scripts/build_heater_radar.mjs", "scripts/run_v26_complete_audit_mc.mjs", "scripts/run_v27_complete_audit_suite.mjs", "scripts/run_v28_complete_audit_suite.mjs", "scripts/run_v29_complete_audit_suite.mjs", "scripts/run_v31_complete_audit_suite.mjs", "scripts/run_v32_complete_audit_suite.mjs", "scripts/run_v33_complete_audit_suite.mjs"];
   for (const rel of trackedCandidates) {
     const raw = fs.readFileSync(path.join(ROOT, rel), "utf8");
     assert.equal(/sb_publishable_|sb_secret_|eyJhbGciOiJIUzI1Ni/.test(raw), false, `Found hardcoded key in ${rel}`);
@@ -564,7 +565,7 @@ test("3+1 Wildcard allows #4 wildcard on healthy ($300) cushion, tightens <$150,
   //    AND tightens 3+1 to strict 1-per-category so NBIS (2nd stock) is BLOCKED!
   const tightSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "turbo1", startAcct: 10000, liveBalance: 9763.63, staticFloor: 9700, profitTarget: 10900, trades: [] };
   const tApp = loadAppWithPreState({
-    mode: "LIVE", boPlan: "turbo1", acctSize: 10000, riskPct: 0.45, feePct: 0.02, holidayPause: false, migratedRisk075_v26: true,
+    mode: "LIVE", boPlan: "turbo1", acctSize: 10000, riskPct: 0.45, feePct: 0.02, holidayPause: false, migratedRisk075_v26: true, floorRecovery: false,
     trades: [
       mkRow("s_intc", "INTC", "2026-12-24 18:15", "ENTERED", "OPEN", { boQty: 15 }),
       mkRow("s_nbis", "NBIS", "2026-12-24 18:45", "PENDING", "OPEN"),
@@ -1052,4 +1053,60 @@ test("v31/v32 enforces Smart Grading (0/3=A, 1/3=B), Auto Balance-Tier Scaling (
   const c2 = appCA.ctx.__calcSuggestedTradeRiskForTest(tCA.get("ca_gld"), bo10k, mCA.get("ca_gld")).suggestedUsd;
   assert.equal(Number(c1.toFixed(2)), 37.50);
   assert.equal(Number(c2.toFixed(2)), 94.38);
+});
+
+test("v33 decouples Daily Shield from Auto Tier and enforces $9,550 Fixed-$10 recovery + $9,450 hard floor pause", () => {
+  const mkPending = (id, market, timePt, emaAgree = 3) => ({
+    id, auto: true, decision: "PENDING", mode: "LIVE", market, direction: "LONG",
+    timePt, dateKey: 20270105, entry: 100, fill: 100, stop: 99, target: 103, tpR: 3, emaAgree, outcome: "OPEN",
+  });
+
+  // 1) Unchecking Auto Tier sets autoTierScale=false while keeping dailyShield=true (still protects manual 0.75% Slot #2 = $56.10!)
+  const decoupled = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: false,
+    accountEpoch: 20270101, freshStartDateKey: 20270103,
+    trades: [
+      mkPending("d1_sil", "SILVER", "2027-01-05 18:15", 3),
+      mkPending("d2_intc", "INTC", "2027-01-05 18:15", 3),
+    ],
+  });
+  const tierChk = decoupled.elements.get("autoTierRiskChk");
+  tierChk.checked = false;
+  tierChk.dispatch("change");
+  assert.equal(decoupled.getState().autoTierScale, false);
+  assert.equal(decoupled.getState().dailyShield, true);
+  assert.equal(decoupled.elements.get("dailyShieldChk").checked, true);
+
+  const dSlots = decoupled.ctx.__evaluateNightly3Plus1ForTest(20270105);
+  const dBo = { baseRiskUsd: 75, dailyRoomLeft: 300, maxDdRoomLeft: 600, openCommittedRiskUsd: 0, liveBalance: 10000, maxSafeUsd: 113.52 };
+  const d2Sug = decoupled.ctx.__calcSuggestedTradeRiskForTest(decoupled.getState().trades.find((t) => t.id === "d2_intc"), dBo, dSlots.get("d2_intc"));
+  assert.equal(Number(d2Sug.suggestedUsd.toFixed(2)), 56.10);
+
+  // 2) Floor Review band ($9,450 < bal <= $9,550): $9,520 balance activates FLOOR REVIEW and caps A+ at Fixed $10.00
+  const snap9520 = { syncedAt: "2027-01-05T00:00:00Z", accountEpoch: 20270101, plan: "classic1", startAcct: 10000, liveBalance: 9520, dailyFloor: 9234, staticFloor: 9400, profitTarget: 11000, trades: [] };
+  const appRec = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false,
+    accountEpoch: 20270101, freshStartDateKey: 20270103,
+    trades: [mkPending("rec_sil", "SILVER", "2027-01-05 18:15", 3)],
+  }, snap9520);
+  const recGrid = appRec.elements.get("boDrawdownGrid").innerHTML;
+  assert.match(recGrid, /FLOOR REVIEW/);
+  assert.match(recGrid, /Fixed \$10\.00 recovery/);
+  const recHtml = appRec.elements.get("tradeLogBody").innerHTML;
+  assert.match(recHtml, /Safe \$10\.00/);
+  assert.match(recHtml, /Breakout <strong>\$9\.40<\/strong>[\s\S]{0,160}Risk \$9\.98/);
+
+  // 3) Hard Floor Pause (bal <= $9,450): $9,450 balance blocks setups with FLOOR PAUSE and $0 risk
+  const snap9450 = { syncedAt: "2027-01-05T00:00:00Z", accountEpoch: 20270101, plan: "classic1", startAcct: 10000, liveBalance: 9450, dailyFloor: 9166.5, staticFloor: 9400, profitTarget: 11000, trades: [] };
+  const appPause = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false,
+    accountEpoch: 20270101, freshStartDateKey: 20270103,
+    trades: [mkPending("pause_sil", "SILVER", "2027-01-05 18:15", 3)],
+  }, snap9450);
+  const pauseGrid = appPause.elements.get("boDrawdownGrid").innerHTML;
+  assert.match(pauseGrid, /FLOOR PAUSED/);
+  assert.match(pauseGrid, /Paused \$0\.00/);
+  const pSlots = appPause.ctx.__evaluateNightly3Plus1ForTest(20270105);
+  assert.equal(pSlots.get("pause_sil").allowed, false);
+  assert.equal(pSlots.get("pause_sil").badge, "FLOOR PAUSE");
 });
