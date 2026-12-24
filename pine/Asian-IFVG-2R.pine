@@ -80,6 +80,8 @@ plotEma4h    = input.bool(true, "Show EMA50 (4h)",  group=grpDisplay)
 shadeSession = input.bool(true, "Shade session", group=grpDisplay)
 snapToExit   = input.bool(true, "End FVG box & SL/TP lines at trade exit", group=grpDisplay,
      tooltip="Trims each past trade's FVG zone and Entry/Stop/Target lines right at the candle where SL, TP, morning cutoff, or 48h exit occurred, and marks the exact exit candle.")
+showCryptoWarmup = input.bool(true, "Crypto Auto: draw WARMUP setups on chart", group=grpDisplay,
+     tooltip="Draws background non-Heater crypto FVG setups in muted slate labeled WARMUP (with their TP HIT / SL HIT outcomes) so you can visually review the full recent streak, while alerts still only fire on active One-Way +5..8.5R Heater + 3/3 EMA50 setups.")
 extendBars   = input.int(6, "Live open trade right padding (bars)", minval=1, maxval=500, group=grpDisplay)
 
 // ----------------------- Effective Per-Ticker Rules -------------------------
@@ -214,6 +216,7 @@ type SignalDrawings
     label lblSignal
     label lblExit
     bool  isOpen
+    bool  isWarmup
     int   openBar
     int   dir
     float entryPx
@@ -308,7 +311,9 @@ if is15m and barstate.isconfirmed
         bool bHit48h = time_close - bgTime >= 172800000
         if bHitS or bHitT or bHitCut or bHit48h
             float bEx = bHitS ? bgSl : (bHitT ? bgTp : close)
-            float bNetR = bgRisk > 0.0 ? ((bgDir * (bEx - bgEnt)) - (bgEnt + bEx) * 0.0002) / bgRisk : 0.0
+            float bSideFee = (useAuto and isCryptoAuto) ? 0.0004 : 0.0002
+            float bSwapPts = bgEnt * 0.000055 * math.floor(math.max(0.0, time_close - bgTime) / 14400000.0)
+            float bNetR = bgRisk > 0.0 ? ((bgDir * (bEx - bgEnt)) - ((bgEnt + bEx) * bSideFee + bSwapPts)) / bgRisk : 0.0
             cHistR.push(bNetR)
             cHistD.push(bgDir)
             if cHistR.size() > 20
@@ -347,16 +352,17 @@ if is15m and barstate.isconfirmed
                     float curR  = dRisk > 0.0 ? (d.dir * (exitY - d.entryPx)) / dRisk : 0.0
                     if not na(d.lResult)
                         line.delete(d.lResult)
-                    color arrowCol = hitT ? color.lime : (hitS ? color.red : (curR >= 0 ? color.aqua : color.orange))
-                    d.lResult := line.new(d.openBar, d.entryPx, bar_index, exitY, color=arrowCol, width=2, style=line.style_arrow_right)
+                    color arrowCol = d.isWarmup ? (hitT ? color.new(#66BB6A, 30) : (hitS ? color.new(#EF5350, 30) : color.new(#90A4AE, 30))) : (hitT ? color.lime : (hitS ? color.red : (curR >= 0 ? color.aqua : color.orange)))
+                    int   arrowW   = d.isWarmup ? 1 : 2
+                    d.lResult := line.new(d.openBar, d.entryPx, bar_index, exitY, color=arrowCol, width=arrowW, style=line.style_arrow_right)
                     string exTitle = hitT ? ("TP HIT (+" + str.tostring(d.tpR, "#.##") + "R)") : (hitS ? "SL HIT (-1.00R)" : (hitCut ? ((effCutoffHour < 12 ? str.tostring(effCutoffHour) + "AM" : (effCutoffHour == 12 ? "12PM" : str.tostring(effCutoffHour - 12) + "PM")) + " EXIT (" + (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##") + "R)") : ("48H EXIT (" + (curR >= 0 ? "+" : "") + str.tostring(curR, "#.##") + "R)")))
-                    color exCol = hitT ? color.new(#00C853, 5) : (hitS ? color.new(#D50000, 5) : color.new(#8E24AA, 10))
+                    color exCol = d.isWarmup ? (hitT ? color.new(#2E7D32, 25) : (hitS ? color.new(#C62828, 25) : color.new(#6A1B9A, 30))) : (hitT ? color.new(#00C853, 5) : (hitS ? color.new(#D50000, 5) : color.new(#8E24AA, 10)))
                     bool placeAbove = hitT ? (d.dir > 0) : (hitS ? (d.dir < 0) : (exitY >= d.entryPx))
                     string exSty = placeAbove ? label.style_label_down : label.style_label_up
                     if not na(d.lblExit)
                         label.delete(d.lblExit)
-                    d.lblExit := label.new(bar_index, exitY, exTitle + "\n" + fmtPx(exitY), style=exSty, color=exCol, textcolor=color.white, size=size.normal)
-                    if hitCut and dIdx == drawings.size() - 1
+                    d.lblExit := label.new(bar_index, exitY, exTitle + "\n" + fmtPx(exitY), style=exSty, color=exCol, textcolor=color.white, size=d.isWarmup ? size.small : size.normal)
+                    if hitCut and not d.isWarmup and dIdx == drawings.size() - 1
                         string exitWhen = str.format_time(time_close, "yyyy-MM-dd HH:mm", tzInput)
                         string exitMsg = str.format(
                              "TIME EXIT ({0}:00) Asian FVG {1} {2}\nTP/SL not hit by morning cutoff - close trade now at {3} ({4}R)\nOrig Entry {5}  Stop {6}  Target {7}\n{8} {9}",
@@ -464,10 +470,14 @@ if is15m and barstate.isconfirmed
 
                     bool useCryptoGate = useAuto and isCryptoAuto and cryptoHeaterGate
                     bool passCrypto    = not useCryptoGate or (cGateOk and candDir == cDomDir and agree == 3)
+                    bool isWarmup      = not passCrypto
+                    bool shouldDraw    = passCrypto or (useCryptoGate and showCryptoWarmup)
 
-                    if not passCrypto
+                    if not shouldDraw
                         lastSkippedDate := dateKey
                     else
+                        if isWarmup
+                            lastSkippedDate := dateKey
                         lastDir    := candDir
                         lastEntry  := entry
                         lastStop   := stop
@@ -477,8 +487,8 @@ if is15m and barstate.isconfirmed
                         lastGapPts    := gapWidth
                         lastGapAtr    := gapAtr
                         [sigG, sigGM] = calcGrade(hour(time, tzInput), minute(time, tzInput), agree)
-                        lastGrade     := sigG
-                        lastGradeMult := sigGM
+                        lastGrade     := isWarmup ? "WARMUP" : sigG
+                        lastGradeMult := isWarmup ? 0.0 : sigGM
                         lastWhen      := str.format_time(time, "yyyy-MM-dd HH:mm", tzInput)
 
                         tradeOpen      := true
@@ -489,8 +499,8 @@ if is15m and barstate.isconfirmed
                         openDateKey    := dateKey
                         openSignalTime := time_close
 
-                        longSignal  := candDir > 0
-                        shortSignal := candDir < 0
+                        longSignal  := not isWarmup and candDir > 0
+                        shortSignal := not isWarmup and candDir < 0
 
                         if drawings.size() >= 115
                             SignalDrawings old = drawings.shift()
@@ -515,42 +525,48 @@ if is15m and barstate.isconfirmed
                             if not na(old.lblExit)
                                 label.delete(old.lblExit)
 
-                        color dirColor = candDir > 0 ? color.green : color.red
-                        color boxCol   = candDir > 0 ? #1E90FF : color.orange
+                        color dirColor = isWarmup ? color.new(#455A64, 12) : (candDir > 0 ? color.green : color.red)
+                        color boxCol   = isWarmup ? #78909C : (candDir > 0 ? #1E90FF : color.orange)
+                        int   lnW      = isWarmup ? 1 : 2
+                        color entCol   = isWarmup ? color.new(color.silver, 35) : color.white
+                        color stpCol   = isWarmup ? color.new(color.red, 35) : color.red
+                        color tgtCol   = isWarmup ? color.new(color.green, 35) : color.green
                         int   x2       = bar_index + (snapToExit ? extendBars : 48)
                         box bZone = box.new(bar_index - 2, candGh, x2, candGl,
-                             border_color=color.new(boxCol, 0),
-                             bgcolor=color.new(boxCol, 84))
-                        line  lEnt    = line.new(bar_index, entry,  x2, entry,  color=color.white, width=2)
-                        line  lStp    = line.new(bar_index, stop,   x2, stop,   color=color.red,   width=2, style=line.style_dashed)
-                        line  lTgt    = line.new(bar_index, target, x2, target, color=color.green, width=2, style=line.style_dashed)
+                             border_color=color.new(boxCol, isWarmup ? 35 : 0),
+                             bgcolor=color.new(boxCol, isWarmup ? 91 : 84))
+                        line  lEnt    = line.new(bar_index, entry,  x2, entry,  color=entCol, width=lnW)
+                        line  lStp    = line.new(bar_index, stop,   x2, stop,   color=stpCol, width=lnW, style=line.style_dashed)
+                        line  lTgt    = line.new(bar_index, target, x2, target, color=tgtCol, width=lnW, style=line.style_dashed)
                         label lblEnt  = label.new(x2, entry,  "Entry "  + fmtPx(entry),
                              style=label.style_label_left, color=color.new(color.gray, 20), textcolor=color.white, size=size.small)
                         label lblStp  = label.new(x2, stop,   "Stop "   + fmtPx(stop),
                              style=label.style_label_left, color=color.new(color.red, 20), textcolor=color.white, size=size.small)
                         label lblTgt  = label.new(x2, target, "Target " + fmtPx(target) + " (" + str.tostring(effTpR, "#.##") + "R)",
                              style=label.style_label_left, color=color.new(color.green, 20), textcolor=color.white, size=size.small)
+                        string sigBadge = isWarmup ? ("WARMUP · " + str.tostring(agree) + "/3") : ((useAuto and isCryptoAuto and cryptoHeaterGate) ? (sigG + " " + str.tostring(sigGM, "#.##") + "x · HEATER") : (sigG + " " + str.tostring(sigGM, "#.##") + "x"))
                         label lblSig  = label.new(bar_index, entry,
-                             (candDir > 0 ? "LONG" : "SHORT") + " [" + sigG + " " + str.tostring(sigGM, "#.##") + "x]\n" + fmtPx(entry),
+                             (candDir > 0 ? "LONG" : "SHORT") + " [" + sigBadge + "]\n" + fmtPx(entry),
                              style=candDir > 0 ? label.style_label_up : label.style_label_down,
-                             color=dirColor, textcolor=color.white, size=size.normal)
-                        drawings.push(SignalDrawings.new(bZone, lEnt, lStp, lTgt, na, lblEnt, lblStp, lblTgt, lblSig, na, true, bar_index, candDir, entry, stop, target, effTpR, dateKey, time_close))
+                             color=dirColor, textcolor=color.white, size=isWarmup ? size.small : size.normal)
+                        drawings.push(SignalDrawings.new(bZone, lEnt, lStp, lTgt, na, lblEnt, lblStp, lblTgt, lblSig, na, true, isWarmup, bar_index, candDir, entry, stop, target, effTpR, dateKey, time_close))
 
-                        string gapStr = na(gapAtr) ? "n/a" : str.tostring(gapAtr, "#.##") + " ATR"
-                        string msg = str.format(
-                             "CONFIRMED Asian FVG {0} {1} [Grade {2} | {3}x]\nEntry {4}  Stop {5}  Target {6} ({7}R)\nRisk {8} pts ({9}%)  EMA agree {10}/3  Gap size {11}\n{12} {13} - enter now on next candle open",
-                             candDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
-                             sigG, str.tostring(sigGM, "#.##"),
-                             fmtPx(entry),
-                             fmtPx(stop),
-                             fmtPx(target),
-                             str.tostring(effTpR, "#.##"),
-                             fmtPx(risk),
-                             str.tostring(riskPct, "#.##"),
-                             str.tostring(agree),
-                             gapStr,
-                             lastWhen, tzInput)
-                        alert(msg, alert.freq_once_per_bar_close)
+                        if not isWarmup
+                            string gapStr = na(gapAtr) ? "n/a" : str.tostring(gapAtr, "#.##") + " ATR"
+                            string msg = str.format(
+                                 "CONFIRMED Asian FVG {0} {1} [Grade {2} | {3}x]\nEntry {4}  Stop {5}  Target {6} ({7}R)\nRisk {8} pts ({9}%)  EMA agree {10}/3  Gap size {11}\n{12} {13} - enter now on next candle open",
+                                 candDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
+                                 sigG, str.tostring(sigGM, "#.##"),
+                                 fmtPx(entry),
+                                 fmtPx(stop),
+                                 fmtPx(target),
+                                 str.tostring(effTpR, "#.##"),
+                                 fmtPx(risk),
+                                 str.tostring(riskPct, "#.##"),
+                                 str.tostring(agree),
+                                 gapStr,
+                                 lastWhen, tzInput)
+                            alert(msg, alert.freq_once_per_bar_close)
 
 // ------------------ Stage 1: EARLY WARNING (intrabar Candle 3) --------------
 int curSessBarRt = (not na(sessDateKey) and sessDateKey == dateKey) ? sessBarCount + 1 : 0
@@ -624,7 +640,7 @@ if barstate.islast
     bool hasEarlyNow = is15m and not na(earlyAlertBar) and earlyAlertBar == bar_index
     string status = not is15m ? "USE 15m CHART" :
          inSession ? (onlyFirst and not na(lastSignalDate) and lastSignalDate == dateKey ?
-             (not na(lastSkippedDate) and lastSkippedDate == dateKey ? "In session - skipped (SL filter)" : "In session - signal taken") : (hasEarlyNow ? "In session - EARLY WARN" : "In session - waiting")) : "Outside session"
+             (not na(lastSkippedDate) and lastSkippedDate == dateKey ? ((useAuto and isCryptoAuto and lastGrade == "WARMUP") ? "In session - WARMUP (no gate)" : "In session - skipped (SL filter)") : "In session - signal taken") : (hasEarlyNow ? "In session - EARLY WARN" : "In session - waiting")) : "Outside session"
     bool use1715Lbl = effStopMode == "17:15 second candle" or effStopMode == "Closer of (17:15 vs FVG C1)" or effStopMode == "Further of (17:15 vs FVG C1)"
     float refL = use1715Lbl ? nz(sess1715Low, sessOpenLow) : sessOpenLow
     float refH = use1715Lbl ? nz(sess1715High, sessOpenHigh) : sessOpenHigh
@@ -659,7 +675,7 @@ if barstate.islast
     table.cell(tbl, 0, 7,  "Risk %", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 7,  na(lastEntry) ? "-" : str.tostring(100.0 * math.abs(lastEntry - lastStop) / lastEntry, "#.##") + "%", text_color=color.white, text_size=size.small)
     table.cell(tbl, 0, 8,  "EMA / Grade", text_color=color.white, text_size=size.small)
-    string grTxt = lastGrade == "" ? "" : (" [" + lastGrade + " " + str.tostring(lastGradeMult, "#.##") + "x]")
+    string grTxt = lastGrade == "" ? "" : (lastGrade == "WARMUP" ? " [WARMUP]" : (" [" + lastGrade + " " + str.tostring(lastGradeMult, "#.##") + "x]"))
     table.cell(tbl, 1, 8,  not showAgree or na(lastAgree) ? "-" : str.tostring(lastAgree) + "/3" + grTxt, text_color=color.white, text_size=size.small)
     table.cell(tbl, 0, 9,  "Gap size", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 9,  na(lastGapAtr) ? "-" : str.tostring(lastGapAtr, "#.##") + " ATR (" + str.tostring(lastGapPts, format.mintick) + ") (log only)", text_color=color.white, text_size=size.small)
