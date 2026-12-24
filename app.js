@@ -83,7 +83,12 @@
           if (!Array.isArray(parsed.importedTradeIds)) parsed.importedTradeIds = [];
           if (parsed.useGradedRisk === undefined) parsed.useGradedRisk = true;
           if (parsed.silverCaution65 === undefined) parsed.silverCaution65 = false;
+          if (parsed.holidayPause === undefined) parsed.holidayPause = true;
           if (parsed.soundChime === undefined) parsed.soundChime = true;
+          if (!parsed.migratedRisk075_v26) {
+            if (parsed.riskPct == null || Number(parsed.riskPct) === 0.45) parsed.riskPct = 0.75;
+            parsed.migratedRisk075_v26 = true;
+          }
           const needPreTodayFix = !parsed.migratedPreTodaySkipped;
           parsed.trades.forEach((t) => {
             if (!t.decision) t.decision = t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED";
@@ -106,11 +111,13 @@
       boBalanceOffset: 0,
       importedTradeIds: [],
       acctSize: 2500,
-      riskPct: 0.45,
+      riskPct: 0.75,
       feePct: 0.02,
       useGradedRisk: true,
       silverCaution65: false,
+      holidayPause: true,
       soundChime: true,
+      migratedRisk075_v26: true,
       updatedAt: 0,
       trades: [],
     };
@@ -370,14 +377,28 @@
     };
   }
 
+  function parseVancouverIsoToMs(isoBase) {
+    const ms7 = Date.parse(`${isoBase}-07:00`);
+    if (!Number.isFinite(ms7)) return 0;
+    const reqHr = Number(isoBase.slice(11, 13));
+    return Engine.vancouverParts(ms7).hour === reqHr ? ms7 : ms7 + 3600_000;
+  }
+
+  function isHolidayPauseDate(dateKey) {
+    const dk = Number(dateKey);
+    const md = dk % 10000;
+    return state.holidayPause !== false && dk >= 20261224 && (md >= 1224 || md <= 102);
+  }
+
   function getTradeTimestampMs(t) {
     if (t.closedTs && Number.isFinite(Number(t.closedTs))) return Number(t.closedTs);
     if (t.timePt && /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(t.timePt)) {
-      return Date.parse(t.timePt.slice(0, 16).replace(" ", "T") + ":00-07:00") + 15 * 60_000;
+      const base = t.timePt.slice(0, 16).replace(" ", "T") + ":00";
+      return parseVancouverIsoToMs(base) + 15 * 60_000;
     }
     const dk = String(t.dateKey || "");
     if (dk.length === 8) {
-      return Date.parse(`${dk.slice(0, 4)}-${dk.slice(4, 6)}-${dk.slice(6, 8)}T18:00:00-07:00`);
+      return parseVancouverIsoToMs(`${dk.slice(0, 4)}-${dk.slice(4, 6)}-${dk.slice(6, 8)}T18:00:00`);
     }
     return 0;
   }
@@ -475,7 +496,7 @@
     const uncommittedDailyRoom = Math.max(0, dailyRoomLeft - openCommittedRiskUsd);
     const uncommittedMaxDdRoom = Math.max(0, maxDdRoomLeft - openCommittedRiskUsd);
 
-    const riskPct = Number(state.riskPct || 0.45);
+    const riskPct = Number(state.riskPct || 0.75);
     const baseRiskUsd = Math.max(0, liveBalance * (riskPct / 100));
     const maxSafeUsd = Math.max(0, Math.min(uncommittedDailyRoom / 2, uncommittedMaxDdRoom / 4));
     const safeRiskUsd = Math.max(0, Math.min(baseRiskUsd, maxSafeUsd));
@@ -566,7 +587,14 @@
         });
         continue;
       }
-      if (takenCnt >= 4) {
+      if (isHolidayPauseDate(dkNum)) {
+        decisions.set(t.id, {
+          allowed: false,
+          slotType: "BLOCKED",
+          badge: "HOLIDAY PAUSE",
+          reason: "Holiday Pause (Dec 24 - Jan 2) — archived for paper tracking",
+        });
+      } else if (takenCnt >= 4) {
         decisions.set(t.id, {
           allowed: false,
           slotType: "BLOCKED",
@@ -628,7 +656,7 @@
         ? `${feeSwapDesc} · 1/4 of $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl} · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops left${openNote} · ${modeNote}`
         : (riskWarn
           ? `${feeSwapDesc} · Capped from <span class="copy-px mono" data-copy="${beforeFeeBaseUsd.toFixed(2)}" title="Click to copy $${beforeFeeBaseUsd.toFixed(2)}">$${beforeFeeBaseUsd.toFixed(2)}</span> (1/4 buf) · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> safe stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`
-          : `${feeSwapDesc} · ${Number(state.riskPct || 0.45).toFixed(2)}% of live balance · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`));
+          : `${feeSwapDesc} · ${Number(state.riskPct || 0.75).toFixed(2)}% of live balance · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> stops in $${st.effectiveRoomLeft.toFixed(2)} ${st.limitingFloorLbl}${openNote} · ${modeNote}`));
 
     const ddLeftTxt = st.isBreached ? "$0.00 left (FLOOR HIT)" : `$${st.maxDdRoomLeft.toFixed(2)} left`;
     const pillTxt = st.isBreached
@@ -689,7 +717,7 @@
     }
     const baseAcct = Number(t.acctSize || state.acctSize || 2500);
     const liveBal = t.acctSize ? baseAcct : Math.max(100, baseAcct + Number(state.boBalanceOffset || 0));
-    return liveBal * (Number(t.riskPct || state.riskPct || 0.45) / 100);
+    return liveBal * (Number(t.riskPct || state.riskPct || 0.75) / 100);
   }
 
   function computeTradeResult(t) {
@@ -1136,9 +1164,11 @@
       useTightStretch: Boolean(lim?.useStretch),
       morningCutoffHour: lim?.cutoff !== undefined ? lim.cutoff : 11,
       feeRatePerSide: lim?.isCrypto ? 0.0004 : 0.0002,
+      swapRatePer4h: 0.000055,
     });
     const sig = previewSim.signals.length ? previewSim.signals[previewSim.signals.length - 1] : null;
     if (!sig || sig.t !== lastBar.t) return null;
+    if (isHolidayPauseDate(sig.dateKey)) return null;
     if (lim?.isCrypto && !(cStats && cStats.domDir && sig.direction === cStats.domDir && sig.emaAgree === 3)) return null;
     if (state.trades.some((t) => t.market === key && Number(t.dateKey) === Number(sig.dateKey) && !isSkippedTrade(t))) return null;
 
@@ -1439,6 +1469,7 @@
   window.__renderEarlyWarnForTest = renderEarlyWarnBanner;
   window.__evaluateNightly3Plus1ForTest = evaluateNightly3Plus1;
   window.__getMarketFeeProfileForTest = getMarketFeeProfile;
+  window.__getTradeTimestampMsForTest = getTradeTimestampMs;
 
   let syncBusy = false;
   async function autoSyncLive() {
@@ -1479,6 +1510,7 @@
             useTightStretch: lim.useStretch,
             morningCutoffHour: lim.cutoff,
             feeRatePerSide: lim.isCrypto ? 0.0004 : 0.0002,
+            swapRatePer4h: 0.000055,
           });
           let sigsToSync = sim.signals;
           let cStats = null;
@@ -1564,6 +1596,20 @@
   });
   $("silverCautionChk")?.addEventListener("change", () => {
     state.silverCaution65 = $("silverCautionChk").checked;
+    saveState();
+    renderAll();
+  });
+  $("holidayPauseChk")?.addEventListener("change", () => {
+    state.holidayPause = Boolean($("holidayPauseChk").checked);
+    if (!state.holidayPause) {
+      state.trades.forEach((tr) => {
+        if (tr.auto && String(tr.notes || "").startsWith("Holiday Pause")) {
+          tr.decision = "PENDING";
+          if (tr.outcome === "SKIPPED") tr.outcome = "OPEN";
+          tr.rowUpdatedAt = Date.now();
+        }
+      });
+    }
     saveState();
     renderAll();
   });
@@ -1931,7 +1977,7 @@
     }
 
     const boStatus = computeBreakoutStatus();
-    const acctRiskPct = Number(state.riskPct || 0.45);
+    const acctRiskPct = Number(state.riskPct || 0.75);
     const nightlySlotMaps = new Map();
     const getRowSlot = (t) => {
       if (Number(t.dateKey) < AUTO_ACTIVE_START_DATEKEY || isSkippedTrade(t)) return null;
@@ -2550,6 +2596,7 @@
             useTightStretch: lim.useStretch,
             morningCutoffHour: lim.cutoff,
             feeRatePerSide: lim.isCrypto ? 0.0004 : 0.0002,
+            swapRatePer4h: 0.000055,
           });
           return { key, coin, lim, sim };
         })
@@ -3140,6 +3187,7 @@
               useTightStretch: m.ruleOpts?.useTightStretch ?? true,
               morningCutoffHour: m.ruleOpts?.morningCutoffHour !== undefined ? m.ruleOpts.morningCutoffHour : 11,
               feeRatePerSide: m.group === "crypto" ? 0.0004 : 0.0002,
+              swapRatePer4h: 0.000055,
             });
             const cl = sim.signals.filter((s) => s.status !== "OPEN");
             if (!cl.length) return m;
@@ -3741,7 +3789,7 @@
     const rUpd = Number(remoteState.updatedAt || 0);
     const lUpd = Number(state.updatedAt || 0);
     if (rUpd > lUpd || (!lUpd && rUpd > 0)) {
-      for (const k of ["mode", "boPlan", "boBalanceOffset", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "silverCaution65", "soundChime"]) {
+      for (const k of ["mode", "boPlan", "boBalanceOffset", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "silverCaution65", "holidayPause", "soundChime"]) {
         if (remoteState[k] !== undefined && state[k] !== remoteState[k]) {
           state[k] = remoteState[k];
           changed = true;
@@ -3761,6 +3809,7 @@
       if ($("feePct")) $("feePct").value = state.feePct;
       if ($("useGradedRiskChk")) $("useGradedRiskChk").checked = state.useGradedRisk !== false;
       if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
+      if ($("holidayPauseChk")) $("holidayPauseChk").checked = state.holidayPause !== false;
       updateSoundBtnUi();
       renderAll();
     }
@@ -3947,6 +3996,7 @@
   $("feePct").value = state.feePct;
   if ($("useGradedRiskChk")) $("useGradedRiskChk").checked = state.useGradedRisk !== false;
   if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
+  if ($("holidayPauseChk")) $("holidayPauseChk").checked = state.holidayPause !== false;
   updateClock();
   setInterval(updateClock, 1000);
   updateSizeCalc();

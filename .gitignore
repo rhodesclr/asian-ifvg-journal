@@ -1,5 +1,7 @@
 *.zip
 bundle_stage/
+AUDIT_FOR_EXTERNAL_AI_*.md
+data/audit_47mkt_15m_candles.json
 data/xyz_stocks_15m.json
 data/year_15m_cache.json
 data/breakout_strict1700_cache.json

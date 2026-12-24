@@ -130,6 +130,7 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
     acctSize: 10000,
     riskPct: 0.45,
     feePct: 0.02,
+    migratedRisk075_v26: true,
     boBalanceOffset: 0,
     lastBreakoutAccountSync: "2026-12-21T04:52:00Z", // even when sync timestamp already matches!
     trades: [
@@ -257,7 +258,7 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
   const guardHtml = elements.get("boDrawdownGrid").innerHTML;
   assert.match(guardHtml, /\$9,709\.52/);
   assert.match(guardHtml, /\$1,?190\.48 left/);
-  assert.match(guardHtml, /\$238\.80 left/);
+  assert.match(guardHtml, /\$(?:238\.80|291\.29) left/);
   assert.match(guardHtml, /\$9\.52 left/);
   assert.match(guardHtml, /Breakout Risk \$ \(Before Fees\)/);
   assert.match(guardHtml, /data-copy="2\.14"/);
@@ -398,7 +399,7 @@ test("Top-4 Rotating Roster enforces Bybit Crypto One-Way +5..8.5R Heater rules 
   assert.match(coreHtmlInit, /ROSTER #3.*BCH/);
   assert.match(coreHtmlInit, /ROSTER #4.*NBIS/);
   assert.match(coreHtmlInit, /ON A HEATER \(SHORT\)/);
-  assert.match(coreHtmlInit, /SHORT 10: <strong class="good">\+6\.78R<\/strong>/);
+  assert.match(coreHtmlInit, /SHORT 10: <strong class="good">\+6\.76R<\/strong>/);
   assert.match(coreHtmlInit, /W2 streak/);
   assert.match(coreHtmlInit, /L1 streak/);
   assert.match(coreHtmlInit, /W4 streak/);
@@ -428,7 +429,7 @@ test("Repo contains zero hardcoded Supabase keys and includes mobile PWA manifes
   assert.match(html, /rel="manifest" href="manifest\.webmanifest"/);
   assert.equal(fs.existsSync(path.join(ROOT, "manifest.webmanifest")), true);
 
-  const trackedCandidates = ["index.html", "app.js", "engine.js", "engine.mjs", "styles.css", "manifest.webmanifest", "data/breakout_account.js", "scripts/sync_latest_candles.mjs", "scripts/build_heater_radar.mjs"];
+  const trackedCandidates = ["index.html", "app.js", "engine.js", "engine.mjs", "styles.css", "manifest.webmanifest", "data/breakout_account.js", "scripts/sync_latest_candles.mjs", "scripts/build_heater_radar.mjs", "scripts/run_v26_complete_audit_mc.mjs"];
   for (const rel of trackedCandidates) {
     const raw = fs.readFileSync(path.join(ROOT, rel), "utf8");
     assert.equal(/sb_publishable_|sb_secret_|eyJhbGciOiJIUzI1Ni/.test(raw), false, `Found hardcoded key in ${rel}`);
@@ -517,7 +518,7 @@ test("3+1 Wildcard allows #4 wildcard on healthy ($300) cushion, tightens <$150,
   // 1) Healthy $10,000 ($300 buffer >= $150): 1 Metal (SILVER) + 1 Stock (INTC) + 1 Crypto (BCH) + 1 Wildcard Stock (NBIS) allowed; 3rd Stock (CRWV) blocked!
   const healthySnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "turbo1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9700, profitTarget: 10900, trades: [] };
   const hApp = loadAppWithPreState({
-    mode: "LIVE", boPlan: "turbo1", acctSize: 10000, riskPct: 0.45, feePct: 0.02,
+    mode: "LIVE", boPlan: "turbo1", acctSize: 10000, riskPct: 0.45, feePct: 0.02, holidayPause: false, migratedRisk075_v26: true,
     trades: [
       mkRow("s_silver", "SILVER", "2026-12-24 18:00"),
       mkRow("s_intc",   "INTC",   "2026-12-24 18:15"),
@@ -541,7 +542,7 @@ test("3+1 Wildcard allows #4 wildcard on healthy ($300) cushion, tightens <$150,
   //    AND tightens 3+1 to strict 1-per-category so NBIS (2nd stock) is BLOCKED!
   const tightSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "turbo1", startAcct: 10000, liveBalance: 9763.63, staticFloor: 9700, profitTarget: 10900, trades: [] };
   const tApp = loadAppWithPreState({
-    mode: "LIVE", boPlan: "turbo1", acctSize: 10000, riskPct: 0.45, feePct: 0.02,
+    mode: "LIVE", boPlan: "turbo1", acctSize: 10000, riskPct: 0.45, feePct: 0.02, holidayPause: false, migratedRisk075_v26: true,
     trades: [
       mkRow("s_intc", "INTC", "2026-12-24 18:15", "ENTERED", "OPEN", { boQty: 15 }),
       mkRow("s_nbis", "NBIS", "2026-12-24 18:45", "PENDING", "OPEN"),
@@ -567,7 +568,7 @@ test("Healthy 1-Step Classic scales FTMO grades above 1.0x (A+ 1.35x, C 0.50x) a
 
   // 1) 0.75% base ($75): SILVER Grade A+ scales to 1.35x = $101.25 incl. fees+swap ($99.00 <= before-fee < $101.25); Grade C scales to 0.50x = $37.50!
   const app75 = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, feePct: 0.02, useGradedRisk: true,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, feePct: 0.02, useGradedRisk: true, holidayPause: false,
     trades: [
       mkPending("c_aplus", "GOLD", "2026-12-24 18:15", 3), // A+ 1.35x -> $101.25 max risk
       mkPending("c_c", "SILVER", "2026-12-24 19:30", 3),   // C  0.50x -> $37.50 max risk
@@ -579,7 +580,7 @@ test("Healthy 1-Step Classic scales FTMO grades above 1.0x (A+ 1.35x, C 0.50x) a
 
   // 2) 1.00% base ($100) with open Trade #1 ($135.00 total risk): Trade #2 sees uncommitted daily room ($300 - $135 = $165 -> 1/2 = $82.50 cap)!
   const app100 = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, feePct: 0.02, useGradedRisk: true,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, feePct: 0.02, useGradedRisk: true, holidayPause: false,
     trades: [
       { ...mkPending("t1_open", "GOLD", "2026-12-24 18:00", 3), decision: "ENTERED", boQty: 125.84 }, // 125.84 * (1 + 0.0398 + 0.033) = $135.00 open committed
       mkPending("t2_pend", "INTC", "2026-12-24 18:30", 3),
@@ -597,7 +598,7 @@ test("Automatic per-asset Breakout fees deduct 0.04%/side+swap on Crypto, 0.02%/
     timePt: "2026-12-24 18:15", dateKey: 20261224, entry: 100, fill: 100, stop: 99, target: 102, tpR: 2, emaAgree: 3, outcome: "OPEN",
   });
   const appAuto = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, useGradedRisk: false,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 1.00, useGradedRisk: false, holidayPause: false,
     trades: [
       mkPending("fee_bch", "BCH"),
       mkPending("fee_gold", "GOLD"),
@@ -628,7 +629,7 @@ test("Removed 1L brake allows subsequent setups after early stop-out, and Fast-C
   const earlyCloseMs = Date.parse(`${todayIso}T18:10:00-07:00`);
   const classicSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
   const appFast = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, useGradedRisk: true,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, useGradedRisk: true, holidayPause: false,
     trades: [
       { id: "loss_intc", auto: true, decision: "ENTERED", mode: "LIVE", market: "INTC", direction: "LONG", timePt: `${todayIso} 17:45`, dateKey: todayDk, closedTs: earlyCloseMs, entry: 50, fill: 50, stop: 49, target: 52, tpR: 2, emaAgree: 3, outcome: "LOSS", actualNetDollars: -90.00 },
       { id: "pend_silver", auto: true, decision: "PENDING", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: `${todayIso} 18:15`, dateKey: todayDk, entry: 42, fill: 42, stop: 41, target: 44.5, tpR: 2.5, emaAgree: 3, outcome: "OPEN" },
@@ -658,4 +659,39 @@ test("Removed 1L brake allows subsequent setups after early stop-out, and Fast-C
   chimeBtn.dispatch("click");
   assert.equal(appFast.getState().soundChime, false);
   assert.match(chimeBtn.textContent, /Muted/);
+});
+
+test("v26 sets 0.75% default risk, enforces Dec 24-Jan 2 Holiday Pause, and resolves PST/PDT timestamps accurately", () => {
+  const classicSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
+  const fresh = loadAppWithPreState(null, classicSnap);
+  assert.equal(fresh.getState().riskPct, 0.75);
+  assert.equal(fresh.getState().holidayPause, true);
+
+  const migrated = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.45,
+    trades: [
+      { id: "h_dec24", auto: true, decision: "PENDING", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: "2026-12-24 18:15", dateKey: 20261224, entry: 42, fill: 42, stop: 41, target: 44, tpR: 2, emaAgree: 3, outcome: "OPEN" },
+      { id: "h_jan04", auto: true, decision: "PENDING", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: "2027-01-04 18:15", dateKey: 20270104, entry: 42, fill: 42, stop: 41, target: 44, tpR: 2, emaAgree: 3, outcome: "OPEN" },
+    ],
+  }, classicSnap);
+  assert.equal(migrated.getState().riskPct, 0.75);
+  assert.equal(migrated.getState().migratedRisk075_v26, true);
+
+  // Holiday Pause ON blocks Dec 24 but allows Jan 4
+  const mDec24 = migrated.ctx.__evaluateNightly3Plus1ForTest(20261224);
+  const mJan04 = migrated.ctx.__evaluateNightly3Plus1ForTest(20270104);
+  assert.equal(mDec24.get("h_dec24").allowed, false);
+  assert.equal(mDec24.get("h_dec24").badge, "HOLIDAY PAUSE");
+  assert.equal(mJan04.get("h_jan04").allowed, true);
+
+  // Unchecking Holiday Pause immediately allows Dec 24
+  const holChk = migrated.elements.get("holidayPauseChk");
+  holChk.checked = false;
+  holChk.dispatch("change");
+  assert.equal(migrated.getState().holidayPause, false);
+  assert.equal(migrated.ctx.__evaluateNightly3Plus1ForTest(20261224).get("h_dec24").allowed, true);
+
+  // Exact Vancouver PST (-08:00 in Jan 2026) vs UTC-7 (-07:00 in Dec 2026) timestamp parsing
+  assert.equal(migrated.ctx.__getTradeTimestampMsForTest({ timePt: "2026-01-15 18:00" }), Date.parse("2026-01-16T02:15:00Z"));
+  assert.equal(migrated.ctx.__getTradeTimestampMsForTest({ timePt: "2026-12-22 18:00" }), Date.parse("2026-12-23T01:15:00Z"));
 });

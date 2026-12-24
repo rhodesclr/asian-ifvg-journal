@@ -29,6 +29,7 @@ stockMinHeaterR  = input.float(4.0, "Stock backup promotion threshold (Last-10 R
 showRosterTbl    = input.bool(true, "Show Top-4 Roster table (bottom-right)", group=grpSess)
 use3Plus1Rule    = input.bool(true, "3+1 Rule: Max 1 Stock + 1 Crypto + 1 Metal + 1 Wildcard/night", group=grpSess)
 allowWildcard    = input.bool(true, "Allow #4 Wildcard slot (uncheck if cushion < $150)", group=grpSess)
+holidayPause     = input.bool(true, "Holiday Pause (Dec 24 - Jan 2: suppress live alerts)", group=grpSess)
 
 grpPool = "36-Market Breakout Pool (Silver + Gold + Stocks + Crypto)"
 sym1  = input.symbol("HIP3XYZ:SILVERUSDC.P",   "Core 1 (Silver)",    group=grpPool)
@@ -143,8 +144,10 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
     float sideFee = isCrypto ? 0.0004 : 0.0002
     float atr14 = ta.atr(14)
     float e15   = ta.ema(close, 50)
-    float e1h   = ta.ema(close, 200)
-    float e4h   = ta.ema(close, 800)
+    var array<float> h1Seed = array.new<float>()
+    var float e1h = na
+    var array<float> h4Seed = array.new<float>()
+    var float e4h = na
     int dow     = dayofweek(time, tzInput)
     bool vDay   = dow == dayofweek.sunday or (dow >= dayofweek.monday and dow <= dayofweek.thursday)
     bool inSess = not na(time(timeframe.period, sessInput, tzInput)) and vDay
@@ -160,13 +163,12 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
     var float  s1715H      = na
     var int    lastSigDate = na
 
-    var bool   bgOpen      = false
-    var int    bgDir       = 0
-    var float  bgEnt       = na
-    var float  bgSl        = na
-    var float  bgTp        = na
-    var int    bgDate      = na
-    var int    bgTime      = na
+    var array<int>   bgDirs  = array.new<int>()
+    var array<float> bgEnts  = array.new<float>()
+    var array<float> bgSls   = array.new<float>()
+    var array<float> bgTps   = array.new<float>()
+    var array<int>   bgDates = array.new<int>()
+    var array<int>   bgTimes = array.new<int>()
 
     var bool   liveOpen    = false
     var int    liveDir     = 0
@@ -192,21 +194,49 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
     var array<int>   histD = array.new<int>()
 
     if barstate.isconfirmed
-        if bgOpen
-            float bgRisk = math.abs(bgEnt - bgSl)
-            bool hitS = bgDir > 0 ? low <= bgSl : high >= bgSl
-            bool hitT = bgDir > 0 ? high >= bgTp : low <= bgTp
-            bool hitCut = useCut and ((cDKey > bgDate and cHr >= cutHr) or (time_close - bgTime >= 86400000))
-            bool hit48h = time_close - bgTime >= 172800000
-            if hitS or hitT or hitCut or hit48h
-                float exPx = hitS ? bgSl : (hitT ? bgTp : close)
-                float netR = bgRisk > 0.0 ? ((bgDir * (exPx - bgEnt)) - (bgEnt + exPx) * sideFee) / bgRisk : 0.0
-                histR.push(netR)
-                histD.push(bgDir)
-                if histR.size() > 20
-                    histR.shift()
-                    histD.shift()
-                bgOpen := false
+        if time_close % 3600000 == 0
+            if na(e1h)
+                h1Seed.push(close)
+                if h1Seed.size() == 50
+                    e1h := array.avg(h1Seed)
+            else
+                e1h := (2.0 / 51.0) * close + (49.0 / 51.0) * e1h
+        if time_close % 14400000 == 0
+            if na(e4h)
+                h4Seed.push(close)
+                if h4Seed.size() == 50
+                    e4h := array.avg(h4Seed)
+            else
+                e4h := (2.0 / 51.0) * close + (49.0 / 51.0) * e4h
+
+        if bgDirs.size() > 0
+            for q = bgDirs.size() - 1 to 0
+                int   qDir  = bgDirs.get(q)
+                float qEnt  = bgEnts.get(q)
+                float qSl   = bgSls.get(q)
+                float qTp   = bgTps.get(q)
+                int   qDate = bgDates.get(q)
+                int   qTime = bgTimes.get(q)
+                float qRisk = math.abs(qEnt - qSl)
+                bool hitS   = qDir > 0 ? low <= qSl : high >= qSl
+                bool hitT   = qDir > 0 ? high >= qTp : low <= qTp
+                bool hitCut = useCut and ((cDKey > qDate and cHr >= cutHr) or (time_close - qTime >= 86400000))
+                bool hit48h = time_close - qTime >= 172800000
+                if hitS or hitT or hitCut or hit48h
+                    float exPx    = hitS ? qSl : (hitT ? qTp : close)
+                    float swapPts = qEnt * 0.000055 * math.floor(math.max(0.0, float(time_close - qTime)) / 14400000.0)
+                    float netR    = qRisk > 0.0 ? ((qDir * (exPx - qEnt)) - ((qEnt + exPx) * sideFee + swapPts)) / qRisk : 0.0
+                    histR.push(netR)
+                    histD.push(qDir)
+                    if histR.size() > 20
+                        histR.shift()
+                        histD.shift()
+                    bgDirs.remove(q)
+                    bgEnts.remove(q)
+                    bgSls.remove(q)
+                    bgTps.remove(q)
+                    bgDates.remove(q)
+                    bgTimes.remove(q)
 
         if liveOpen
             float lRisk = math.abs(liveEnt - liveSl)
@@ -217,7 +247,8 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
             if lHitS or lHitT or lHitCut or lHit48h
                 liveOpen := false
                 if lHitCut and not lHitS and not lHitT
-                    float exNet = lRisk > 0.0 ? ((liveDir * (close - liveEnt)) - (liveEnt + close) * sideFee) / lRisk : 0.0
+                    float exSwap = liveEnt * 0.000055 * math.floor(math.max(0.0, float(time_close - liveTime)) / 14400000.0)
+                    float exNet  = lRisk > 0.0 ? ((liveDir * (close - liveEnt)) - ((liveEnt + close) * sideFee + exSwap)) / lRisk : 0.0
                     evTs   := time_close
                     evType := 3
                     evDir  := liveDir
@@ -308,14 +339,13 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
                         float baseR = calcTargetR(refR, atr14, useStretch)
                         float tpPx = roundDir2(ent + cDir * baseR * refR, cDir)
                         float effR = riskPts > 0.0 ? (cDir * (tpPx - ent)) / riskPts : baseR
-                        bgOpen := true
-                        bgDir  := cDir
-                        bgEnt  := ent
-                        bgSl   := slPx
-                        bgTp   := tpPx
-                        bgDate := dKey
-                        bgTime := time_close
-                        int agree = (cDir > 0 ? (close > e15 ? 1 : 0) + (close > e1h ? 1 : 0) + (close > e4h ? 1 : 0) : (close < e15 ? 1 : 0) + (close < e1h ? 1 : 0) + (close < e4h ? 1 : 0))
+                        bgDirs.push(cDir)
+                        bgEnts.push(ent)
+                        bgSls.push(slPx)
+                        bgTps.push(tpPx)
+                        bgDates.push(dKey)
+                        bgTimes.push(time_close)
+                        int agree = (cDir > 0 ? (not na(e15) and close > e15 ? 1 : 0) + (not na(e1h) and close > e1h ? 1 : 0) + (not na(e4h) and close > e4h ? 1 : 0) : (not na(e15) and close < e15 ? 1 : 0) + (not na(e1h) and close < e1h ? 1 : 0) + (not na(e4h) and close < e4h ? 1 : 0))
                         bool passGate = not isCrypto or (cOk and cDir == domDir and agree == 3)
                         if passGate
                             liveOpen := true
@@ -372,7 +402,7 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
             bool eWide  = not na(atr14) and atr14 > 0.0 and eRisk > 4.0 * atr14
             bool eTight = minSlAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk < minSlAtr * atr14
             if not na(eRisk) and eRisk > 0 and not eWide and not eTight
-                int eAgree = (eDir > 0 ? (close > e15 ? 1 : 0) + (close > e1h ? 1 : 0) + (close > e4h ? 1 : 0) : (close < e15 ? 1 : 0) + (close < e1h ? 1 : 0) + (close < e4h ? 1 : 0))
+                int eAgree = (eDir > 0 ? (not na(e15) and close > e15 ? 1 : 0) + (not na(e1h) and close > e1h ? 1 : 0) + (not na(e4h) and close > e4h ? 1 : 0) : (not na(e15) and close < e15 ? 1 : 0) + (not na(e1h) and close < e1h ? 1 : 0) + (not na(e4h) and close < e4h ? 1 : 0))
                 if not isCrypto or (cOk and eDir == domDir and eAgree == 3)
                     float eRefR  = eRawRsk > 0.0 ? eRawRsk : eRisk
                     float eBaseR = calcTargetR(eRefR, atr14, useStretch)
@@ -525,6 +555,8 @@ var array<int>   nightDecision  = array.new<int>(36, 0)
 
 int hostDKey = year(time, tzInput) * 10000 + month(time, tzInput) * 100 + dayofmonth(time, tzInput)
 int hostHr   = hour(time, tzInput)
+int hostMd   = hostDKey % 10000
+bool isHol   = holidayPause and (hostMd >= 1224 or hostMd <= 102)
 if barstate.isconfirmed and (na(nightDKey) or (hostDKey > nightDKey and hostHr >= 17))
     nightDKey := hostDKey
     for c = 0 to 2
@@ -540,7 +572,7 @@ if barstate.isconfirmed
         MktSnap s = snaps.get(i)
         int mt = s.evTs
         int ev = nz(s.evType, 0)
-        if not na(mt) and ev == 2 and isActive.get(i) and mt > nightLastSigTs.get(i)
+        if not na(mt) and ev == 2 and isActive.get(i) and mt > nightLastSigTs.get(i) and not isHol
             nightLastSigTs.set(i, mt)
             int mtDKey = year(mt, tzInput) * 10000 + month(mt, tzInput) * 100 + dayofmonth(mt, tzInput)
             if mtDKey == nightDKey and nightDecision.get(i) == 0
@@ -589,7 +621,7 @@ if barstate.isrealtime
         MktSnap s = snaps.get(i)
         int mt = s.evTs
         int ev = nz(s.evType, 0)
-        if ev == 1 and isActive.get(i) and not na(mt) and mt > lastEarlyTs.get(i) and (timenow - mt) <= 1200000
+        if not isHol and ev == 1 and isActive.get(i) and not na(mt) and mt > lastEarlyTs.get(i) and (timenow - mt) <= 1200000
             lastEarlyTs.set(i, mt)
             int wCat = mCat.get(i)
             int wUsed = rtCatPend.get(wCat)
@@ -617,7 +649,7 @@ if barstate.isrealtime
             if mt > lastEarlyTs.get(i)
                 lastEarlyTs.set(i, mt)
             int nDec = nightDecision.get(i)
-            if isActive.get(i) and (not use3Plus1Rule or nDec >= 0) and (timenow - mt) <= 2700000
+            if not isHol and isActive.get(i) and (not use3Plus1Rule or nDec >= 0) and (timenow - mt) <= 2700000
                 activeTrade.set(i, true)
                 string cSlotTag = (use3Plus1Rule and nDec == 2) ? " [WILDCARD #4]" : ""
                 int rk = rosterRank.get(i)

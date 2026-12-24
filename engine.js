@@ -45,6 +45,17 @@
 
   function normalizeCandle(raw) {
     if (!raw) return null;
+    if (Array.isArray(raw)) {
+      return {
+        t: Number(raw[0]),
+        T: Number(raw[0]),
+        o: Number(raw[1]),
+        h: Number(raw[2]),
+        l: Number(raw[3]),
+        c: Number(raw[4]),
+        v: raw[5] != null ? Number(raw[5]) : 0,
+      };
+    }
     return {
       t: Number(raw.t),
       T: raw.T != null ? Number(raw.T) : Number(raw.t),
@@ -121,12 +132,17 @@
     return out;
   }
 
-  function evaluateForwardTrade(bars, entryIdx, dir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, useNextBarOpen, morningCutoffHour = null) {
+  function evaluateForwardTrade(bars, entryIdx, dir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, useNextBarOpen, morningCutoffHour = null, swapRatePer4h = 0) {
     let actualEntry = entry;
     let startIdx = entryIdx + 1;
     let entryStatus = "OK";
     const openDateKey = vancouverParts(bars[entryIdx].t).dateKey;
     const openSignalTs = bars[entryIdx].t + 15 * 60_000;
+    const calcSwapPts = (closeTs) => {
+      if (!(swapRatePer4h > 0)) return 0;
+      const intervals = Math.floor(Math.max(0, closeTs - openSignalTs) / (4 * 3600_000));
+      return actualEntry * swapRatePer4h * intervals;
+    };
 
     if (useNextBarOpen) {
       if (entryIdx + 1 >= bars.length) {
@@ -150,13 +166,14 @@
 
     for (let j = startIdx; j <= endLimit; j++) {
       const b = bars[j];
+      const closeTs = b.t + 15 * 60_000;
       const hitStop = dir > 0 ? b.l <= stop : b.h >= stop;
       const hitTarget = dir > 0 ? b.h >= target : b.l <= target;
       if (hitStop && hitTarget) {
         ambiguousSameBar = true;
         const exitPrice = stop;
         const rawR = (dir * (exitPrice - actualEntry)) / risk;
-        const feePts = (actualEntry + exitPrice) * feeRatePerSide;
+        const feePts = (actualEntry + exitPrice) * feeRatePerSide + calcSwapPts(closeTs);
         return {
           status: "LOSS",
           exitIdx: j,
@@ -170,22 +187,21 @@
       if (hitStop) {
         const exitPrice = stop;
         const rawR = (dir * (exitPrice - actualEntry)) / risk;
-        const feePts = (actualEntry + exitPrice) * feeRatePerSide;
+        const feePts = (actualEntry + exitPrice) * feeRatePerSide + calcSwapPts(closeTs);
         return { status: "LOSS", exitIdx: j, exitPrice, rawR, netR: rawR - feePts / risk, ambiguousSameBar: false, entryStatus };
       }
       if (hitTarget) {
         const exitPrice = target;
         const rawR = (dir * (exitPrice - actualEntry)) / risk;
-        const feePts = (actualEntry + exitPrice) * feeRatePerSide;
+        const feePts = (actualEntry + exitPrice) * feeRatePerSide + calcSwapPts(closeTs);
         return { status: "WIN", exitIdx: j, exitPrice, rawR, netR: rawR - feePts / risk, ambiguousSameBar: false, entryStatus };
       }
       if (morningCutoffHour != null) {
-        const closeTs = b.t + 15 * 60_000;
         const vpClose = vancouverParts(closeTs);
         if ((vpClose.dateKey > openDateKey && vpClose.hour >= morningCutoffHour) || closeTs - openSignalTs >= 24 * 3600_000) {
           const exitPrice = b.c;
           const rawR = (dir * (exitPrice - actualEntry)) / risk;
-          const feePts = (actualEntry + exitPrice) * feeRatePerSide;
+          const feePts = (actualEntry + exitPrice) * feeRatePerSide + calcSwapPts(closeTs);
           return { status: "TIME_6AM", exitIdx: j, exitPrice, rawR, netR: rawR - feePts / risk, ambiguousSameBar, entryStatus };
         }
       }
@@ -195,7 +211,7 @@
       const exitIdx = entryIdx + maxHoldBars;
       const exitPrice = bars[exitIdx].c;
       const rawR = (dir * (exitPrice - actualEntry)) / risk;
-      const feePts = (actualEntry + exitPrice) * feeRatePerSide;
+      const feePts = (actualEntry + exitPrice) * feeRatePerSide + calcSwapPts(bars[exitIdx].t + 15 * 60_000);
       return { status: "TIME_48H", exitIdx, exitPrice, rawR, netR: rawR - feePts / risk, ambiguousSameBar, entryStatus };
     }
 
@@ -213,6 +229,7 @@
     const waitCandles = Number(opts.waitCandles ?? 0);
     const stopCandle = opts.stopCandle || "1700";
     const feeRatePerSide = opts.feeRatePerSide ?? 0.0002;
+    const swapRatePer4h = opts.swapRatePer4h ?? 0;
     const atrPeriod = opts.atrPeriod ?? 14;
     const emaPeriod = opts.emaPeriod ?? 50;
 
@@ -441,6 +458,7 @@
     const waitCandles = Number(opts.waitCandles ?? 0);
     const stopCandle = opts.stopCandle || "1700";
     const feeRatePerSide = opts.feeRatePerSide ?? 0.0002;
+    const swapRatePer4h = opts.swapRatePer4h ?? 0;
     const atrPeriod = opts.atrPeriod ?? 14;
     const emaPeriod = opts.emaPeriod ?? 50;
 
@@ -590,10 +608,10 @@
                 if (candDir > 0 ? bar.c > ema4h[barIdx] : bar.c < ema4h[barIdx]) agree++;
               }
 
-              const primary = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, false, morningCutoffHour);
-              const nextBarOpen = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, true, morningCutoffHour);
-              const cap48h = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, false, null);
-              const uncapped = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, null, feeRatePerSide, false, null);
+              const primary = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, false, morningCutoffHour, swapRatePer4h);
+              const nextBarOpen = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, true, morningCutoffHour, swapRatePer4h);
+              const cap48h = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, false, null, swapRatePer4h);
+              const uncapped = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, null, feeRatePerSide, false, null, swapRatePer4h);
 
               const exitTimePt = primary.exitIdx != null
                 ? vancouverParts(bars15m[primary.exitIdx].t + (primary.status === "TIME_6AM" ? 15 * 60_000 : 0)).label

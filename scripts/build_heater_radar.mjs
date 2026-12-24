@@ -7,6 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const YEAR_CACHE_PATH = path.resolve(ROOT, "data", "year_15m_cache.json");
 const STRICT_CACHE_PATH = path.resolve(ROOT, "data", "breakout_strict1700_cache.json");
+const AUDIT_CACHE_PATH = path.resolve(ROOT, "data", "audit_47mkt_15m_candles.json");
 const OUT_JS_PATH = path.resolve(ROOT, "data", "heater_radar.js");
 
 const CORE_RULES = {
@@ -30,6 +31,7 @@ function computeHeaterMetrics(sym, group, coin, isCore, barsRaw, opts) {
     useTightStretch: opts.useTightStretch ?? true,
     morningCutoffHour: opts.morningCutoffHour !== undefined ? opts.morningCutoffHour : 11,
     feeRatePerSide: group === "crypto" ? 0.0004 : 0.0002,
+    swapRatePer4h: 0.000055,
   });
 
   const cl = sim.signals.filter((s) => s.status !== "OPEN");
@@ -138,33 +140,58 @@ function computeHeaterMetrics(sym, group, coin, isCore, barsRaw, opts) {
 }
 
 function main() {
-  const yearCache = JSON.parse(fs.readFileSync(YEAR_CACHE_PATH, "utf8"));
-  const strictCache = JSON.parse(fs.readFileSync(STRICT_CACHE_PATH, "utf8"));
+  const hasFull = fs.existsSync(YEAR_CACHE_PATH) && fs.existsSync(STRICT_CACHE_PATH);
+  const yearCache = fs.existsSync(YEAR_CACHE_PATH) ? JSON.parse(fs.readFileSync(YEAR_CACHE_PATH, "utf8")) : { markets: {} };
+  const strictCache = fs.existsSync(STRICT_CACHE_PATH) ? JSON.parse(fs.readFileSync(STRICT_CACHE_PATH, "utf8")) : { markets: {} };
+  const auditCache = !hasFull && fs.existsSync(AUDIT_CACHE_PATH) ? JSON.parse(fs.readFileSync(AUDIT_CACHE_PATH, "utf8")) : null;
   const marketsOut = [];
 
-  for (const [sym, cfg] of Object.entries(CORE_RULES)) {
-    const bars = yearCache.markets?.[sym]?.bars15m;
-    if (!Array.isArray(bars) || !bars.length) continue;
-    marketsOut.push(computeHeaterMetrics(sym, cfg.group, cfg.coin, Boolean(cfg.isCore), bars, cfg));
-  }
+  if (auditCache?.markets) {
+    for (const [sym, obj] of Object.entries(auditCache.markets)) {
+      const cfg = CORE_RULES[sym];
+      const bars = obj.bars15m;
+      if (!Array.isArray(bars) || bars.length < 200) continue;
+      if (cfg) {
+        marketsOut.push(computeHeaterMetrics(sym, cfg.group, cfg.coin, Boolean(cfg.isCore), bars, cfg));
+      } else {
+        const group = obj.group || "stock";
+        const isRwa = group === "rwa";
+        const coin = obj.coin || (group === "crypto" ? sym : `xyz:${sym}`);
+        marketsOut.push(computeHeaterMetrics(sym, group, coin, false, bars, {
+          waitCandles: isRwa ? 1 : 0,
+          stopCandle: isRwa ? "closer_1700_c1" : "closer_1700_c1_min06",
+          stopBufferAtr: group === "stock" ? 0.05 : 0.0,
+          useTightStretch: true,
+          minStopAtr: isRwa ? 1.2 : 0.0,
+          morningCutoffHour: 11,
+        }));
+      }
+    }
+  } else {
+    for (const [sym, cfg] of Object.entries(CORE_RULES)) {
+      const bars = yearCache.markets?.[sym]?.bars15m;
+      if (!Array.isArray(bars) || !bars.length) continue;
+      marketsOut.push(computeHeaterMetrics(sym, cfg.group, cfg.coin, Boolean(cfg.isCore), bars, cfg));
+    }
 
-  for (const [sym, obj] of Object.entries(strictCache.markets || {})) {
-    if (CORE_RULES[sym]) continue;
-    const bars = obj.bars15m;
-    if (!Array.isArray(bars) || bars.length < 500) continue;
-    const group = obj.group || "stock";
-    const isRwa = group === "rwa";
-    const coin = obj.coin || (group === "crypto" ? sym : `xyz:${sym}`);
-    marketsOut.push(
-      computeHeaterMetrics(sym, group, coin, false, bars, {
-        waitCandles: isRwa ? 1 : 0,
-        stopCandle: isRwa ? "closer_1700_c1" : "closer_1700_c1_min06",
-        stopBufferAtr: group === "stock" ? 0.05 : 0.0,
-        useTightStretch: true,
-        minStopAtr: isRwa ? 1.2 : 0.0,
-        morningCutoffHour: 11,
-      })
-    );
+    for (const [sym, obj] of Object.entries(strictCache.markets || {})) {
+      if (CORE_RULES[sym]) continue;
+      const bars = obj.bars15m;
+      if (!Array.isArray(bars) || bars.length < 500) continue;
+      const group = obj.group || "stock";
+      const isRwa = group === "rwa";
+      const coin = obj.coin || (group === "crypto" ? sym : `xyz:${sym}`);
+      marketsOut.push(
+        computeHeaterMetrics(sym, group, coin, false, bars, {
+          waitCandles: isRwa ? 1 : 0,
+          stopCandle: isRwa ? "closer_1700_c1" : "closer_1700_c1_min06",
+          stopBufferAtr: group === "stock" ? 0.05 : 0.0,
+          useTightStretch: true,
+          minStopAtr: isRwa ? 1.2 : 0.0,
+          morningCutoffHour: 11,
+        })
+      );
+    }
   }
 
   const payload = {
