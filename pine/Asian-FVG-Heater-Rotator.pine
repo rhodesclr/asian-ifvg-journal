@@ -310,13 +310,15 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
         for k = math.max(0, nCl - 5) to nCl - 1
             l5R += histR.get(k)
         if histR.get(nCl - 1) <= 0.0
-            for k = nCl - 1 to 0 by -1
+            for off = 0 to nCl - 1
+                int k = nCl - 1 - off
                 if histR.get(k) <= 0.0
                     lStrk += 1
                 else
                     break
         else
-            for k = nCl - 1 to 0 by -1
+            for off = 0 to nCl - 1
+                int k = nCl - 1 - off
                 if histR.get(k) > 0.0
                     wStrk += 1
                 else
