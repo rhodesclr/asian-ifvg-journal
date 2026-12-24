@@ -53,7 +53,7 @@ function makeEl(id = "") {
   return el;
 }
 
-function loadAppWithPreState(preStateObj, overrideBoSnap = null) {
+function loadAppWithPreState(preStateObj, overrideBoSnap = null, overrideEarningsCal = null) {
   const storageMap = new Map();
   if (preStateObj) {
     storageMap.set("asian_ifvg_journal_v1", JSON.stringify(preStateObj));
@@ -112,9 +112,11 @@ function loadAppWithPreState(preStateObj, overrideBoSnap = null) {
   ctx.globalThis = ctx;
 
   vm.createContext(ctx);
-  for (const rel of ["engine.js", "data/backtest_results.js", "data/heater_radar.js", "data/breakout_account.js", "app.js"]) {
+  for (const rel of ["engine.js", "data/backtest_results.js", "data/heater_radar.js", "data/earnings_calendar.js", "data/breakout_account.js", "app.js"]) {
     if (rel === "data/breakout_account.js" && overrideBoSnap) {
       vm.runInContext(`window.BREAKOUT_LIVE_ACCOUNT = ${JSON.stringify(overrideBoSnap)};`, ctx, { filename: rel });
+    } else if (rel === "data/earnings_calendar.js" && overrideEarningsCal) {
+      vm.runInContext(`window.STOCK_EARNINGS_CALENDAR = ${JSON.stringify(overrideEarningsCal)};`, ctx, { filename: rel });
     } else {
       const code = fs.readFileSync(path.join(ROOT, rel), "utf8");
       vm.runInContext(code, ctx, { filename: rel });
@@ -1188,4 +1190,128 @@ test("v33.1 Quick-Trade cockpit forces dailyShield=true + floorRecovery=true on 
   assert.equal(r4Night.get("c2_bnb").allowed, false);
   assert.equal(r4Night.get("c2_bnb").badge, "SAME-DIR CRYPTO");
   assert.equal(r4Night.get("c3_sol").badge, "WILDCARD #4");
+});
+
+test("v35 Option A #1: INTC open on confirmed AMC earnings day gets 11:00 AM PT cutoff + 12:30 PM backup alert banner", () => {
+  const amcCal = {
+    updatedAt: "2027-01-26T16:00:00Z",
+    source: "api.nasdaq.com",
+    events: [{ sym: "INTC", startDk: 20270128, endDk: 20270128, timing: "AMC", timingConfirmed: true, estimatedWindow: false }],
+  };
+  const snap = { syncedAt: "2027-01-28T00:00:00Z", accountEpoch: 20270101, plan: "classic1", startAcct: 10000, liveBalance: 10150, dailyFloor: 9845.5, staticFloor: 9400, profitTarget: 11000, trades: [] };
+  const openIntc = {
+    id: "auto_INTC_20270126", auto: true, decision: "ENTERED", mode: "LIVE", market: "INTC", direction: "LONG",
+    timePt: "2027-01-26 18:15", dateKey: 20270126, entry: 25.0, fill: 25.0, stop: 24.5, target: 27.0, tpR: 4.0, emaAgree: 3, outcome: "OPEN",
+  };
+  const app = loadAppWithPreState({ mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, accountEpoch: 20270101, freshStartDateKey: 20270103, trades: [openIntc] }, snap, amcCal);
+  const stTrade = app.getState().trades[0];
+  const cut = app.ctx.__getPreEarningsIntcCutoffInfoForTest(stTrade);
+  assert.equal(cut.cutoffDk, 20270128);
+  assert.equal(cut.cutoffHour, 11);
+
+  // Morning (09:00 PT = 16:00 UTC in permanent UTC-7) shows 11:00 AM PT warning; 12:35 PT (19:35 UTC) escalates to urgent red backup!
+  app.ctx.__renderEarningsAlertBannerForTest(Date.parse("2027-01-28T16:00:00Z"));
+  const mornEl = app.elements.get("earningsAlertBanner");
+  assert.equal(mornEl.hidden, false);
+  assert.equal(mornEl.classList.contains("urgent"), false);
+  assert.match(mornEl.innerHTML, /PRE-EARNINGS 11:00 AM PT EXIT TODAY/);
+
+  app.ctx.__renderEarningsAlertBannerForTest(Date.parse("2027-01-28T19:35:00Z"));
+  assert.equal(mornEl.classList.contains("urgent"), true);
+  assert.match(mornEl.innerHTML, /URGENT BACKUP \(12:30 PM PT\)/);
+
+  // evaluateLockedOpenTrade closes open INTC at 11:00 PT candle close (10:45 PT bar open -> close 11:00 PT = 18:00 UTC) before 13:00 earnings!
+  const bars = [
+    { t: Date.parse("2027-01-27T01:15:00Z"), o: 25.0, h: 25.2, l: 24.9, c: 25.0 },
+    { t: Date.parse("2027-01-28T17:30:00Z"), o: 25.2, h: 25.3, l: 25.1, c: 25.25 },
+    { t: Date.parse("2027-01-28T17:45:00Z"), o: 25.25, h: 25.5, l: 25.2, c: 25.4 }, // closes 11:00 PT (UTC-7)
+    { t: Date.parse("2027-01-28T20:00:00Z"), o: 20.0, h: 20.1, l: 19.5, c: 19.8 }, // 13:00 PT shock avoided!
+  ];
+  const tradeRef = app.ctx.__evaluateLockedOpenTradeForTest;
+  const simTrade = { ...openIntc };
+  const changed = tradeRef(simTrade, bars, { cutoff: null });
+  assert.equal(changed, true);
+  assert.equal(simTrade.outcome, "TIME_6AM");
+  assert.equal(simTrade.exitPrice, 25.4);
+  assert.equal(simTrade.preEarningsExit, true);
+});
+
+test("v35 Option A #2: T-1 entry on unconfirmed or BMO stock earnings gets PRE-EARNINGS SKIP without burning Wildcard", () => {
+  const snap = { syncedAt: "2027-01-27T00:00:00Z", accountEpoch: 20270101, plan: "classic1", startAcct: 10000, liveBalance: 10200, dailyFloor: 9894, staticFloor: 9400, profitTarget: 11000, trades: [] };
+  const mkSig = (id, market, timePt, dk) => ({
+    id, auto: true, decision: "PENDING", mode: "LIVE", market, direction: "LONG",
+    timePt, dateKey: dk, entry: 100, fill: 100, stop: 99, target: 102, tpR: 2, emaAgree: 3, outcome: "OPEN",
+  });
+  const app = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, accountEpoch: 20270101, freshStartDateKey: 20270103,
+    trades: [
+      mkSig("sig_sil", "SILVER", "2027-01-27 17:45", 20270127),
+      mkSig("sig_intc", "INTC", "2027-01-27 18:00", 20270127),
+      mkSig("sig_gold", "GOLD", "2027-01-27 18:15", 20270127),
+    ],
+  }, snap);
+
+  assert.equal(app.ctx.__getStockEarningsGuardForTest("TSLA", 20270126).badge, "PRE-EARNINGS SKIP");
+  assert.equal(app.ctx.__getStockEarningsGuardForTest("NBIS", 20270210).badge, "PRE-EARNINGS SKIP");
+
+  const slots = app.ctx.__evaluateNightly3Plus1ForTest(20270127);
+  assert.equal(slots.get("sig_sil").badge, "1 METAL");
+  assert.equal(slots.get("sig_intc").allowed, false);
+  assert.equal(slots.get("sig_intc").badge, "PRE-EARNINGS SKIP");
+  assert.equal(slots.get("sig_gold").allowed, true);
+  assert.equal(slots.get("sig_gold").badge, "WILDCARD #4");
+});
+
+test("v35 Option A #3: Estimated windows guard every date in range and T0 evening renders POST-EARNINGS caution badge", () => {
+  const snap = { syncedAt: "2027-01-28T23:00:00Z", accountEpoch: 20270101, plan: "classic1", startAcct: 10000, liveBalance: 10200, dailyFloor: 9894, staticFloor: 9400, profitTarget: 11000, trades: [] };
+  const t0Intc = {
+    id: "auto_INTC_20270128", auto: true, decision: "PENDING", mode: "LIVE", market: "INTC", direction: "SHORT",
+    timePt: "2027-01-28 18:15", dateKey: 20270128, entry: 25.0, fill: 25.0, stop: 25.5, target: 24.0, tpR: 2, emaAgree: 3, outcome: "OPEN",
+  };
+  const app = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, accountEpoch: 20270101, freshStartDateKey: 20270103,
+    trades: [t0Intc],
+  }, snap);
+
+  // Every T-1 night touching NVDA estimated window 2027-02-24..2027-02-26 is skipped
+  for (const dk of [20270223, 20270224, 20270225]) {
+    const g = app.ctx.__getStockEarningsGuardForTest("NVDA", dk);
+    assert.equal(g.allowed, false);
+    assert.equal(g.badge, "PRE-EARNINGS SKIP");
+  }
+
+  // T0 evening after INTC 2027-01-28 release is allowed with POST-EARNINGS caution
+  const t0Slots = app.ctx.__evaluateNightly3Plus1ForTest(20270128);
+  const t0Info = t0Slots.get("auto_INTC_20270128");
+  assert.equal(t0Info.allowed, true);
+  assert.equal(t0Info.postEarningsCaution, true);
+
+  // Confirm #fastExecBanner displays POST-EARNINGS pill when T0 trade is rendered in Today's Trades
+  const nowOrig = Date.now;
+  Date.now = () => Date.parse("2027-01-29T02:20:00Z"); // 2027-01-28 18:20 PT
+  try {
+    app.ctx.document.getElementById("filterMarket").dispatch("change");
+    const fastHtml = app.elements.get("fastExecBanner").innerHTML;
+    assert.match(fastHtml, /POST-EARNINGS/);
+  } finally {
+    Date.now = nowOrig;
+  }
+});
+
+test("v35 Option A #4: Pine v6 Rotator parity, data/earnings_calendar.js completeness, and zero secrets", () => {
+  const pine = fs.readFileSync(path.join(ROOT, "pine", "Asian-FVG-Heater-Rotator.pine"), "utf8");
+  assert.match(pine, /enableEarningsGuard/);
+  assert.match(pine, /stockEarnState/);
+  assert.match(pine, /isIntcEarn11amCut/);
+  assert.match(pine, /POST-EARNINGS CAUTION/);
+  assert.match(pine, /20270127/);
+  assert.match(pine, /20270128/);
+  assert.match(pine, /20270211/);
+  const secCalls = (pine.match(/request\.security\(/g) || []).length;
+  assert.equal(secCalls <= 40, true);
+
+  const calRaw = fs.readFileSync(path.join(ROOT, "data", "earnings_calendar.js"), "utf8");
+  assert.equal(/sb_publishable_|eyJ[A-Za-z0-9_-]{10,}/.test(calRaw), false);
+  const syms = new Set(["TSLA", "INTC", "GOOGL", "NBIS", "NVDA", "CRWV", "MU"]);
+  for (const s of syms) assert.match(calRaw, new RegExp(`"${s}"`));
 });

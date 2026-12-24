@@ -84,6 +84,7 @@
           if (parsed.useGradedRisk === undefined) parsed.useGradedRisk = true;
           if (parsed.silverCaution65 === undefined) parsed.silverCaution65 = false;
           if (parsed.holidayPause === undefined) parsed.holidayPause = true;
+          if (parsed.earningsGuard === undefined) parsed.earningsGuard = true;
           if (parsed.soundChime === undefined) parsed.soundChime = true;
           if (!parsed.migratedRisk075_v26) {
             if (parsed.riskPct == null || Number(parsed.riskPct) === 0.45) parsed.riskPct = 0.75;
@@ -133,6 +134,7 @@
       autoTierScale: true,
       dailyShield: true,
       floorRecovery: true,
+      earningsGuard: true,
       rule4OppDir: false,
       nightlyScaleDown: true,
       silverCaution65: false,
@@ -202,6 +204,7 @@
       }
     }
     $("sessionCountdown").textContent = msg;
+    if (typeof renderEarningsAlertBanner === "function") renderEarningsAlertBanner(now);
 
     const eb = $("earlyWarnBanner");
     if (eb && !eb.hidden && typeof eb.querySelectorAll === "function") {
@@ -410,6 +413,119 @@
     const dk = Number(dateKey);
     const md = dk % 10000;
     return state.holidayPause !== false && dk >= 20261224 && (md >= 1224 || md <= 102);
+  }
+
+  const DEFAULT_EARNINGS_EVENTS = [
+    { sym: "TSLA", startDk: 20270127, endDk: 20270127, timing: "AMC", timingConfirmed: false, estimatedWindow: false },
+    { sym: "INTC", startDk: 20270128, endDk: 20270128, timing: "AMC", timingConfirmed: false, estimatedWindow: false },
+    { sym: "GOOGL", startDk: 20270203, endDk: 20270203, timing: "AMC", timingConfirmed: false, estimatedWindow: false },
+    { sym: "NBIS", startDk: 20270211, endDk: 20270211, timing: "BMO", timingConfirmed: false, estimatedWindow: false },
+    { sym: "NVDA", startDk: 20270224, endDk: 20270226, timing: "AMC", timingConfirmed: false, estimatedWindow: true },
+    { sym: "CRWV", startDk: 20270225, endDk: 20270304, timing: "AMC", timingConfirmed: false, estimatedWindow: true },
+    { sym: "MU", startDk: 20270317, endDk: 20270324, timing: "AMC", timingConfirmed: false, estimatedWindow: true },
+  ];
+
+  function addCalendarDaysDk(dk, deltaDays) {
+    const n = Number(dk);
+    if (!Number.isFinite(n) || n < 19000101) return 0;
+    const y = Math.floor(n / 10000);
+    const m = Math.floor((n % 10000) / 100) - 1;
+    const d = n % 100;
+    const dt = new Date(Date.UTC(y, m, d + deltaDays));
+    return dt.getUTCFullYear() * 10000 + (dt.getUTCMonth() + 1) * 100 + dt.getUTCDate();
+  }
+
+  function dkToUtcMs(dk) {
+    const n = Number(dk);
+    if (!Number.isFinite(n) || n < 19000101) return 0;
+    return Date.UTC(Math.floor(n / 10000), Math.floor((n % 10000) / 100) - 1, n % 100);
+  }
+
+  function fmtDkIso(dk) {
+    const s = String(dk || "");
+    return s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : s;
+  }
+
+  function getStockEarningsEvents(sym = null) {
+    const raw = (typeof window !== "undefined" && window.STOCK_EARNINGS_CALENDAR && Array.isArray(window.STOCK_EARNINGS_CALENDAR.events))
+      ? window.STOCK_EARNINGS_CALENDAR.events
+      : DEFAULT_EARNINGS_EVENTS;
+    if (!sym) return raw;
+    const u = String(sym).toUpperCase();
+    return raw.filter((e) => String(e.sym || "").toUpperCase() === u);
+  }
+
+  function getStockEarningsGuard(sym, nightDk) {
+    if (state.earningsGuard === false || getMarketCategory(sym) !== "stock") {
+      return { action: "NONE", allowed: true };
+    }
+    const dk = Number(nightDk);
+    const nextDayDk = addCalendarDaysDk(dk, 1);
+    const evs = getStockEarningsEvents(sym);
+    const evNext = evs.find((e) => nextDayDk >= Number(e.startDk) && nextDayDk <= Number(e.endDk));
+    if (evNext) {
+      const confirmedAmc = evNext.timing === "AMC" && evNext.timingConfirmed === true && !evNext.estimatedWindow;
+      if (!confirmedAmc) {
+        const why = evNext.estimatedWindow ? "est. window" : (evNext.timingConfirmed ? evNext.timing : "unconfirmed time");
+        return {
+          action: "SKIP_PRE_EARNINGS",
+          allowed: false,
+          badge: "PRE-EARNINGS SKIP",
+          event: evNext,
+          targetDk: nextDayDk,
+          reason: `Pre-Earnings Guard (${sym} ${fmtDkIso(nextDayDk)} · ${why}) — auto-skipped before morning session`,
+        };
+      }
+      return {
+        action: "AMC_TOMORROW",
+        allowed: true,
+        badge: "EARN AMC TMRW (11AM EXIT)",
+        event: evNext,
+        targetDk: nextDayDk,
+        reason: `Pre-Earnings Guard: ${sym} confirmed AMC tomorrow (${fmtDkIso(nextDayDk)}) — will force-close by 11:00 AM PT`,
+      };
+    }
+    const evToday = evs.find((e) => dk >= Number(e.startDk) && dk <= Number(e.endDk));
+    if (evToday) {
+      return {
+        action: "CAUTION_POST_EARNINGS",
+        allowed: true,
+        badge: "POST-EARNINGS",
+        event: evToday,
+        targetDk: dk,
+        reason: `Post-earnings evening (${sym} ${fmtDkIso(dk)}) — verify normal Breakout spread & liquidity`,
+      };
+    }
+    return { action: "NONE", allowed: true };
+  }
+
+  function getPreEarningsIntcCutoffInfo(t) {
+    if (!t || state.earningsGuard === false || getMarketCategory(t.market) !== "stock") return null;
+    const lim = MARKET_LIMITS[t.market];
+    if (!lim || lim.cutoff != null) return null;
+    const sigDk = Number(t.dateKey || String(t.timePt || "").slice(0, 10).replace(/-/g, ""));
+    if (!Number.isFinite(sigDk) || sigDk < 19000101) return null;
+    const evs = getStockEarningsEvents(t.market);
+    const day1 = addCalendarDaysDk(sigDk, 1);
+    const day2 = addCalendarDaysDk(sigDk, 2);
+    const ev1 = evs.find((e) => day1 >= Number(e.startDk) && day1 <= Number(e.endDk));
+    if (ev1) {
+      return { cutoffDk: day1, cutoffHour: 11, event: ev1, reason: `Pre-Earnings 11:00 AM PT exit (${t.market} ${fmtDkIso(day1)})` };
+    }
+    const ev2 = evs.find((e) => day2 >= Number(e.startDk) && day2 <= Number(e.endDk));
+    if (ev2) {
+      const confirmedAmc = ev2.timing === "AMC" && ev2.timingConfirmed === true && !ev2.estimatedWindow;
+      const cutDk = confirmedAmc ? day2 : day1;
+      return {
+        cutoffDk: cutDk,
+        cutoffHour: 11,
+        event: ev2,
+        reason: confirmedAmc
+          ? `Pre-Earnings 11:00 AM PT exit before ${t.market} AMC (${fmtDkIso(day2)})`
+          : `Pre-Earnings 11:00 AM PT exit on D-1 (${fmtDkIso(cutDk)}) before ${t.market} (${fmtDkIso(day2)} ${ev2.timingConfirmed ? ev2.timing : "unconfirmed"})`,
+      };
+    }
+    return null;
   }
 
   function getTradeTimestampMs(t) {
@@ -701,56 +817,74 @@
           badge: "OPEN RUNNER",
           reason: `${t.market} 48h runner still open (Breakout 1-way netting — wait for exit)`,
         });
-      } else if (catCnt[cat] === 0) {
-        if (cat === "crypto" && !firstCryptoDir && t.direction) firstCryptoDir = t.direction;
-        catCnt[cat]++;
-        takenCnt++;
-        const rowSlot = {
-          allowed: true,
-          slotType: "PRIMARY",
-          badge: `1 ${cat.toUpperCase()}`,
-          reason: "",
-          nightOrder: takenCnt,
-          slotMult: 1.0,
-          priorPendingUsd: Number(pendingCommittedUsd.toFixed(2)),
-        };
-        decisions.set(t.id, rowSlot);
-        if (useDailyShield && Number(t.entry) > 0 && Number(t.stop) > 0) {
-          pendingCommittedUsd += calcSuggestedTradeRisk(t, st, rowSlot).suggestedUsd;
-        }
-      } else if (useRule4 && cat === "crypto" && st.wildcardUnlocked && !wildUsed && firstCryptoDir && t.direction && t.direction === firstCryptoDir) {
-        decisions.set(t.id, {
-          allowed: false,
-          slotType: "BLOCKED",
-          badge: "SAME-DIR CRYPTO",
-          reason: `Rule #4: 2nd crypto requires opposite direction (1 LONG + 1 SHORT; already ${firstCryptoDir} tonight)`,
-        });
-      } else if (st.wildcardUnlocked && !wildUsed) {
-        catCnt[cat]++;
-        wildUsed = true;
-        takenCnt++;
-        const rowSlot = {
-          allowed: true,
-          slotType: "WILDCARD",
-          badge: "WILDCARD #4",
-          reason: `Uses #4 Wildcard slot (cushion >= $${st.wildcardReadyThreshold.toFixed(0)})`,
-          nightOrder: takenCnt,
-          slotMult: 1.0,
-          priorPendingUsd: Number(pendingCommittedUsd.toFixed(2)),
-        };
-        decisions.set(t.id, rowSlot);
-        if (useDailyShield && Number(t.entry) > 0 && Number(t.stop) > 0) {
-          pendingCommittedUsd += calcSuggestedTradeRisk(t, st, rowSlot).suggestedUsd;
-        }
       } else {
-        decisions.set(t.id, {
-          allowed: false,
-          slotType: "BLOCKED",
-          badge: "3+1 CAP",
-          reason: st.wildcardUnlocked
-            ? "Wildcard already used tonight"
-            : `Tight cushion (<$${st.wildcardReadyThreshold.toFixed(0)}): max 1 ${cat}/night`,
-        });
+        const earnGuard = getStockEarningsGuard(t.market, dkNum);
+        if (!earnGuard.allowed) {
+          decisions.set(t.id, {
+            allowed: false,
+            slotType: "BLOCKED",
+            badge: "PRE-EARNINGS SKIP",
+            reason: earnGuard.reason,
+          });
+          continue;
+        }
+        const postEarnCaut = earnGuard.action === "CAUTION_POST_EARNINGS";
+        const earnNote = earnGuard.reason || "";
+        if (catCnt[cat] === 0) {
+          if (cat === "crypto" && !firstCryptoDir && t.direction) firstCryptoDir = t.direction;
+          catCnt[cat]++;
+          takenCnt++;
+          const rowSlot = {
+            allowed: true,
+            slotType: "PRIMARY",
+            badge: `1 ${cat.toUpperCase()}`,
+            reason: earnNote,
+            postEarningsCaution: postEarnCaut,
+            earnAction: earnGuard.action,
+            nightOrder: takenCnt,
+            slotMult: 1.0,
+            priorPendingUsd: Number(pendingCommittedUsd.toFixed(2)),
+          };
+          decisions.set(t.id, rowSlot);
+          if (useDailyShield && Number(t.entry) > 0 && Number(t.stop) > 0) {
+            pendingCommittedUsd += calcSuggestedTradeRisk(t, st, rowSlot).suggestedUsd;
+          }
+        } else if (useRule4 && cat === "crypto" && st.wildcardUnlocked && !wildUsed && firstCryptoDir && t.direction && t.direction === firstCryptoDir) {
+          decisions.set(t.id, {
+            allowed: false,
+            slotType: "BLOCKED",
+            badge: "SAME-DIR CRYPTO",
+            reason: `Rule #4: 2nd crypto requires opposite direction (1 LONG + 1 SHORT; already ${firstCryptoDir} tonight)`,
+          });
+        } else if (st.wildcardUnlocked && !wildUsed) {
+          catCnt[cat]++;
+          wildUsed = true;
+          takenCnt++;
+          const rowSlot = {
+            allowed: true,
+            slotType: "WILDCARD",
+            badge: "WILDCARD #4",
+            reason: earnNote || `Uses #4 Wildcard slot (cushion >= $${st.wildcardReadyThreshold.toFixed(0)})`,
+            postEarningsCaution: postEarnCaut,
+            earnAction: earnGuard.action,
+            nightOrder: takenCnt,
+            slotMult: 1.0,
+            priorPendingUsd: Number(pendingCommittedUsd.toFixed(2)),
+          };
+          decisions.set(t.id, rowSlot);
+          if (useDailyShield && Number(t.entry) > 0 && Number(t.stop) > 0) {
+            pendingCommittedUsd += calcSuggestedTradeRisk(t, st, rowSlot).suggestedUsd;
+          }
+        } else {
+          decisions.set(t.id, {
+            allowed: false,
+            slotType: "BLOCKED",
+            badge: "3+1 CAP",
+            reason: st.wildcardUnlocked
+              ? "Wildcard already used tonight"
+              : `Tight cushion (<$${st.wildcardReadyThreshold.toFixed(0)}): max 1 ${cat}/night`,
+          });
+        }
       }
     }
     return decisions;
@@ -815,6 +949,7 @@
         : `Max $${st.safeRiskUsd.toFixed(2)} incl. fees · <strong>${st.safeStopsLeft.toFixed(1)}x</strong> stops · ${st.inFloorRecovery ? `FLOOR $${st.floorFixedUsd.toFixed(0)}/tr` : (st.wildcardUnlocked ? "3+1 Ready" : "Max 1/cat")}${st.useDailyShield ? " · Shield ON" : " · ⚠ Shield OFF"}`);
 
     renderTonightLineupStrip();
+    renderEarningsAlertBanner();
 
     grid.innerHTML = `
       <div class="dd-card">
@@ -1212,6 +1347,7 @@
     const startIdx = sigBar ? bars.indexOf(sigBar) + 1 : -1;
     if (startIdx < 0) return false;
     const sigDateKey = Engine.vancouverParts(sigBar.t).dateKey;
+    const earnCut = getPreEarningsIntcCutoffInfo(t);
     const limit = Math.min(bars.length - 1, startIdx + 192);
     for (let j = startIdx; j <= limit; j++) {
       const b = bars[j];
@@ -1219,8 +1355,14 @@
       const hitT = dir > 0 ? b.h >= target : b.l <= target;
       if (hitS) { t.outcome = "LOSS"; t.exitPrice = stop; return true; }
       if (hitT) { t.outcome = "WIN"; t.exitPrice = target; return true; }
+      const vpClose = Engine.vancouverParts(b.t + 15 * 60_000);
+      if (earnCut && ((vpClose.dateKey === earnCut.cutoffDk && vpClose.hour >= earnCut.cutoffHour) || vpClose.dateKey > earnCut.cutoffDk)) {
+        t.outcome = "TIME_6AM";
+        t.exitPrice = b.c;
+        t.preEarningsExit = true;
+        return true;
+      }
       if (lim && lim.cutoff != null) {
-        const vpClose = Engine.vancouverParts(b.t + 15 * 60_000);
         if (vpClose.dateKey > sigDateKey && vpClose.hour >= lim.cutoff) {
           t.outcome = "TIME_6AM";
           t.exitPrice = b.c;
@@ -1229,6 +1371,63 @@
       }
     }
     return false;
+  }
+
+  function renderEarningsAlertBanner(nowMs = Date.now()) {
+    const eb = $("earningsAlertBanner");
+    if (!eb) return;
+    if (state.earningsGuard === false) {
+      eb.hidden = true;
+      eb.classList.remove("urgent");
+      eb.innerHTML = "";
+      return;
+    }
+    const vpNow = Engine.vancouverParts(nowMs);
+    const todayDk = vpNow.dateKey;
+    const isUrgentTime = vpNow.hour * 60 + vpNow.minute >= 12 * 60 + 30;
+    const alerts = [];
+    let urgent = false;
+
+    for (const t of state.trades) {
+      const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
+      if (dec !== "ENTERED" || t.outcome !== "OPEN") continue;
+      const cut = getPreEarningsIntcCutoffInfo(t);
+      if (!cut) continue;
+      if (todayDk >= cut.cutoffDk) {
+        const pastCutoff = vpNow.hour >= cut.cutoffHour || todayDk > cut.cutoffDk;
+        if (isUrgentTime && pastCutoff) {
+          urgent = true;
+          alerts.push(`🚨 <strong>URGENT BACKUP (12:30 PM PT): Close open ${esc(t.market)} ${esc(t.direction)} NOW</strong> before 1:00 PM PT earnings! (${esc(cut.reason)})`);
+        } else {
+          alerts.push(`⏰ <strong>PRE-EARNINGS 11:00 AM PT EXIT TODAY:</strong> Open <strong>${esc(t.market)} ${esc(t.direction)}</strong> must close by 11:00 AM PT (${esc(cut.reason)}).`);
+        }
+      } else if (addCalendarDaysDk(todayDk, 1) === cut.cutoffDk) {
+        alerts.push(`📅 <strong>Open ${esc(t.market)} ${esc(t.direction)} Guarded:</strong> Auto time-exit set to 11:00 AM PT tomorrow (${esc(fmtDkIso(cut.cutoffDk))}).`);
+      }
+    }
+
+    const activeKeys = getActiveRosterKeys();
+    for (const sym of activeKeys) {
+      if (getMarketCategory(sym) !== "stock") continue;
+      const g = getStockEarningsGuard(sym, todayDk);
+      if (g.action === "SKIP_PRE_EARNINGS") {
+        alerts.push(`🛡 <strong>PRE-EARNINGS SKIP (${esc(sym)}):</strong> Tonight's T-1 setup is auto-skipped (${esc(fmtDkIso(g.targetDk))} · ${g.event?.estimatedWindow ? "est. window" : (g.event?.timingConfirmed ? g.event.timing : "unconfirmed time")}).`);
+      } else if (g.action === "CAUTION_POST_EARNINGS") {
+        alerts.push(`⚠ <strong>POST-EARNINGS (${esc(sym)}):</strong> Tonight's setup is allowed after release — confirm normal Breakout spread before entering.`);
+      } else if (g.action === "AMC_TOMORROW") {
+        alerts.push(`📅 <strong>${esc(sym)} Earnings Tomorrow (AMC):</strong> Any ${esc(sym)} entry tonight closes early at 11:00 AM PT tomorrow.`);
+      }
+    }
+
+    if (!alerts.length) {
+      eb.hidden = true;
+      eb.classList.remove("urgent");
+      eb.innerHTML = "";
+      return;
+    }
+    eb.classList.toggle("urgent", urgent);
+    eb.innerHTML = alerts.map((a) => `<div>${a}</div>`).join("");
+    eb.hidden = false;
   }
 
   function upsertAutoSignals(marketKey, signals, cutoffMs, bars15m = null) {
@@ -1414,6 +1613,8 @@
       gradeMult: sug.gradeMult,
       slotType: slotInfo?.slotType || "PRIMARY",
       slotBadge: slotInfo?.badge || "",
+      postEarningsCaution: Boolean(slotInfo?.postEarningsCaution),
+      earnReason: slotInfo?.reason || "",
       qtyStr,
       beforeFeeRiskUsd,
       totalRiskUsd,
@@ -1490,6 +1691,7 @@
         const tgtStr = fmtPrice(f.target, fDir);
         const entStr = fmtPrice(f.entry);
         const slotPill = f.slotType === "WILDCARD" ? `<span class="slot-pill slot-wildcard">WILDCARD #4</span>` : "";
+        const earnPill = f.postEarningsCaution ? `<span class="slot-pill slot-post-earn" title="${esc(f.earnReason || "Post-earnings evening")}">⚠ POST-EARNINGS</span>` : "";
         return `<div class="prestage-card">
           <div class="prestage-top">
             <div class="prestage-title">
@@ -1497,7 +1699,7 @@
               <strong class="mono">${esc(f.market)}</strong>
               <strong class="${dirCls} mono">${esc(f.direction)}</strong>
               <span class="grade-pill grade-${gCls}">${esc(f.grade)}</span>
-              ${slotPill}
+              ${slotPill}${earnPill}
               <span class="small muted">Do not submit until close</span>
             </div>
             <span class="mono prestage-cd" data-close-ts="${f.closeTs}">${cdTxt}</span>
@@ -1569,6 +1771,7 @@
         const gCls = sug.grade === "A+" ? "aplus" : sug.grade.toLowerCase();
         const dirCls = t.direction === "LONG" ? "good" : "bad";
         const slotPill = sl ? `<span class="slot-pill ${sl.slotType === "WILDCARD" ? "slot-wildcard" : "slot-primary"}">${esc(sl.badge)}</span>` : "";
+        const earnPill = sl?.postEarningsCaution ? `<span class="slot-pill slot-post-earn" title="${esc(sl.reason || "Post-earnings evening")}">⚠ POST-EARNINGS</span>` : "";
         return `<div class="fast-exec-card" data-fast-id="${esc(t.id)}">
           <div class="fast-exec-top">
             <div class="prestage-title">
@@ -1576,7 +1779,7 @@
               <strong class="mono">${esc(t.market)}</strong>
               <strong class="${dirCls} mono">${esc(t.direction)}</strong>
               <span class="grade-pill grade-${gCls}">${esc(sug.grade)}</span>
-              ${slotPill}
+              ${slotPill}${earnPill}
               <span class="mono small muted">${esc(t.timePt)} PT</span>
             </div>
             <div class="fast-exec-actions">
@@ -1665,6 +1868,10 @@
   window.__mergeRemoteStateForTest = mergeRemoteState;
   window.__calcAutoTierBaseRiskForTest = calcAutoTierBaseRisk;
   window.__calcSuggestedTradeRiskForTest = calcSuggestedTradeRisk;
+  window.__getStockEarningsGuardForTest = getStockEarningsGuard;
+  window.__getPreEarningsIntcCutoffInfoForTest = getPreEarningsIntcCutoffInfo;
+  window.__evaluateLockedOpenTradeForTest = evaluateLockedOpenTrade;
+  window.__renderEarningsAlertBannerForTest = renderEarningsAlertBanner;
 
   let syncBusy = false;
   async function autoSyncLive() {
@@ -1815,6 +2022,11 @@
         }
       });
     }
+    saveState();
+    renderAll();
+  });
+  $("earningsGuardChk")?.addEventListener("change", () => {
+    state.earningsGuard = Boolean($("earningsGuardChk").checked);
     saveState();
     renderAll();
   });
@@ -2280,6 +2492,7 @@
         const gradeTip = `Setup Grade ${sug.grade} (${sug.gradeMult.toFixed(2)}x size${state.useGradedRisk === false ? " · graded OFF" : ""}${sug.slotMult < 1 ? ` · Slot #${sug.nightOrder} ${Math.round(sug.slotMult * 100)}%` : ""}) · Safe $${sug.suggestedUsd.toFixed(2)}`;
         const slotCls = rowSlot ? (rowSlot.slotType === "WILDCARD" ? "slot-wildcard" : (rowSlot.slotType === "BLOCKED" ? "slot-blocked" : "slot-primary")) : "";
         const slotHtml = rowSlot ? `<span class="slot-pill ${slotCls}" title="${esc(rowSlot.reason || rowSlot.badge)}">${esc(rowSlot.badge)}</span>` : "";
+        const earnHtml = rowSlot?.postEarningsCaution ? `<span class="slot-pill slot-post-earn" title="${esc(rowSlot.reason || "Post-earnings evening")}">⚠ POST-EARNINGS</span>` : "";
         return `<tr class="${rowCls}">
           <td>
             <div class="act-pills">
@@ -2289,12 +2502,12 @@
             </div>
           </td>
           <td class="mono small">${esc(t.timePt)}</td>
-          <td class="mono"><strong>${esc(t.market)}</strong> <span class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></span><span class="grade-pill grade-${gCls}" title="${esc(gradeTip)}">${esc(sug.grade)}</span>${slotHtml}</td>
+          <td class="mono"><strong>${esc(t.market)}</strong> <span class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></span><span class="grade-pill grade-${gCls}" title="${esc(gradeTip)}">${esc(sug.grade)}</span>${slotHtml}${earnHtml}</td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-entry" data-id="${esc(t.id)}" value="${esc(entryClean)}" title="Type to update entry/fill price"><button type="button" class="mini-copy" data-copy="${esc(entryClean)}" title="Click to copy entry">⧉</button></div></td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-stop" data-id="${esc(t.id)}" value="${esc(stopClean || "")}" placeholder="-" title="Type to update stop price">${stopClean ? `<button type="button" class="mini-copy" data-copy="${esc(stopClean)}" title="Click to copy stop">⧉</button>` : ""}</div></td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-target" data-id="${esc(t.id)}" value="${esc(tgtClean || "")}" placeholder="-" title="Type to update target price">${tgtClean ? `<button type="button" class="mini-copy" data-copy="${esc(tgtClean)}" title="Click to copy target">⧉</button>` : ""}<span class="muted small">${tpLabel}</span></div></td>
           <td class="mono small">${szStr}</td>
-          <td class="mono small">${esc(t.outcome === "TIME_6AM" ? (MARKET_LIMITS[t.market]?.cutoff ? `TIME_${MARKET_LIMITS[t.market].cutoff}AM` : "TIME_EXIT") : t.outcome)}</td>
+          <td class="mono small">${esc(t.outcome === "TIME_6AM" ? (t.preEarningsExit ? "PRE-EARN 11AM" : (MARKET_LIMITS[t.market]?.cutoff ? `TIME_${MARKET_LIMITS[t.market].cutoff}AM` : "TIME_EXIT")) : t.outcome)}</td>
           <td>
             <div class="net-cell">
               <button type="button" class="btn-sign" data-act="flip-sign" data-id="${esc(t.id)}" title="Flip between positive (+) and negative (-)">±</button>
@@ -2784,8 +2997,16 @@
             break;
           }
           const lim = MARKET_LIMITS[t.market];
+          const vpClose = Engine.vancouverParts(b.t + 15 * 60_000);
+          const earnCut = getPreEarningsIntcCutoffInfo(t);
+          if (earnCut && ((vpClose.dateKey === earnCut.cutoffDk && vpClose.hour >= earnCut.cutoffHour) || vpClose.dateKey > earnCut.cutoffDk)) {
+            t.outcome = "TIME_6AM";
+            t.exitPrice = b.c;
+            t.preEarningsExit = true;
+            updated++;
+            break;
+          }
           if (lim && lim.cutoff != null) {
-            const vpClose = Engine.vancouverParts(b.t + 15 * 60_000);
             if (vpClose.dateKey > sigDateKey && vpClose.hour >= lim.cutoff) {
               t.outcome = "TIME_6AM";
               t.exitPrice = b.c;
@@ -3346,13 +3567,24 @@
       return `<span class="lineup-pill mono">#${idx + 1} <strong>${esc(m.sym)}</strong>${dirTag}</span>`;
     }).join("");
     const todayDk = Engine.vancouverParts(Date.now()).dateKey;
+    const todayMs = dkToUtcMs(todayDk);
+    const earnPills = items.map((m) => {
+      if (m.cat !== "stock" || state.earningsGuard === false) return "";
+      const ev = getStockEarningsEvents(m.sym).find((e) => {
+        const dMs = dkToUtcMs(e.startDk) - todayMs;
+        return Number(e.endDk) >= todayDk && dMs <= 7 * 86400_000;
+      });
+      if (!ev) return "";
+      const dTxt = String(ev.startDk).slice(4, 6) + "-" + String(ev.startDk).slice(6, 8);
+      return `<span class="earn-pill" title="${esc(ev.note || "Upcoming stock earnings guard")}">📅 ${esc(m.sym)} Earn ${esc(dTxt)}</span>`;
+    }).join("");
     const holBadge = isHolidayPauseDate(todayDk)
       ? `<span class="badge off" title="Paused Dec 24 – Jan 2; resumes Sun Jan 3 at 5:00 p.m. PT">🎄 Paused → Jan 3</span>`
       : "";
     const shadowTag = roster.shadowDiff
       ? `<span class="small muted" title="Rule #4 shadow tracking: ${esc(roster.shadowDiff.v33Sym)} same-dir crypto would swap to ${esc(roster.shadowDiff.r4Sym)}">· Shadow R4: ${esc(roster.shadowDiff.r4Sym)}</span>`
       : "";
-    el.innerHTML = `<span class="muted small">Tonight's Top-4:</span>${pills}${holBadge}${shadowTag}`;
+    el.innerHTML = `<span class="muted small">Tonight's Top-4:</span>${pills}${earnPills}${holBadge}${shadowTag}`;
   }
 
   function getActiveRosterKeys() {
@@ -4371,6 +4603,7 @@
   if ($("dailyShieldChk")) $("dailyShieldChk").checked = state.dailyShield !== false;
   if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
   if ($("holidayPauseChk")) $("holidayPauseChk").checked = state.holidayPause !== false;
+  if ($("earningsGuardChk")) $("earningsGuardChk").checked = state.earningsGuard !== false;
   if ($("rule4OppDirChk")) $("rule4OppDirChk").checked = Boolean(state.rule4OppDir);
   updateClock();
   setInterval(updateClock, 1000);

@@ -10,7 +10,7 @@
   <title>Asian FVG 2R — Breakout Trading Journal &amp; Audit</title>
   <link rel="preconnect" href="https://api.fontshare.com">
   <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=jet-brains-mono@400,500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261224_v34">
+  <link rel="stylesheet" href="styles.css?v=20261224_v35">
 </head>
 <body>
   <header class="top">
@@ -84,6 +84,7 @@
                   <label class="inline-lbl chk-inline" title="Always-on 44% Daily Slippage Shield (0.86 pool / 1.16x open holdback / 44% cap) + Floor Rule (Fixed $10 recovery <=$9,550, hard stop <=$9,450)"><input id="dailyShieldChk" type="checkbox" checked> Daily Shield</label>
                   <label class="inline-lbl chk-inline" title="Optional 0.65x safety cap on SILVER (2-yr gross DD is 2x Gold)"><input id="silverCautionChk" type="checkbox"> Silver 0.65x</label>
                   <label class="inline-lbl chk-inline" title="Auto-pause live entries during Dec 24 – Jan 2 holiday chop (logged in Archived Skips)"><input id="holidayPauseChk" type="checkbox" checked> Holiday Pause</label>
+                  <label class="inline-lbl chk-inline" title="Option A Pre-Drop Stock Earnings Shield: close open INTC 48h runner at 11:00 AM PT on earnings days + auto-skip T-1 evening for BMO/unconfirmed/estimated windows"><input id="earningsGuardChk" type="checkbox" checked> Earnings Shield</label>
                   <label class="inline-lbl chk-inline" title="Rule #4 (optional, OFF for v33 freeze): allow a 2nd crypto in #4 Wildcard only when opposite direction (1 LONG + 1 SHORT)"><input id="rule4OppDirChk" type="checkbox"> Rule #4 (1L+1S Crypto)</label>
                 </div>
                 <div class="settings-actions">
@@ -101,6 +102,7 @@
         <div id="boDrawdownGrid" class="bo-dd-grid"></div>
       </div>
 
+      <div id="earningsAlertBanner" class="banner earnings-banner" hidden></div>
       <div id="earlyWarnBanner" class="banner early-banner" hidden></div>
       <div id="fastExecBanner" class="banner fast-exec-banner" hidden></div>
 
@@ -709,11 +711,12 @@
     </div>
   </div>
 
-  <script src="engine.js?v=20261224_v34"></script>
-  <script src="data/backtest_results.js?v=20261224_v34"></script>
-  <script src="data/heater_radar.js?v=20261224_v34"></script>
-  <script src="data/breakout_account.js?v=20261224_v34" onerror="this.remove()"></script>
-  <script src="data/cloud_config.local.js?v=20261224_v34" onerror="this.remove()"></script>
-  <script src="app.js?v=20261224_v34"></script>
+  <script src="engine.js?v=20261224_v35"></script>
+  <script src="data/backtest_results.js?v=20261224_v35"></script>
+  <script src="data/heater_radar.js?v=20261224_v35"></script>
+  <script src="data/earnings_calendar.js?v=20261224_v35"></script>
+  <script src="data/breakout_account.js?v=20261224_v35" onerror="this.remove()"></script>
+  <script src="data/cloud_config.local.js?v=20261224_v35" onerror="this.remove()"></script>
+  <script src="app.js?v=20261224_v35"></script>
 </body>
 </html>

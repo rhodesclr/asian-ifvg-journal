@@ -34,6 +34,8 @@ showRosterTbl    = input.bool(true, "Show Top-4 Roster table (bottom-right)", gr
 use3Plus1Rule    = input.bool(true, "3+1 Rule: Max 1 Stock + 1 Crypto + 1 Metal + 1 Wildcard/night (incl. 2nd metal)", group=grpSess)
 allowWildcard    = input.bool(true, "Allow #4 Wildcard slot (uncheck if cushion < $150)", group=grpSess)
 holidayPause     = input.bool(true, "Holiday Pause (Dec 24 - Jan 2: suppress live alerts)", group=grpSess)
+enableEarningsGuard = input.bool(true, "Pre-Earnings Stock Guard (11am INTC exit + T-1 unconfirmed/BMO skip)", group=grpSess)
+extraEarningsInput  = input.string("", "Extra Earnings (SYM:YYYYMMDD:AMC|UNK)", group=grpSess)
 
 grpPool = "34-Market Clean Pool (Silver + Gold + 5 Backup Stocks + 25 Crypto)"
 sym1  = input.symbol("HIP3XYZ:SILVERUSDC.P",   "Core 1 (Silver)",    group=grpPool)
@@ -142,8 +144,83 @@ pickStop(int slType, int dir, float ent, float c1W, float p1700, float p1715, bo
         sl := (v1700 and not na(atr14) and atr14 > 0.0 and dir * (ent - c17) < 0.6 * atr14) ? (dir > 0 ? math.min(p1700, c1W) : math.max(p1700, c1W)) : c17
     sl
 
+// ----------------------- Pre-Earnings Guard Helpers -------------------------
+addDaysDk(int dk, int delta) =>
+    int res = 0
+    if dk >= 19000101
+        int y = int(math.floor(dk / 10000))
+        int m = int(math.floor((dk % 10000) / 100))
+        int d = dk % 100
+        int ts = timestamp(tzInput, y, m, d, 12, 0) + delta * 86400000
+        res := year(ts, tzInput) * 10000 + month(ts, tzInput) * 100 + dayofmonth(ts, tzInput)
+    res
+
+matchExtraEarn(string sName, int chkDk) =>
+    int found = 0 // 0=none, 1=UNK/BMO, 2=AMC
+    if extraEarningsInput != ""
+        array<string> parts = str.split(extraEarningsInput, ",")
+        for idx = 0 to parts.size() - 1
+            string tok = str.trim(parts.get(idx))
+            array<string> f = str.split(tok, ":")
+            if f.size() >= 2 and str.upper(str.trim(f.get(0))) == sName
+                int eDk = int(nz(str.tonumber(str.trim(f.get(1))), 0))
+                if eDk == chkDk
+                    string tm = f.size() >= 3 ? str.upper(str.trim(f.get(2))) : "UNK"
+                    found := tm == "AMC" ? 2 : 1
+    found
+
+earnWindowType(string sName, int chkDk) =>
+    // 0=none, 1=unconfirmed/BMO/estimated window (skip T-1 & exit D-1), 2=confirmed AMC
+    int t = 0
+    if sName == "TSLA" and chkDk == 20270127
+        t := 1
+    else if sName == "INTC" and chkDk == 20270128
+        t := 1
+    else if sName == "GOOGL" and chkDk == 20270203
+        t := 1
+    else if sName == "NBIS" and chkDk == 20270211
+        t := 1
+    else if sName == "NVDA" and chkDk >= 20270224 and chkDk <= 20270226
+        t := 1
+    else if sName == "CRWV" and chkDk >= 20270225 and chkDk <= 20270304
+        t := 1
+    else if sName == "MU" and chkDk >= 20270317 and chkDk <= 20270324
+        t := 1
+    else
+        t := matchExtraEarn(sName, chkDk)
+    t
+
+stockEarnState(string sName, int nightDk) =>
+    // Returns: -1=PRE-EARNINGS SKIP (T-1 unconfirmed/BMO/window), 2=POST-EARNINGS CAUTION (T0), 3=AMC TOMORROW, 0=normal
+    int st = 0
+    if enableEarningsGuard and not na(nightDk)
+        int nextDk = addDaysDk(nightDk, 1)
+        int nxType = earnWindowType(sName, nextDk)
+        if nxType == 1
+            st := -1
+        else if nxType == 2
+            st := 3
+        else if earnWindowType(sName, nightDk) > 0
+            st := 2
+    st
+
+isIntcEarn11amCut(int sigDk, int closeDk) =>
+    bool doCut = false
+    if enableEarningsGuard and not na(sigDk) and sigDk >= 19000101
+        int d1 = addDaysDk(sigDk, 1)
+        int d2 = addDaysDk(sigDk, 2)
+        int t1 = earnWindowType("INTC", d1)
+        int t2 = earnWindowType("INTC", d2)
+        if t1 > 0 and closeDk >= d1
+            doCut := true
+        else if t2 > 0
+            int cutDk = t2 == 2 ? d2 : d1
+            if closeDk >= cutDk
+                doCut := true
+    doCut
+
 // Combined closed + live Early Warning simulator (1 security call per market; zero dynamic seed/trade arrays)
-simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch, float minSlAtr, bool useCut, int cutHr) =>
+simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch, float minSlAtr, bool useCut, int cutHr, bool isIntcSym) =>
     float sideFee = isCrypto ? 0.0004 : 0.0002
     float atr14 = ta.atr(14)
     float e15   = ta.ema(close, 50)
@@ -265,7 +342,7 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
             float lRisk = math.abs(liveEnt - liveSl)
             bool lHitS = liveDir > 0 ? low <= liveSl : high >= liveSl
             bool lHitT = liveDir > 0 ? high >= liveTp : low <= liveTp
-            bool lHitCut = useCut and ((cDKey > liveDate and cHr >= cutHr) or (time_close - liveTime >= 86400000))
+            bool lHitCut = (useCut and ((cDKey > liveDate and cHr >= cutHr) or (time_close - liveTime >= 86400000))) or (isIntcSym and isIntcEarn11amCut(liveDate, cDKey) and cHr >= 11)
             bool lHit48h = time_close - liveTime >= 172800000
             if lHitS or lHitT or lHitCut or lHit48h
                 liveOpen := false
@@ -488,40 +565,40 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
     MktSnap.new(l10R, l5R, long10R, short10R, signedStrk, nCl, liveOpen ? 1 : 0, preSigOpen, outTs, outType, outDir, outEnt, outSl, outTp, outTpR, outGapA, outGrCode)
 
 // ----------------------- Fetch All 34 Clean Markets (lookahead_off) ---------
-MktSnap m1  = request.security(sym1,  secTf, simMarket(false, true,  1, 0.00, true,  1.2, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m2  = request.security(sym2,  secTf, simMarket(false, false, 3, 0.00, true,  0.0, false, 11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m3  = request.security(sym3,  secTf, simMarket(false, false, 4, 0.05, false, 0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m4  = request.security(sym4,  secTf, simMarket(false, false, 4, 0.05, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m5  = request.security(sym5,  secTf, simMarket(false, false, 4, 0.05, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m6  = request.security(sym6,  secTf, simMarket(false, false, 4, 0.05, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m7  = request.security(sym7,  secTf, simMarket(false, false, 4, 0.05, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m8  = request.security(sym8,  secTf, simMarket(false, false, 4, 0.05, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m9  = request.security(sym9,  secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m10 = request.security(sym10, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m11 = request.security(sym11, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m12 = request.security(sym12, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m13 = request.security(sym13, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m14 = request.security(sym14, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m15 = request.security(sym15, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m16 = request.security(sym16, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m17 = request.security(sym17, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m18 = request.security(sym18, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m19 = request.security(sym19, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m20 = request.security(sym20, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m21 = request.security(sym21, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m22 = request.security(sym22, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m23 = request.security(sym23, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m24 = request.security(sym24, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m25 = request.security(sym25, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m26 = request.security(sym26, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m27 = request.security(sym27, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m28 = request.security(sym28, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m29 = request.security(sym29, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m30 = request.security(sym30, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m31 = request.security(sym31, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m32 = request.security(sym32, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m33 = request.security(sym33, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
-MktSnap m34 = request.security(sym34, secTf, simMarket(false, true,  2, 0.00, true,  1.2, false, 11), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m1  = request.security(sym1,  secTf, simMarket(false, true,  1, 0.00, true,  1.2, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m2  = request.security(sym2,  secTf, simMarket(false, false, 3, 0.00, true,  0.0, false, 11, true), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m3  = request.security(sym3,  secTf, simMarket(false, false, 4, 0.05, false, 0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m4  = request.security(sym4,  secTf, simMarket(false, false, 4, 0.05, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m5  = request.security(sym5,  secTf, simMarket(false, false, 4, 0.05, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m6  = request.security(sym6,  secTf, simMarket(false, false, 4, 0.05, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m7  = request.security(sym7,  secTf, simMarket(false, false, 4, 0.05, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m8  = request.security(sym8,  secTf, simMarket(false, false, 4, 0.05, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m9  = request.security(sym9,  secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m10 = request.security(sym10, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m11 = request.security(sym11, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m12 = request.security(sym12, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m13 = request.security(sym13, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m14 = request.security(sym14, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m15 = request.security(sym15, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m16 = request.security(sym16, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m17 = request.security(sym17, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m18 = request.security(sym18, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m19 = request.security(sym19, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m20 = request.security(sym20, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m21 = request.security(sym21, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m22 = request.security(sym22, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m23 = request.security(sym23, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m24 = request.security(sym24, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m25 = request.security(sym25, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m26 = request.security(sym26, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m27 = request.security(sym27, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m28 = request.security(sym28, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m29 = request.security(sym29, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m30 = request.security(sym30, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m31 = request.security(sym31, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m32 = request.security(sym32, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m33 = request.security(sym33, secTf, simMarket(true,  false, 4, 0.00, true,  0.0, true,  11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+MktSnap m34 = request.security(sym34, secTf, simMarket(false, true,  2, 0.00, true,  1.2, false, 11, false), lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
 
 // ----------------------------- Pack & Rank 34 -------------------------------
 array<string>  mNames  = array.from("SILVER", "INTC", "CRWV", "NBIS", "GOOGL", "MU", "TSLA", "NVDA", "ETH", "BTC", "SOL", "XRP", "BNB", "ADA", "AVAX", "LINK", "SUI", "LTC", "DOT", "NEAR", "APT", "ARB", "OP", "AAVE", "UNI", "TRX", "HYPE", "BCH", "XLM", "ATOM", "INJ", "RENDER", "TAO", "GOLD")
@@ -677,7 +754,8 @@ if barstate.isconfirmed
                 int cat = mCat.get(i)
                 int cUsed = nightCatCnt.get(cat)
                 bool sameSymOpen = activeTrade.get(i)
-                if sameSymOpen
+                int eSt = cat == 1 ? stockEarnState(mNames.get(i), nightDKey) : 0
+                if sameSymOpen or eSt == -1
                     nightDecision.set(i, -1)
                 else if not use3Plus1Rule
                     nightCatCnt.set(cat, cUsed + 1)
@@ -726,8 +804,9 @@ if barstate.isrealtime
         if not isHol and ev == 1 and isActive.get(i) and not activeTrade.get(i) and not na(mt) and mt > lastEarlyTs.get(i) and (timenow - mt) <= 1200000
             lastEarlyTs.set(i, mt)
             int wCat = mCat.get(i)
+            int eStW = wCat == 1 ? stockEarnState(mNames.get(i), nightDKey) : 0
             int wUsed = rtCatPend.get(wCat)
-            bool wAllowed = not use3Plus1Rule or (rtTakenPend < 4 and (wUsed == 0 or (allowWildcard and not rtWildPend)))
+            bool wAllowed = eStW != -1 and (not use3Plus1Rule or (rtTakenPend < 4 and (wUsed == 0 or (allowWildcard and not rtWildPend))))
             if wAllowed
                 if use3Plus1Rule
                     if wUsed >= 1
@@ -735,11 +814,12 @@ if barstate.isrealtime
                     rtCatPend.set(wCat, wUsed + 1)
                     rtTakenPend += 1
                 string wSlotTag = (use3Plus1Rule and wUsed >= 1) ? " [WILDCARD #4]" : ""
+                string wEarnTag = eStW == 2 ? " [POST-EARNINGS CAUTION]" : (eStW == 3 ? " [PRE-EARN 11AM EXIT]" : "")
                 int rk = rosterRank.get(i)
                 string dirStr = s.evDir > 0 ? "LONG" : "SHORT"
                 float  hVal   = mCrypto.get(i) ? cDomR.get(i) : nz(s.l10R, 0)
                 string hTag   = (hVal >= 0 ? "+" : "") + str.tostring(hVal, "#.#") + "R"
-                string gTag   = gradeTag(nz(s.evAgree, 2), mCrypto.get(i), mNames.get(i) == "INTC") + wSlotTag
+                string gTag   = gradeTag(nz(s.evAgree, 2), mCrypto.get(i), mNames.get(i) == "INTC") + wSlotTag + wEarnTag
                 string eMsg   = str.format(
                      "EARLY WARNING (UNCONFIRMED) Top-{0} {1} {2} {8} (Heater {3})\nWait for 15m close · Est. Entry {4}  Stop {5}  Target {6} ({7}R)",
                      str.tostring(rk), dirStr, mNames.get(i), hTag,
@@ -753,12 +833,14 @@ if barstate.isrealtime
             int nDec = nightDecision.get(i)
             if not isHol and isActive.get(i) and not activeTrade.get(i) and (not use3Plus1Rule or nDec >= 0) and (timenow - mt) <= 2700000
                 activeTrade.set(i, true)
+                int eStC = mCat.get(i) == 1 ? stockEarnState(mNames.get(i), nightDKey) : 0
                 string cSlotTag = (use3Plus1Rule and nDec == 2) ? " [WILDCARD #4]" : ""
+                string cEarnTag = eStC == 2 ? " [POST-EARNINGS CAUTION]" : (eStC == 3 ? " [PRE-EARN 11AM EXIT]" : "")
                 int rk = rosterRank.get(i)
                 string dirStr = s.evDir > 0 ? "LONG" : "SHORT"
                 float  hVal   = mCrypto.get(i) ? cDomR.get(i) : nz(s.l10R, 0)
                 string hTag   = (hVal >= 0 ? "+" : "") + str.tostring(hVal, "#.#") + "R"
-                string gTag   = gradeTag(nz(s.evAgree, 2), mCrypto.get(i), mNames.get(i) == "INTC") + cSlotTag
+                string gTag   = gradeTag(nz(s.evAgree, 2), mCrypto.get(i), mNames.get(i) == "INTC") + cSlotTag + cEarnTag
                 string cMsg   = str.format(
                      "CONFIRMED Top-{0} {1} {2} {9} (Roster #{0} · Heater {3})\nEntry {4}  Stop {5}  Target {6} ({7}R)\nGap {8} ATR - enter now on next candle open",
                      str.tostring(rk), dirStr, mNames.get(i), hTag,
@@ -827,8 +909,9 @@ if barstate.islast and showRosterTbl
         bool cool = isCooling.get(idx)
         bool cold = isCold.get(idx)
         bool isCr = mCrypto.get(idx)
-        string stLbl = act ? ("ACTIVE #" + str.tostring(rosterRank.get(idx))) : (cold ? "ICE COLD" : (cool ? "COOLING" : (heat ? "HEATER BENCH" : "ON DECK")))
-        color  stCol = act ? (heat ? color.lime : color.aqua) : (cold ? color.red : (cool ? color.orange : (heat ? color.green : color.silver)))
+        int  eStR = mCat.get(idx) == 1 ? stockEarnState(mNames.get(idx), nightDKey) : 0
+        string stLbl = eStR == -1 ? "EARN SKIP" : (act ? ("ACTIVE #" + str.tostring(rosterRank.get(idx))) : (cold ? "ICE COLD" : (cool ? "COOLING" : (heat ? "HEATER BENCH" : "ON DECK"))))
+        color  stCol = eStR == -1 ? color.orange : (act ? (heat ? color.lime : color.aqua) : (cold ? color.red : (cool ? color.orange : (heat ? color.green : color.silver))))
         string dirBadge = isCr and cDomDir.get(idx) != 0 ? (cDomDir.get(idx) > 0 ? " (L)" : " (S)") : ""
         float  scVal = isCr ? cDomR.get(idx) : (na(s) ? 0.0 : nz(s.l10R, 0))
         float  l5Val = na(s) ? 0.0 : nz(s.l5R, 0)
