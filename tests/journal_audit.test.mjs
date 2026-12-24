@@ -239,7 +239,27 @@ test("Journal separates PAPER trades from Breakout balance, cures $36.55 bug, me
     ],
   };
 
-  const { elements, getState } = loadAppWithPreState(pollutedState);
+  const turboEval7Snap = {
+    syncedAt: "2026-12-23T22:18:27Z",
+    plan: "turbo1",
+    startAcct: 10000.00,
+    liveBalance: 9709.52,
+    dailyFloor: 9470.72,
+    staticFloor: 9700.00,
+    profitTarget: 10900.00,
+    openPositions: [],
+    trades: [
+      { id: "XTUCK6J", market: "INTC",   direction: "SHORT", timePt: "2026-12-22 18:00", dateKey: 20261222, closedTs: Date.parse("2026-12-23T20:05:00Z"), entry: 56.402,  stop: 57.234, target: 54.683, qty: 22.00, actualNetDollars: -19.14, actualFeeDollars: 0.77 },
+      { id: "XT4EQRH", market: "SILVER", direction: "SHORT", timePt: "2026-12-22 19:49", dateKey: 20261222, closedTs: Date.parse("2026-12-23T17:00:00Z"), entry: 41.280,  stop: 41.590, target: 40.517, qty: 45.9,  actualNetDollars: -15.44, actualFeeDollars: 1.07 },
+      { id: "XTCVGVI", market: "NBIS",   direction: "SHORT", timePt: "2026-12-22 18:01", dateKey: 20261222, closedTs: Date.parse("2026-12-23T14:49:00Z"), entry: 93.20,   stop: 94.45,  target: 89.99,  qty: 14.99, actualNetDollars: -19.53, actualFeeDollars: 0.79 },
+      { id: "XTKD52J", market: "SILVER", direction: "SHORT", timePt: "2026-12-21 18:49", dateKey: 20261221, closedTs: Date.parse("2026-12-22T04:07:00Z"), entry: 42.131,  stop: 42.300, target: 41.711, qty: 68.9,  actualNetDollars: 27.71,  actualFeeDollars: 1.15 },
+      { id: "XTNT7WO", market: "CRWV",   direction: "LONG",  timePt: "2026-12-20 19:31", dateKey: 20261220, closedTs: Date.parse("2026-12-21T03:12:00Z"), entry: 56.281,  stop: 55.862, target: 57.106, qty: 17.18, actualNetDollars: 13.78,  actualFeeDollars: 0.38 },
+      { id: "XT5RF6Q", market: "SILVER", direction: "LONG",  timePt: "2026-12-20 17:47", dateKey: 20261220, closedTs: Date.parse("2026-12-21T01:42:00Z"), entry: 43.4703, stop: 43.1849, qty: 78.0,  actualNetDollars: -23.62, actualFeeDollars: 1.35 },
+      { id: "XTW44OS", market: "GOLD",   direction: "LONG",  timePt: "2026-12-18 02:16", dateKey: 20261218, closedTs: Date.parse("2026-12-18T10:16:00Z"), entry: 3678.2,  actualNetDollars: -37.22, actualFeeDollars: 1.54 },
+    ],
+  };
+
+  const { elements, getState } = loadAppWithPreState(pollutedState, turboEval7Snap);
   const st = getState();
 
   // 1) Zero $36.55 anywhere in state
@@ -829,4 +849,97 @@ test("v29 enforces Category 3+1 roster (1 Metal + 1 Stock + 1 Crypto + #4 Any He
   const sMap = sameGoldApp.ctx.__evaluateNightly3Plus1ForTest(20270105);
   assert.equal(sMap.get("next_gold").allowed, false);
   assert.equal(sMap.get("next_gold").badge, "OPEN RUNNER");
+});
+
+test("v30 swaps journal to fresh 2027 $10k 1-Step Classic, blocks stale cloud resurrection, and auto-resumes Jan 3, 2027", () => {
+  const bustedPreState = {
+    mode: "LIVE",
+    boPlan: "turbo1",
+    acctSize: 10000,
+    riskPct: 0.75,
+    feePct: 0.02,
+    accountEpoch: 0,
+    boBalanceOffset: -290.48,
+    lastBreakoutAccountSync: "2026-12-23T22:18:27Z",
+    trades: [
+      { id: "bo_live_XTCVGVI", auto: false, decision: "ENTERED", mode: "LIVE", market: "NBIS", direction: "SHORT", timePt: "2026-12-22 18:01", dateKey: 20261222, entry: 93.2, fill: 93.2, stop: 94.45, target: 89.99, outcome: "LOSS", actualNetDollars: -19.53, actualFeeDollars: 0.79 },
+      { id: "bo_live_XTUCK6J", auto: false, decision: "ENTERED", mode: "LIVE", market: "INTC", direction: "SHORT", timePt: "2026-12-22 18:00", dateKey: 20261222, entry: 56.402, fill: 56.402, stop: 57.234, target: 54.683, outcome: "LOSS", actualNetDollars: -19.14, actualFeeDollars: 0.77 },
+    ],
+  };
+
+  // Load with real disk data/breakout_account.js (accountEpoch: 20270101, $10k 1-Step Classic)
+  const fresh = loadAppWithPreState(bustedPreState);
+  const st = fresh.getState();
+
+  // 1) Epoch migration cleanly wipes busted Turbo Eval 7 trades and initializes $10k 1-Step Classic
+  assert.equal(st.accountEpoch, 20270101);
+  assert.equal(st.freshStartDateKey, 20270103);
+  assert.equal(st.mode, "LIVE");
+  assert.equal(st.boPlan, "classic1");
+  assert.equal(st.acctSize, 10000);
+  assert.equal(st.riskPct, 0.75);
+  assert.equal(st.holidayPause, true);
+  assert.equal(st.trades.some((t) => t.decision !== "SKIPPED"), false);
+
+  const guardHtml = fresh.elements.get("boDrawdownGrid").innerHTML;
+  assert.match(guardHtml, /Live Balance \(1-Step Classic\)/);
+  assert.match(guardHtml, /\$10,000\.00/);
+  assert.match(guardHtml, /Target \(\$11,000\): <strong>\$1000\.00 left<\/strong>/);
+  assert.match(guardHtml, /\$300\.00 left/);
+  assert.match(guardHtml, /Floor: \$9700\.00/);
+  assert.match(guardHtml, /\$600\.00 left/);
+  assert.match(guardHtml, /Permanent floor: \$9400\.00/);
+  assert.match(guardHtml, /data-copy="67\.50"/);
+  assert.match(guardHtml, /max \$75\.00/);
+  assert.match(guardHtml, /3\+1 Wildcard READY/);
+
+  const todayHtml = fresh.elements.get("tradeLogBody").innerHTML;
+  const histHtml = fresh.elements.get("historyLogBody").innerHTML;
+  assert.equal(/data-act="del"/.test(todayHtml), false);
+  assert.equal(/data-act="del"/.test(histHtml), false);
+  assert.match(todayHtml, /Holiday Pause Active \(Dec 24 – Jan 2\)/);
+  assert.match(todayHtml, /Sun Jan 3, 2027 at 5:00 p\.m\. PT/);
+
+  // 2) Stale pre-epoch Supabase remote payload cannot resurrect busted trades even with newer wall-clock updatedAt
+  const mergedStale = fresh.ctx.__mergeRemoteStateForTest({
+    accountEpoch: 0,
+    updatedAt: Date.now() + 999999,
+    boPlan: "turbo1",
+    trades: bustedPreState.trades,
+  });
+  assert.equal(mergedStale, false);
+  assert.equal(fresh.getState().trades.some((t) => t.id === "bo_live_XTCVGVI"), false);
+
+  // 3) Changing Start $ to $25,000 immediately clears snapshot floor overrides and recalculates $1,500 static room & $23,500 floor
+  const acctEl = fresh.elements.get("acctSize");
+  acctEl.value = "25000";
+  acctEl.dispatch("input");
+  const g25 = fresh.elements.get("boDrawdownGrid").innerHTML;
+  assert.match(g25, /\$25,000\.00/);
+  assert.match(g25, /\$1500\.00 left/);
+  assert.match(g25, /Permanent floor: \$23500\.00/);
+  assert.match(g25, /\$750\.00 left/);
+
+  // 4) Manual Fresh Account button preserves chosen $25k Classic, clears any trades, and advances epoch
+  fresh.getState().trades.push({ id: "manual_test_1", auto: false, decision: "ENTERED", mode: "LIVE", market: "GOLD", direction: "LONG", timePt: "2027-01-03 18:15", dateKey: 20270103, entry: 4000, fill: 4000, stop: 3980, target: 4040, outcome: "LOSS", actualNetDollars: -50 });
+  fresh.elements.get("freshAccountBtn").dispatch("click");
+  const afterReset = fresh.getState();
+  assert.equal(afterReset.trades.some((t) => t.id === "manual_test_1"), false);
+  assert.ok(afterReset.accountEpoch > 20270101);
+  assert.equal(afterReset.acctSize, 25000);
+
+  // 5) Automatic Jan 3, 2027 wakeup with Holiday Pause still checked (no manual click needed)
+  const wakeApp = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: true, accountEpoch: 20270101, freshStartDateKey: 20270103,
+    trades: [
+      { id: "hol_jan02", auto: true, decision: "PENDING", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: "2027-01-02 18:15", dateKey: 20270102, entry: 42, fill: 42, stop: 41, target: 44, tpR: 2, emaAgree: 3, outcome: "OPEN" },
+      { id: "live_jan03", auto: true, decision: "PENDING", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: "2027-01-03 18:15", dateKey: 20270103, entry: 42, fill: 42, stop: 41, target: 44, tpR: 2, emaAgree: 3, outcome: "OPEN" },
+    ],
+  });
+  const mJan02 = wakeApp.ctx.__evaluateNightly3Plus1ForTest(20270102);
+  const mJan03 = wakeApp.ctx.__evaluateNightly3Plus1ForTest(20270103);
+  assert.equal(mJan02.get("hol_jan02").allowed, false);
+  assert.equal(mJan02.get("hol_jan02").badge, "HOLIDAY PAUSE");
+  assert.equal(mJan03.get("live_jan03").allowed, true);
+  assert.equal(mJan03.get("live_jan03").badge, "1 METAL");
 });

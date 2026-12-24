@@ -31,14 +31,14 @@ maxSlots         = input.int(4, "Max active markets", minval=1, maxval=10, group
 coreBonusR       = input.float(1.5, "Core incumbent tie-breaker (R)", minval=0.0, step=0.25, group=grpSess)
 stockMinHeaterR  = input.float(4.0, "Stock backup promotion threshold (Last-10 R)", minval=0.0, step=0.5, group=grpSess)
 showRosterTbl    = input.bool(true, "Show Top-4 Roster table (bottom-right)", group=grpSess)
-use3Plus1Rule    = input.bool(true, "3+1 Rule: Max 1 Stock + 1 Crypto + 1 Metal + 1 Wildcard/night (never 2 metals)", group=grpSess)
+use3Plus1Rule    = input.bool(true, "3+1 Rule: Max 1 Stock + 1 Crypto + 1 Metal + 1 Wildcard/night (incl. 2nd metal)", group=grpSess)
 allowWildcard    = input.bool(true, "Allow #4 Wildcard slot (uncheck if cushion < $150)", group=grpSess)
 holidayPause     = input.bool(true, "Holiday Pause (Dec 24 - Jan 2: suppress live alerts)", group=grpSess)
 
 grpPool = "34-Market Clean Pool (Silver + Gold + 5 Backup Stocks + 25 Crypto)"
 sym1  = input.symbol("HIP3XYZ:SILVERUSDC.P",   "Core 1 (Silver)",    group=grpPool)
 sym2  = input.symbol("HIP3XYZ:INTCUSDC.P",     "Core 2 (Intel)",     group=grpPool)
-sym3  = input.symbol("HIP3XYZ:CRWVUSDC.P",     "Core 3 (CoreWeave)", group=grpPool)
+sym3  = input.symbol("HIP3XYZ:CRWVUSDC.P",     "Stock 0 (CoreWeave)", group=grpPool)
 sym4  = input.symbol("HIP3XYZ:NBISUSDC.P",     "Stock 1 (Nebius)",   group=grpPool)
 sym5  = input.symbol("HIP3XYZ:GOOGLUSDC.P",    "Stock 2 (Google)",   group=grpPool)
 sym6  = input.symbol("HIP3XYZ:MUUSDC.P",       "Stock 3 (Micron)",   group=grpPool)

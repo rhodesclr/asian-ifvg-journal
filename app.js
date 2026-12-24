@@ -106,11 +106,13 @@
       }
     } catch (_) {}
     return {
-      mode: "PAPER",
+      mode: "LIVE",
       boPlan: "classic1",
       boBalanceOffset: 0,
       importedTradeIds: [],
-      acctSize: 2500,
+      accountEpoch: 0,
+      freshStartDateKey: 20270103,
+      acctSize: 10000,
       riskPct: 0.75,
       feePct: 0.02,
       useGradedRisk: true,
@@ -1068,15 +1070,18 @@
     let added = 0;
     let updated = 0;
     const lim = MARKET_LIMITS[marketKey];
+    const activeStartDk = Math.max(AUTO_ACTIVE_START_DATEKEY, Number(state.freshStartDateKey || 0));
     for (const s of signals) {
       if (s.t < cutoffMs) continue;
       const autoId = `auto_${marketKey}_${s.dateKey}`;
       const existing = state.trades.find((x) => x.id === autoId);
       if (!existing) {
+        const isHol = isHolidayPauseDate(s.dateKey);
+        const isPreStart = Number(s.dateKey) < activeStartDk;
         state.trades.push({
           id: autoId,
           auto: true,
-          decision: Number(s.dateKey) < AUTO_ACTIVE_START_DATEKEY ? "SKIPPED" : "PENDING",
+          decision: (isPreStart || isHol) ? "SKIPPED" : "PENDING",
           mode: state.mode,
           market: marketKey,
           direction: s.direction,
@@ -1096,7 +1101,7 @@
           riskPct: state.riskPct,
           feePct: state.feePct,
           rules: { first: true, market: true, wick: true, noBe: true },
-          notes: "",
+          notes: isHol ? "Holiday Pause (Dec 24 - Jan 2) — archived for paper tracking" : (isPreStart ? "Pre-2027 fresh-journal archive" : ""),
         });
         added++;
       } else {
@@ -1485,6 +1490,7 @@
   window.__evaluateNightly3Plus1ForTest = evaluateNightly3Plus1;
   window.__getMarketFeeProfileForTest = getMarketFeeProfile;
   window.__getTradeTimestampMsForTest = getTradeTimestampMs;
+  window.__mergeRemoteStateForTest = mergeRemoteState;
 
   let syncBusy = false;
   async function autoSyncLive() {
@@ -1635,6 +1641,32 @@
   });
   $("restoreBoBtn")?.addEventListener("click", () => {
     applyBreakoutLiveSnapshot(true);
+    renderAll();
+  });
+  $("freshAccountBtn")?.addEventListener("click", () => {
+    const ok = typeof window.confirm === "function"
+      ? window.confirm("Start a Fresh Breakout Account? This clears old trade rows and resets balance/drawdown to your selected Plan & Start $.")
+      : true;
+    if (!ok) return;
+    const inpAcct = Number($("acctSize")?.value);
+    if (Number.isFinite(inpAcct) && inpAcct >= 100) state.acctSize = inpAcct;
+    if ($("boPlan")?.value && BREAKOUT_PLANS[$("boPlan").value]) state.boPlan = $("boPlan").value;
+    state.mode = "LIVE";
+    state.boBalanceOffset = 0;
+    delete state.boDailyFloorOverride;
+    delete state.boStaticFloorOverride;
+    delete state.boTargetOverride;
+    delete state.boFloorWindowStart;
+    state.importedTradeIds = [];
+    state.trades = [];
+    state.accountEpoch = Date.now();
+    const nowDk = Engine.vancouverParts(Date.now()).dateKey;
+    state.freshStartDateKey = isHolidayPauseDate(nowDk) ? 20270103 : nowDk;
+    seedFromEmbeddedAudit();
+    if ($("boPlan")) $("boPlan").value = state.boPlan;
+    if ($("acctSize")) $("acctSize").value = state.acctSize;
+    syncModeUI();
+    saveState();
     renderAll();
   });
 
@@ -2090,7 +2122,10 @@
       })
       .join("");
     };
-    const emptyTodayMsg = `No valid alerts have fired yet tonight (${esc(todayIso)} · watching <strong>${esc(getActiveRosterKeys().join(", "))}</strong>). Your synced trades are in <button type="button" class="btn sm" data-goto-tab="history" style="margin:0 4px">Past Trades (${historyRows.length})</button> and <button type="button" class="btn sm" data-goto-tab="calendar">P&amp;L Calendar</button>.`;
+    const todayDkNum = Number(todayIso.replace(/-/g, ""));
+    const emptyTodayMsg = isHolidayPauseDate(todayDkNum)
+      ? `🎄 <strong>Holiday Pause Active (Dec 24 – Jan 2)</strong> · Fresh <strong>$${Number(state.acctSize || 10000).toLocaleString()} ${esc(boStatus.plan.name)}</strong> ready. Live entries &amp; TradingView alerts resume automatically on <strong>Sun Jan 3, 2027 at 5:00 p.m. PT</strong> (watching <strong>${esc(getActiveRosterKeys().join(", "))}</strong>). Any holiday setups go to <button type="button" class="btn sm" data-goto-tab="skipped" style="margin:0 4px">Archived Skips (${skippedRows.length})</button>.`
+      : `No valid alerts have fired yet tonight (${esc(todayIso)} · watching <strong>${esc(getActiveRosterKeys().join(", "))}</strong>). Your synced trades are in <button type="button" class="btn sm" data-goto-tab="history" style="margin:0 4px">Past Trades (${historyRows.length})</button> and <button type="button" class="btn sm" data-goto-tab="calendar">P&amp;L Calendar</button>.`;
     renderFastExecBanner(todayRows, boStatus, getRowSlot);
     $("tradeLogBody").innerHTML = renderRowsHtml(todayRows, emptyTodayMsg);
     if ($("historyLogBody")) {
@@ -3468,6 +3503,10 @@
 
   $("boPlan")?.addEventListener("change", () => {
     state.boPlan = $("boPlan").value;
+    delete state.boStaticFloorOverride;
+    delete state.boDailyFloorOverride;
+    delete state.boTargetOverride;
+    delete state.boFloorWindowStart;
     saveState();
     renderAll();
   });
@@ -3486,7 +3525,20 @@
     renderAll();
   });
 
-  $("acctSize").addEventListener("input", () => { updateSizeCalc(); renderBreakoutGuard(); renderTradeTable(); });
+  $("acctSize").addEventListener("input", () => {
+    const v = Number($("acctSize").value);
+    if (Number.isFinite(v) && v >= 100) {
+      state.acctSize = v;
+      delete state.boStaticFloorOverride;
+      delete state.boDailyFloorOverride;
+      delete state.boTargetOverride;
+      delete state.boFloorWindowStart;
+      saveState();
+    }
+    updateSizeCalc();
+    renderBreakoutGuard();
+    renderTradeTable();
+  });
   $("riskPct").addEventListener("input", () => { updateSizeCalc(); renderBreakoutGuard(); renderTradeTable(); });
   $("feePct").addEventListener("input", () => { updateSizeCalc(); renderBreakoutGuard(); renderTradeTable(); });
 
@@ -3523,6 +3575,23 @@
   function applyBreakoutLiveSnapshot(forceRestore = false) {
     const snap = window.BREAKOUT_LIVE_ACCOUNT;
     if (!snap || !snap.syncedAt) return;
+    const snapEpoch = Number(snap.accountEpoch || 0);
+    if (snapEpoch > 0 && Number(state.accountEpoch || 0) < snapEpoch) {
+      state.accountEpoch = snapEpoch;
+      state.freshStartDateKey = Math.max(Number(state.freshStartDateKey || 0), 20270103);
+      state.mode = "LIVE";
+      state.boPlan = (snap.plan && BREAKOUT_PLANS[snap.plan]) ? snap.plan : "classic1";
+      state.acctSize = (snap.startAcct && Number(snap.startAcct) > 0) ? Number(snap.startAcct) : 10000;
+      state.boBalanceOffset = 0;
+      delete state.boDailyFloorOverride;
+      delete state.boStaticFloorOverride;
+      delete state.boTargetOverride;
+      delete state.boFloorWindowStart;
+      state.importedTradeIds = [];
+      state.trades = [];
+      state.lastBreakoutAccountSync = "";
+      state.updatedAt = Math.max(Date.now(), Date.parse(snap.syncedAt) || 0);
+    }
     if (!forceRestore && snap.syncedAt === state.lastBreakoutAccountSync) return;
     if (snap.plan && BREAKOUT_PLANS[snap.plan]) state.boPlan = snap.plan;
     if (snap.startAcct && Number(snap.startAcct) > 0) state.acctSize = Number(snap.startAcct);
@@ -3821,9 +3890,23 @@
 
   function mergeRemoteState(remoteState) {
     if (!remoteState || !Array.isArray(remoteState.trades)) return false;
+    const rEpoch = Number(remoteState.accountEpoch || 0);
+    const lEpoch = Number(state.accountEpoch || 0);
+    if (rEpoch < lEpoch) return false;
+    let changed = false;
+    if (rEpoch > lEpoch) {
+      state.accountEpoch = rEpoch;
+      state.freshStartDateKey = Number(remoteState.freshStartDateKey || 0);
+      state.importedTradeIds = Array.isArray(remoteState.importedTradeIds) ? [...remoteState.importedTradeIds] : [];
+      state.trades = [];
+      delete state.boDailyFloorOverride;
+      delete state.boStaticFloorOverride;
+      delete state.boTargetOverride;
+      delete state.boFloorWindowStart;
+      changed = true;
+    }
     const byId = new Map(state.trades.map((t) => [t.id, t]));
     const scoreTrade = (t) => (t.decision === "ENTERED" ? 100 : t.decision === "SKIPPED" ? 20 : 1) + (t.actualNetDollars != null ? 50 : 0) + (t.userEditedPrices ? 15 : 0) + (t.userCustomQty ? 15 : 0) + (t.userCustomRisk ? 10 : 0);
-    let changed = false;
     for (const rt of remoteState.trades) {
       if (!rt?.id) continue;
       const lt = byId.get(rt.id);
@@ -3842,7 +3925,7 @@
     const rUpd = Number(remoteState.updatedAt || 0);
     const lUpd = Number(state.updatedAt || 0);
     if (rUpd > lUpd || (!lUpd && rUpd > 0)) {
-      for (const k of ["mode", "boPlan", "boBalanceOffset", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "silverCaution65", "holidayPause", "soundChime"]) {
+      for (const k of ["mode", "boPlan", "boBalanceOffset", "accountEpoch", "freshStartDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "silverCaution65", "holidayPause", "soundChime"]) {
         if (remoteState[k] !== undefined && state[k] !== remoteState[k]) {
           state[k] = remoteState[k];
           changed = true;
@@ -3852,7 +3935,9 @@
     }
     if (changed) {
       state.trades = [...byId.values()].sort((a, b) => String(b.timePt || "").localeCompare(String(a.timePt || "")));
-      applyBreakoutLiveSnapshot(true);
+      if (Number(window.BREAKOUT_LIVE_ACCOUNT?.accountEpoch || 0) >= Number(state.accountEpoch || 0)) {
+        applyBreakoutLiveSnapshot(true);
+      }
       reconcileBreakoutAutoDuplicates();
       saveState(false);
       syncModeUI();
@@ -3908,8 +3993,9 @@
         return true;
       }
       cloudHasRemote = true;
-      const merged = mergeRemoteState(rows[0].state_json);
-      if (Number(state.updatedAt || 0) > Number(rows[0].state_json.updatedAt || 0)) {
+      const rJson = rows[0].state_json;
+      const merged = mergeRemoteState(rJson);
+      if (Number(state.accountEpoch || 0) > Number(rJson.accountEpoch || 0) || Number(state.updatedAt || 0) > Number(rJson.updatedAt || 0)) {
         await pushCloudState();
       }
       updateCloudUi(`Synced ✓ (${Engine.vancouverParts(Date.now()).label} PT)${merged ? " · Updated from cloud" : ""}`);
@@ -4036,10 +4122,10 @@
     }
   } catch (_) {}
   populateMarketSelects();
-  syncModeUI();
-  seedFromEmbeddedAudit();
   applyBreakoutLiveSnapshot();
+  seedFromEmbeddedAudit();
   reconcileBreakoutAutoDuplicates();
+  syncModeUI();
   state.trades.forEach((t) => chimedConfirmedIds.add(t.id));
   chimeBootstrapped = true;
   updateSoundBtnUi();
