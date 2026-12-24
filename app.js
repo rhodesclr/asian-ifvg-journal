@@ -459,8 +459,6 @@
     return sum;
   }
 
-  const NIGHTLY_SLOT_WEIGHTS = [1.00, 0.75, 0.50, 0.25];
-
   function calcAutoTierBaseRisk(liveBalance, startAcct) {
     const s = Math.max(100, Number(startAcct || 10000));
     const bal = Math.max(0, Number(liveBalance || s));
@@ -618,7 +616,6 @@
     let pendingCommittedUsd = 0;
     const decisions = new Map();
     const useScaleDown = state.nightlyScaleDown !== false;
-    const weightAt = (n) => (useScaleDown ? NIGHTLY_SLOT_WEIGHTS[Math.min(3, Math.max(0, n - 1))] : 1.0);
 
     for (const t of sorted) {
       const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
@@ -634,7 +631,7 @@
           badge: isWild ? "WILDCARD #4" : `1 ${cat.toUpperCase()}`,
           reason: "",
           nightOrder: takenCnt,
-          slotMult: weightAt(takenCnt),
+          slotMult: 1.0,
           priorPendingUsd: pendingCommittedUsd,
         });
         continue;
@@ -669,7 +666,7 @@
           badge: `1 ${cat.toUpperCase()}`,
           reason: "",
           nightOrder: takenCnt,
-          slotMult: weightAt(takenCnt),
+          slotMult: 1.0,
           priorPendingUsd: Number(pendingCommittedUsd.toFixed(2)),
         };
         decisions.set(t.id, rowSlot);
@@ -686,7 +683,7 @@
           badge: "WILDCARD #4",
           reason: `Uses #4 Wildcard slot (cushion >= $${st.wildcardReadyThreshold.toFixed(0)})`,
           nightOrder: takenCnt,
-          slotMult: weightAt(takenCnt),
+          slotMult: 1.0,
           priorPendingUsd: Number(pendingCommittedUsd.toFixed(2)),
         };
         decisions.set(t.id, rowSlot);
@@ -715,7 +712,7 @@
       if (state.autoTierScale !== false) {
         $("riskPct").value = st.effRiskPct;
         $("riskPct").disabled = true;
-        $("riskPct").title = `Auto Tier active: ${st.tierLabel} ($${st.baseRiskUsd.toFixed(2)} base) — uncheck "Auto Tier + 4-Slot" to set manually`;
+        $("riskPct").title = `Auto Tier active: ${st.tierLabel} ($${st.baseRiskUsd.toFixed(2)} base) — uncheck "Auto Tier + Shield" to set manually`;
       } else {
         $("riskPct").value = state.riskPct;
         $("riskPct").disabled = false;
@@ -728,7 +725,7 @@
     const ddBarCls = st.isBreached || st.maxDdUsedPct >= 75 ? "danger" : st.maxDdUsedPct >= 45 ? "warn" : "ok";
     const riskWarn = st.safeRiskUsd < st.baseRiskUsd - 0.01;
     const openNote = st.openCommittedRiskUsd > 0 ? ` · Open risk -$${st.openCommittedRiskUsd.toFixed(2)} deducted` : "";
-    const slotNote = st.useScaleDown ? " · 4-Slot 100/75/50/25%" : "";
+    const slotNote = st.useScaleDown ? " · Daily Shield (44%)" : "";
     const modeNote = (st.wildcardUnlocked
       ? "3+1 Wildcard READY"
       : `3+1 Tight (<$${st.wildcardReadyThreshold.toFixed(0)}) · Max 1/cat`) + slotNote;
@@ -1003,7 +1000,7 @@
       : (t?.dateKey && t?.id && Number(t.dateKey) >= AUTO_ACTIVE_START_DATEKEY && !isSkippedTrade(t)
         ? evaluateNightly3Plus1(t.dateKey, boStatus, t).get(t.id)
         : null);
-    const slotMult = (useScaleDown && effSlot && effSlot.slotMult > 0) ? effSlot.slotMult : 1.0;
+    const slotMult = 1.0;
     const priorPend = (useScaleDown && effSlot && effSlot.priorPendingUsd > 0) ? effSlot.priorPendingUsd : 0;
 
     let guardCapUsd = boStatus.maxSafeUsd != null ? boStatus.maxSafeUsd : boStatus.safeRiskUsd;
@@ -1014,12 +1011,9 @@
       guardCapUsd = Math.max(0, Math.min(slotDailyPool * 0.44, slotStaticCap));
     }
 
-    const slotRefUsd = Math.min(baseUsd * slotMult, guardCapUsd);
+    const slotRefUsd = Math.min(baseUsd, guardCapUsd);
     let suggestedUsd = useGraded ? Math.min(guardCapUsd, slotRefUsd * gInfo.riskMult) : slotRefUsd;
     const reasons = [];
-    if (useScaleDown && effSlot?.nightOrder > 1 && slotMult < 1.0) {
-      reasons.push(`#${effSlot.nightOrder} ${Math.round(slotMult * 100)}%`);
-    }
     if (useGraded && gInfo.riskMult !== 1.0) {
       reasons.push(`${gInfo.grade} ${gInfo.riskMult.toFixed(2)}x`);
     }

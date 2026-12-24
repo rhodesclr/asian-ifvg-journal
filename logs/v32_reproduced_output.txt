@@ -1,0 +1,69 @@
+=== SECTION 0: v32 SMART GRADING & SLOT ATTRIBUTION (FLAT WEIGHTS + SHIELD) ===
+v32 Full 2026 Pool Summary: {"trades":371,"winPct":43.7,"netR":127.2,"avgR":0.343,"maxDD":-10.8}
+  Taken Non-Crypto Prime <=19:00 EMA 3/3: {"trades":111,"winPct":54.1,"netR":72.8,"avgR":0.656,"maxDD":-8.4}
+  Taken Non-Crypto Prime <=19:00 EMA 2/3: {"trades":50,"winPct":36,"netR":6.2,"avgR":0.123,"maxDD":-9.5}
+  Taken Non-Crypto Prime <=19:00 EMA 1/3: {"trades":38,"winPct":34.2,"netR":2.4,"avgR":0.063,"maxDD":-12.7}
+  Taken Non-Crypto Prime <=19:00 EMA 0/3: {"trades":34,"winPct":41.2,"netR":7.2,"avgR":0.213,"maxDD":-3.3}
+  Taken Non-Crypto Late INTC:              {"trades":25,"winPct":52,"netR":18.6,"avgR":0.744,"maxDD":-3.2}
+  Taken Non-Crypto Late Metals/Other Stk:  {"trades":51,"winPct":33.3,"netR":1.5,"avgR":0.029,"maxDD":-11.1}
+  Taken Crypto (3/3 EMA50):                {"trades":62,"winPct":43.5,"netR":18.6,"avgR":0.3,"maxDD":-5.8}
+  2026 Slot #1..#4 Breakdown (371 trades, 210 active nights, 115 busy 2+ nights):
+    Slot #1: All n=210 sum=  65.5R avg=0.312R | Busy(2+) n=115 avg=0.314R
+    Slot #2: All n=115 sum=  59.0R avg=0.513R | Busy(2+) n=115 avg=0.513R
+    Slot #3: All n= 39 sum=   6.7R avg=0.172R | Busy(2+) n= 39 avg=0.172R
+    Slot #4: All n=  7 sum=  -4.0R avg=-0.571R | Busy(2+) n=  7 avg=-0.571R
+
+=== SECTION 1: BLIND OOS & NEUTRAL OOS (Jun-Dec & Aug-Dec 2026) ===
+1A. Split OOS Blind (Aug-Dec):    {"trades":167,"winPct":45.5,"netR":76.2,"avgR":0.456,"maxDD":-8.8}
+1B. Rolling Blind (Jun-Dec):      {"trades":237,"winPct":43.9,"netR":86.7,"avgR":0.366,"maxDD":-8.8}
+1C. Neutral Split (Aug-Dec):      {"trades":139,"winPct":44.6,"netR":39.6,"avgR":0.285,"maxDD":-10.5}
+1C. Neutral Rolling (Jun-Dec):    {"trades":177,"winPct":40.7,"netR":26.6,"avgR":0.15,"maxDD":-14.1}
+
+=== SECTION 2: STAGGERED IN-SAMPLE REPLAY (92 OVERLAPPING STARTS, FLOATING-DD CHECKED) ===
+Conservative 0.45% Flat Replay:   {"trades":371,"winPct":43.7,"netR":127.2,"avgR":0.343,"maxDD":-10.8,"starts":92,"pass":92,"blownD":0,"blownS":0,"openEnd":0,"floatDailyTouch":0,"medDays":54}
+v32 Flat+Shield (AutoTier+44%):   {"trades":371,"winPct":43.7,"netR":127.2,"avgR":0.343,"maxDD":-10.8,"starts":92,"pass":92,"blownD":0,"blownS":0,"openEnd":0,"floatDailyTouch":0,"medDays":34}
+
+=== SECTION 3 & 4A/4B: TRUE-UTC 5,000-TRIAL MONTE CARLO ($10k -> $11k, 48h OVERLAP + STOP SLIPPAGE) ===
+0.45% Conservative (0% / -20%):   {"trades":371,"effWrPct":"43.7","passPct":"96.14","nonPassPct":"3.86","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"3.86","medDays":47,"notionalClipPct":"0.00","p25Bal":11020,"medBal":11046,"p75Bal":11080} | {"trades":371,"effWrPct":"43.7","passPct":"80.14","nonPassPct":"19.86","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"19.86","medDays":72,"notionalClipPct":"0.00","p25Bal":11004,"medBal":11027,"p75Bal":11058}
+v30 0.75% Flat     (0% / -20%):   {"trades":371,"effWrPct":"43.7","passPct":"90.22","nonPassPct":"9.78","dailyBlownPct":"1.26","staticBlownPct":"0.00","stalledPct":"8.52","medDays":27,"notionalClipPct":"0.28","p25Bal":11026,"medBal":11064,"p75Bal":11120} | {"trades":371,"effWrPct":"43.7","passPct":"74.30","nonPassPct":"25.70","dailyBlownPct":"2.46","staticBlownPct":"0.00","stalledPct":"23.24","medDays":40,"notionalClipPct":"0.21","p25Bal":10556,"medBal":11037,"p75Bal":11084}
+v32 Flat+Shield Baseline (0%):    {"trades":371,"effWrPct":"43.7","passPct":"92.82","nonPassPct":"7.18","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"7.18","medDays":28,"notionalClipPct":"0.42","p25Bal":11028,"medBal":11071,"p75Bal":11135}
+v32 Flat+Shield (-20% Winners):   {"trades":371,"effWrPct":"43.7","passPct":"76.28","nonPassPct":"23.72","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"23.72","medDays":43,"notionalClipPct":"0.33","p25Bal":11002,"medBal":11037,"p75Bal":11088}
+v32 Flat+Shield (-30% Winners):   {"trades":371,"effWrPct":"43.7","passPct":"55.54","nonPassPct":"44.46","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"44.46","medDays":55,"notionalClipPct":"0.29","p25Bal":9418,"medBal":11009,"p75Bal":11059}
+v32 Flat+Shield (-4pt WR->39.7%):  {"trades":371,"effWrPct":"39.7","passPct":"80.12","nonPassPct":"19.88","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"19.88","medDays":36,"notionalClipPct":"0.37","p25Bal":11008,"medBal":11055,"p75Bal":11119}
+v32 Flat+Shield $100k Classic:    {"trades":371,"effWrPct":"43.7","passPct":"92.76","nonPassPct":"7.24","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"7.24","medDays":34,"notionalClipPct":"12.50","p25Bal":110264,"medBal":110662,"p75Bal":111263}
+v32 Strict OOS 1B Rolling (0%):   {"trades":237,"effWrPct":"43.9","passPct":"98.04","nonPassPct":"1.96","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"1.96","medDays":29,"notionalClipPct":"0.19","p25Bal":11033,"medBal":11073,"p75Bal":11131}
+v32 Strict OOS 1B Roll (-20%):    {"trades":237,"effWrPct":"43.9","passPct":"78.82","nonPassPct":"21.18","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"21.18","medDays":49,"notionalClipPct":"0.15","p25Bal":11005,"medBal":11041,"p75Bal":11090}
+v32 Strict OOS 1C Neutral Split:  {"trades":139,"effWrPct":"44.6","passPct":"82.44","nonPassPct":"17.56","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"17.56","medDays":45,"notionalClipPct":"1.80","p25Bal":11010,"medBal":11053,"p75Bal":11110}
+
+=== SECTION 4C: 6-MONTH FUNDED COMPOUNDING (5,000 TRIALS, 180 DAYS, $10k START) & 0-FOR-4 DAILY SHIELD ===
+0.45% Conservative 6-Mo Funded:   {"dailyBlownPct":"0.00","staticBlownPct":"0.00","p25Bal":12806,"medBal":13888,"p75Bal":15031}
+v32 Flat+Shield 6-Mo Funded (0%): {"dailyBlownPct":"0.00","staticBlownPct":"0.00","p25Bal":13944,"medBal":16067,"p75Bal":18374}
+v32 Flat+Shield 6-Mo (-20%):      {"dailyBlownPct":"0.00","staticBlownPct":"0.00","p25Bal":10095,"medBal":12237,"p75Bal":13857}
+
+Exact Worst-Case 0-for-4 All-A+ (1.50x) Nightly Loss w/ Flat Slot Weights + Shield ($10k Start Account):
+  Bal $  9500 | Base $ 48 | 3% Daily $285 | 4xA+: [$25.00, $18.75, $14.06, $10.55] = $68.36 (24.0% nom | w/16% shock $79.30 = 27.8%)
+  Bal $  9800 | Base $ 74 | 3% Daily $294 | 4xA+: [$100.00, $60.21, $29.48, $14.43] = $204.12 (69.4% nom | w/16% shock $236.78 = 80.5%)
+  Bal $ 10000 | Base $ 75 | 3% Daily $300 | 4xA+: [$112.50, $56.10, $27.47, $13.45] = $209.52 (69.8% nom | w/16% shock $243.04 = 81.0%)
+  Bal $ 10250 | Base $100 | 3% Daily $308 | 4xA+: [$116.36, $56.97, $27.89, $13.66] = $214.88 (69.9% nom | w/16% shock $249.26 = 81.1%)
+  Bal $ 12500 | Base $125 | 3% Daily $375 | 4xA+: [$141.90, $69.47, $34.02, $16.65] = $262.04 (69.9% nom | w/16% shock $303.97 = 81.1%)
+  Bal $ 15000 | Base $150 | 3% Daily $450 | 4xA+: [$170.28, $83.37, $40.82, $19.98] = $314.45 (69.9% nom | w/16% shock $364.76 = 81.1%)
+  Bal $ 17500 | Base $175 | 3% Daily $525 | 4xA+: [$198.66, $97.26, $47.62, $23.32] = $366.86 (69.9% nom | w/16% shock $425.56 = 81.1%)
+  Bal $ 20000 | Base $200 | 3% Daily $600 | 4xA+: [$227.04, $111.16, $54.42, $26.65] = $419.27 (69.9% nom | w/16% shock $486.35 = 81.1%)
+  Bal $ 25000 | Base $250 | 3% Daily $750 | 4xA+: [$283.80, $138.95, $68.03, $33.31] = $524.09 (69.9% nom | w/16% shock $607.94 = 81.1%)
+
+Mixed-Grade 0-for-4 Nights at $10,000 ($300 Daily Limit, Flat Slot Weights + Daily Shield):
+  4 x A+ [1.5, 1.5, 1.5, 1.5]              | [$112.50, $56.10, $27.47, $13.45] = $209.52 (w/16% shock: $243.04 vs $300)
+  4 x A  [1.0, 1.0, 1.0, 1.0]              | [$75.00, $75.00, $36.96, $18.10] = $205.06 (w/16% shock: $237.87 vs $300)
+  C -> A+ -> A -> B [0.5, 1.5, 1.0, 0.8]   | [$37.50, $94.38, $46.21, $18.10] = $196.19 (w/16% shock: $227.58 vs $300)
+  B -> A+ -> A+ -> A [0.8, 1.5, 1.5, 1.0]  | [$60.00, $82.90, $40.58, $19.87] = $203.35 (w/16% shock: $235.89 vs $300)
+
+=== SECTION 5: FULL 3-YEAR (2024-2026) AUDIT STREAM & SLOT ATTRIBUTION ===
+  Year 2024    : {"trades":104,"winPct":31.7,"netR":-8,"avgR":-0.076,"maxDD":-15.4}
+  Year 2025    : {"trades":155,"winPct":34.2,"netR":1.1,"avgR":0.007,"maxDD":-28.2}
+  Year 2026    : {"trades":371,"winPct":43.7,"netR":127.2,"avgR":0.343,"maxDD":-10.8}
+  Year ALL_3YR : {"trades":630,"winPct":39.4,"netR":120.4,"avgR":0.191,"maxDD":-28.2}
+  2024-2025 Slot #1..#4 Breakdown (259 trades, 212 active nights, 41 busy 2+ nights):
+    Slot #1: All n=212 sum=  -9.7R avg=-0.046R | Busy(2+) n= 41 avg=0.227R
+    Slot #2: All n= 41 sum=  -0.6R avg=-0.016R | Busy(2+) n= 41 avg=-0.016R
+    Slot #3: All n=  6 sum=   3.4R avg=0.573R | Busy(2+) n=  6 avg=0.573R
+    Slot #4: All n=  0 sum=   0.0R avg=n/aR | Busy(2+) n=  0 avg=n/aR
