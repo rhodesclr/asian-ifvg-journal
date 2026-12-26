@@ -737,13 +737,13 @@
     } else if (mkt === "INTC") {
       if (agree >= 3) out = { grade: "A+", riskMult: 1.35 };
       else if (agree === 2 || agree === 0) out = { grade: "A", riskMult: 1.0 };
-      else out = { grade: "B", riskMult: 0.8 };
+      else out = { grade: "B", riskMult: 0.75 };
     } else {
       const isPrime = hr * 60 + mn <= 19 * 60;
       if (!isPrime) out = { grade: "C", riskMult: 0.5 };
       else if (agree >= 3) out = { grade: "A+", riskMult: 1.5 };
       else if (agree === 2 || agree === 0) out = { grade: "A", riskMult: 1.0 };
-      else out = { grade: "B", riskMult: 0.8 };
+      else out = { grade: "B", riskMult: 0.75 };
     }
     if (Boolean(swept24h) && METAL_SWEEP_KEYS.has(mkt)) {
       return { grade: "A+", riskMult: 1.5 };

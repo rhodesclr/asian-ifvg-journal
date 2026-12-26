@@ -1,0 +1,31 @@
+﻿=== v37 PRE-DEPLOY AUDIT: Plain C OFF + B=0.75x ON TOP OF MORNING v36 (24h Metal Sweep C->A+ 1.50x) ===
+
+[v35.1 (No Sweep, B=0.80, C=0.50)]
+  Stream: {"trades":371,"winPct":43.7,"rawR":127.2,"wtdR":160.3,"avgRawR":0.343,"maxDD":-10.8,"skippedPlainC":0}
+  MC 0% Decay ($10k 1-Step 5k trials): {"passPct":"92.08","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"7.92","medDays":28}
+  MC -20% Winner Decay (Stress Test): {"passPct":"75.34","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"24.66","medDays":42}
+
+[v36 Morning (24h Sweep, B=0.80, C=0.50)]
+  Stream: {"trades":371,"winPct":43.7,"rawR":127.2,"wtdR":174.5,"avgRawR":0.343,"maxDD":-10.8,"skippedPlainC":0}
+  MC 0% Decay ($10k 1-Step 5k trials): {"passPct":"91.94","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"8.06","medDays":28}
+  MC -20% Winner Decay (Stress Test): {"passPct":"75.54","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"24.46","medDays":42}
+
+[v37 Option 1 (24h Sweep, B=0.75, Plain C=OFF)]
+  Stream: {"trades":333,"winPct":45.6,"rawR":134.9,"wtdR":177.2,"avgRawR":0.405,"maxDD":-9.7,"skippedPlainC":39}
+  MC 0% Decay ($10k 1-Step 5k trials): {"passPct":"94.26","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"5.74","medDays":28}
+  MC -20% Winner Decay (Stress Test): {"passPct":"79.78","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"20.22","medDays":41}
+
+[v37 + C1 0.25x Backup (rejected)]
+  Stream: {"trades":346,"winPct":44.5,"rawR":126.3,"wtdR":175,"avgRawR":0.365,"maxDD":-10.6,"skippedPlainC":26}
+  MC 0% Decay ($10k 1-Step 5k trials): {"passPct":"93.06","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"6.94","medDays":28}
+  MC -20% Winner Decay (Stress Test): {"passPct":"78.86","dailyBlownPct":"0.00","staticBlownPct":"0.00","stalledPct":"21.14","medDays":42}
+
+=== WHY v36 SWEEP + v37 SKIP PLAIN C FIT TOGETHER (2026) ===
+  All v36 Metals 24h Sweeps (C/B/A -> A+ 1.50x): {"trades":23,"winPct":56.5,"rawR":17.9,"wtdR":26.8,"avgRawR":0.776,"maxDD":-2.9}
+  Post-7pm GOLD/SILVER Rescued C->A+ 1.50x: {"trades":12,"winPct":58.3,"rawR":10.2,"wtdR":15.3,"avgRawR":0.852,"maxDD":-2.1}
+  Remaining Unswept Plain C >7pm Skipped by v37: {"trades":39,"winPct":25.6,"rawR":-8.8,"wtdR":-4.4,"avgRawR":-0.225,"maxDD":-16.9}
+
+=== 3-YEAR CHECK (2024-2026): v36 vs v37 ===
+  v36 3yr: {"trades":630,"winPct":39.4,"rawR":120.4,"wtdR":174.9,"avgRawR":0.191,"maxDD":-28.2}
+  v37 3yr: {"trades":564,"winPct":40.8,"rawR":135.2,"wtdR":181.2,"avgRawR":0.24,"maxDD":-25.6,"skippedPlainC":67}
+  Skipped Plain C (2024-2026): {"trades":67,"winPct":26.9,"rawR":-15.9,"wtdR":-8,"avgRawR":-0.238,"maxDD":-23}

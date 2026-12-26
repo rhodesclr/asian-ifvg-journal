@@ -371,14 +371,14 @@ test("gradeAsianFvgSignal applies asset-aware A+/A/B/C multipliers and parses [G
   assert.deepEqual(gradeAsianFvgSignal(18, 15, 3, "SILVER"), { grade: "A+", riskMult: 1.5 });
   assert.deepEqual(gradeAsianFvgSignal(19, 0, 2, "CRWV"), { grade: "A", riskMult: 1.0 });
   assert.deepEqual(gradeAsianFvgSignal(18, 15, 0, "GOLD"), { grade: "A", riskMult: 1.0 });
-  assert.deepEqual(gradeAsianFvgSignal("2026-12-21 18:30", null, 1, "NBIS"), { grade: "B", riskMult: 0.8 });
+  assert.deepEqual(gradeAsianFvgSignal("2026-12-21 18:30", null, 1, "NBIS"), { grade: "B", riskMult: 0.75 });
   assert.deepEqual(gradeAsianFvgSignal(19, 15, 3, "SILVER"), { grade: "C", riskMult: 0.5 });
 
   // INTC exempt from 19:15+ late penalty
   assert.deepEqual(gradeAsianFvgSignal(19, 45, 3, "INTC"), { grade: "A+", riskMult: 1.35 });
   assert.deepEqual(gradeAsianFvgSignal(20, 15, 2, "INTC"), { grade: "A", riskMult: 1.0 });
   assert.deepEqual(gradeAsianFvgSignal(20, 30, 0, "INTC"), { grade: "A", riskMult: 1.0 });
-  assert.deepEqual(gradeAsianFvgSignal(20, 30, 1, "INTC"), { grade: "B", riskMult: 0.8 });
+  assert.deepEqual(gradeAsianFvgSignal(20, 30, 1, "INTC"), { grade: "B", riskMult: 0.75 });
 
   // Crypto One-Way Heaters already require 3/3 EMA50 -> steady 1.0x
   assert.deepEqual(gradeAsianFvgSignal(19, 45, 3, "CRYPTO"), { grade: "A", riskMult: 1.0 });
@@ -468,12 +468,12 @@ test("v36 Metals 24h swing-sweep promotes GOLD/SILVER only (C/B/A -> A+ 1.50x), 
   // Non-metals ignore swept24h completely
   assert.deepEqual(gradeAsianFvgSignal(19, 30, 3, "INTC", true), { grade: "A+", riskMult: 1.35 });
   assert.deepEqual(gradeAsianFvgSignal(19, 30, 3, "CRWV", true), { grade: "C", riskMult: 0.5 });
-  assert.deepEqual(gradeAsianFvgSignal(18, 15, 1, "NBIS", true), { grade: "B", riskMult: 0.8 });
+  assert.deepEqual(gradeAsianFvgSignal(18, 15, 1, "NBIS", true), { grade: "B", riskMult: 0.75 });
   assert.deepEqual(gradeAsianFvgSignal(18, 15, 3, "CRYPTO", true), { grade: "A", riskMult: 1.0 });
 
   // Unswept Metals keep normal grade
   assert.deepEqual(gradeAsianFvgSignal(19, 30, 3, "GOLD", false), { grade: "C", riskMult: 0.5 });
-  assert.deepEqual(gradeAsianFvgSignal(18, 30, 1, "SILVER", false), { grade: "B", riskMult: 0.8 });
+  assert.deepEqual(gradeAsianFvgSignal(18, 30, 1, "SILVER", false), { grade: "B", riskMult: 0.75 });
 
   // 2) runAsianFvgSimulation detects prior 96-bar low/high sweep (sessStartIdx >= 40)
   // Build 48 quiet prior bars between [99..101], then evening session starting 17:00 PT sweeps below 99 (low=98.2),

@@ -107,6 +107,9 @@
           if (parsed.metalSweepBoost === undefined) {
             parsed.metalSweepBoost = true;
           }
+          if (parsed.skipPlainC === undefined) {
+            parsed.skipPlainC = true;
+          }
           const needPreTodayFix = !parsed.migratedPreTodaySkipped;
           parsed.trades.forEach((t) => {
             if (!t.decision) t.decision = t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED";
@@ -135,6 +138,7 @@
       feePct: 0.02,
       useGradedRisk: true,
       metalSweepBoost: true,
+      skipPlainC: true,
       autoTierScale: true,
       dailyShield: true,
       floorRecovery: true,
@@ -852,6 +856,15 @@
           reason: `${t.market} 48h runner still open (Breakout 1-way netting — wait for exit)`,
         });
       } else {
+        if (state.skipPlainC !== false && getTradeGradeInfo(t).grade === "C") {
+          decisions.set(t.id, {
+            allowed: false,
+            slotType: "BLOCKED",
+            badge: "PLAIN C OFF",
+            reason: "Plain Grade C (>7:00 PM PT without 24h Metal Sweep) — auto-skipped",
+          });
+          continue;
+        }
         const earnGuard = getStockEarningsGuard(t.market, dkNum);
         if (!earnGuard.allowed) {
           decisions.set(t.id, {
@@ -2106,6 +2119,11 @@
   });
   $("metalSweepChk")?.addEventListener("change", () => {
     state.metalSweepBoost = Boolean($("metalSweepChk").checked);
+    saveState();
+    renderAll();
+  });
+  $("skipPlainCChk")?.addEventListener("change", () => {
+    state.skipPlainC = Boolean($("skipPlainCChk").checked);
     saveState();
     renderAll();
   });
@@ -4530,7 +4548,7 @@
     const rUpd = Number(remoteState.updatedAt || 0);
     const lUpd = Number(state.updatedAt || 0);
     if (rUpd > lUpd || (!lUpd && rUpd > 0)) {
-      for (const k of ["mode", "boPlan", "boBalanceOffset", "accountEpoch", "freshStartDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "metalSweepBoost", "autoTierScale", "dailyShield", "floorRecovery", "nightlyScaleDown", "silverCaution65", "holidayPause", "earningsGuard", "rule4OppDir", "soundChime"]) {
+      for (const k of ["mode", "boPlan", "boBalanceOffset", "accountEpoch", "freshStartDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "metalSweepBoost", "skipPlainC", "autoTierScale", "dailyShield", "floorRecovery", "nightlyScaleDown", "silverCaution65", "holidayPause", "earningsGuard", "rule4OppDir", "soundChime"]) {
         if (remoteState[k] !== undefined && state[k] !== remoteState[k]) {
           state[k] = remoteState[k];
           changed = true;
@@ -4552,6 +4570,7 @@
       if ($("feePct")) $("feePct").value = state.feePct;
       if ($("useGradedRiskChk")) $("useGradedRiskChk").checked = state.useGradedRisk !== false;
       if ($("metalSweepChk")) $("metalSweepChk").checked = state.metalSweepBoost !== false;
+      if ($("skipPlainCChk")) $("skipPlainCChk").checked = state.skipPlainC !== false;
       if ($("autoTierRiskChk")) $("autoTierRiskChk").checked = state.autoTierScale !== false;
       if ($("dailyShieldChk")) $("dailyShieldChk").checked = state.dailyShield !== false;
       if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
@@ -4757,6 +4776,7 @@
   $("feePct").value = state.feePct;
   if ($("useGradedRiskChk")) $("useGradedRiskChk").checked = state.useGradedRisk !== false;
   if ($("metalSweepChk")) $("metalSweepChk").checked = state.metalSweepBoost !== false;
+  if ($("skipPlainCChk")) $("skipPlainCChk").checked = state.skipPlainC !== false;
   if ($("autoTierRiskChk")) $("autoTierRiskChk").checked = state.autoTierScale !== false;
   if ($("dailyShieldChk")) $("dailyShieldChk").checked = state.dailyShield !== false;
   if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);

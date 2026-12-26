@@ -376,7 +376,7 @@ test("Graded risk A+/A/B/C respects Safe $15.91 (1/4 buf) ceiling and live-fill 
     trades: [
       mkPending("p_silver_aplus", "SILVER", "2026-12-22 18:15", 3, 42.0, 42.0, 41.0), // 1.50x clamped at Safe $15.91
       mkPending("p_crwv_c", "CRWV", "2026-12-22 19:30", 3, 55.0, 55.0, 54.0),       // Grade C 0.50x -> $7.95
-      mkPending("p_slip", "NBIS", "2026-12-22 18:00", 1, 80.0, 81.0, 79.0),          // liveDist=2.0 > chartDist=1.0 -> Grade B 0.80x ($12.73) sized on $2.00 stop distance (~6.20 qty)
+      mkPending("p_slip", "NBIS", "2026-12-22 18:00", 1, 80.0, 81.0, 79.0),          // liveDist=2.0 > chartDist=1.0 -> Grade B 0.75x ($11.93) sized on $2.00 stop distance (~5.81 qty)
     ],
   }, fixedSnap);
   const html = elements.get("tradeLogBody").innerHTML;
@@ -384,7 +384,7 @@ test("Graded risk A+/A/B/C respects Safe $15.91 (1/4 buf) ceiling and live-fill 
   assert.match(html, /Breakout <strong>\$15\.50<\/strong>[\s\S]{0,160}Risk \$15\.90/); // floored 15.5 SILVER <= $15.91 Safe cap incl. trade+swap fees!
   assert.match(html, /p_crwv_c[\s\S]{0,600}grade-c/);
   assert.match(html, /Breakout <strong>\$7\.69<\/strong>[\s\S]{0,160}Risk \$7\.95/);
-  assert.match(html, /data-act="edit-qty" data-id="p_slip" value="6\.20"/);
+  assert.match(html, /data-act="edit-qty" data-id="p_slip" value="5\.8[12]"/);
 });
 
 test("Heater Radar unlocks GOLD Heater and color-codes Bybit Crypto & Stock Heaters", () => {
@@ -984,7 +984,7 @@ test("v31/v32 enforces Smart Grading (0/3=A, 1/3=B), Auto Balance-Tier Scaling (
   assert.equal(Number(tierFn(20000, 10000).baseUsd.toFixed(2)), 200.00);// $20k+: 1.00% live ($200)
   assert.equal(Number(tierFn(25000, 10000).baseUsd.toFixed(2)), 250.00);// $25k: 1.00% live ($250)
 
-  // 2) Smart Grading: 0/3 gets Grade A (1.00x = $75.00), while 1/3 gets Grade B (0.80x = $60.00)
+  // 2) Smart Grading: 0/3 gets Grade A (1.00x = $75.00), while 1/3 gets Grade B (0.75x = $56.25)
   const bo10k = { baseRiskUsd: 75, dailyRoomLeft: 300, maxDdRoomLeft: 600, openCommittedRiskUsd: 0, liveBalance: 10000, maxSafeUsd: 113.52 };
   const s0 = app31.ctx.__calcSuggestedTradeRiskForTest(mkPending("g0", "GOLD", "2027-01-05 18:15", 0), bo10k, { nightOrder: 1, slotMult: 1, priorPendingUsd: 0 });
   const s1 = app31.ctx.__calcSuggestedTradeRiskForTest(mkPending("g1", "GOLD", "2027-01-05 18:15", 1), bo10k, { nightOrder: 1, slotMult: 1, priorPendingUsd: 0 });
@@ -992,8 +992,8 @@ test("v31/v32 enforces Smart Grading (0/3=A, 1/3=B), Auto Balance-Tier Scaling (
   assert.equal(s0.gradeMult, 1.0);
   assert.equal(s0.suggestedUsd, 75);
   assert.equal(s1.grade, "B");
-  assert.equal(s1.gradeMult, 0.8);
-  assert.equal(s1.suggestedUsd, 60);
+  assert.equal(s1.gradeMult, 0.75);
+  assert.equal(s1.suggestedUsd, 56.25);
 
   // 3) 4 concurrent A+ trades ordered by Roster (#1 SILVER -> #2 INTC -> #3 BCH -> #4 GOLD) at $10k ($300 daily limit):
   //    total risk = $112.50 + $56.10 + $27.47 + $13.45 = $209.52 (< $300!) via Daily Shield alone
@@ -1043,9 +1043,9 @@ test("v31/v32 enforces Smart Grading (0/3=A, 1/3=B), Auto Balance-Tier Scaling (
   assert.equal(Number(a3.toFixed(2)), 36.96);
   assert.equal(Number(a4.toFixed(2)), 18.10);
 
-  //    b) Small Grade C (#1, 0.5x = $37.50) followed by prime Grade A+ (#2, 1.5x) gets full Shield-safe $94.38 (not docked to $84.38!)
+  //    b) Legacy Grade C (#1, 0.5x = $37.50 when skipPlainC=false) followed by prime Grade A+ (#2, 1.5x) gets full Shield-safe $94.38 (not docked to $84.38!)
   const appCA = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, accountEpoch: 20270101, freshStartDateKey: 20270103,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, skipPlainC: false, accountEpoch: 20270101, freshStartDateKey: 20270103,
     trades: [
       mkPending("ca_sil", "SILVER", "2027-01-05 19:30", 3), // Roster #1 -> Grade C (0.50x = $37.50)
       mkPending("ca_gld", "GOLD",   "2027-01-05 18:15", 3), // Roster #2 -> Grade A+ (1.50x, capped by Shield at $94.38)
@@ -1439,7 +1439,7 @@ test("v36 Metals 24h Swing-Sweep boosts GOLD/SILVER (C -> A+ 1.50x) respecting t
   const rIntc = app.ctx.__calcSuggestedTradeRiskForTest(byId.get("swp_intc"), bo10k, slot1);
   assert.equal(rIntc.grade, "B");
   assert.equal(rIntc.promoted, false);
-  assert.equal(Number(rIntc.suggestedUsd.toFixed(2)), 60.00);
+  assert.equal(Number(rIntc.suggestedUsd.toFixed(2)), 56.25);
 
   const rBch = app.ctx.__calcSuggestedTradeRiskForTest(byId.get("swp_bch"), bo10k, slot1);
   assert.equal(rBch.grade, "A");
@@ -1476,7 +1476,103 @@ test("v36 Metals 24h Swing-Sweep boosts GOLD/SILVER (C -> A+ 1.50x) respecting t
   }
   const secCalls = (rotPine.match(/request\.security\(/g) || []).length;
   assert.equal(secCalls <= 40, true, `Rotator has ${secCalls} request.security calls (>40)`);
-  assert.match(rotPine, /Top-4 \(v36 3\+1\)/);
+  assert.match(rotPine, /Top-4 \(v37 3\+1\)/);
   assert.match(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), /id="copyRotatorPineBtn"/);
+});
+
+test("v37 skips unpromoted Plain Grade C (>7pm), preserves 24h Metal Sweep C->A+ 1.50x, sizes Grade B at 0.75x, and keeps Pine v6 parity", () => {
+  const mkPending = (id, market, timePt, emaAgree, swept24h) => ({
+    id, auto: true, decision: "PENDING", mode: "LIVE", market, direction: "LONG",
+    timePt, dateKey: 20270105, entry: 100, fill: 100, stop: 99, target: 102, tpR: 2, emaAgree, swept24h, outcome: "OPEN",
+  });
+  const bo10k = { baseRiskUsd: 75, dailyRoomLeft: 300, maxDdRoomLeft: 600, openCommittedRiskUsd: 0, liveBalance: 10000, maxSafeUsd: 113.52, wildcardUnlocked: true, wildcardReadyThreshold: 150, inFloorRecovery: false, isFloorPaused: false };
+
+  // Roster order on default radar snapshot: #1 SILVER, #2 INTC, #3 BCH, #4 GOLD (bench/alt)
+  // Unpromoted SILVER 19:30 (Plain C) and CRWV 19:30 with swept24h=true (stocks stay Plain C) must be BLOCKED (PLAIN C OFF)
+  // WITHOUT consuming 1 METAL / 1 STOCK / Wildcard slots, leaving GOLD 19:45 (swept24h=true -> C->A+ 1.50x), INTC 20:15 (1/3 -> B 0.75x),
+  // and BCH 20:30 (3/3 -> A 1.00x) active cleanly!
+  const app = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false,
+    accountEpoch: 20270101, freshStartDateKey: 20270103,
+    trades: [
+      mkPending("v37_sil_plain_c", "SILVER", "2027-01-05 19:30", 3, false),
+      mkPending("v37_gold_swp_c",  "GOLD",   "2027-01-05 19:45", 3, true),
+      mkPending("v37_crwv_plain_c","CRWV",   "2027-01-05 19:30", 3, true),
+      mkPending("v37_intc_b",      "INTC",   "2027-01-05 20:15", 1, false),
+      mkPending("v37_bch_a",       "BCH",    "2027-01-05 20:30", 3, false),
+    ],
+  });
+  assert.equal(app.getState().skipPlainC, true);
+  assert.equal(app.elements.get("skipPlainCChk").checked, true);
+
+  const slots = app.ctx.__evaluateNightly3Plus1ForTest(20270105, bo10k);
+  const silSl = slots.get("v37_sil_plain_c");
+  const gldSl = slots.get("v37_gold_swp_c");
+  const crwSl = slots.get("v37_crwv_plain_c");
+  const intSl = slots.get("v37_intc_b");
+  const bchSl = slots.get("v37_bch_a");
+
+  assert.equal(silSl.allowed, false);
+  assert.equal(silSl.badge, "PLAIN C OFF");
+  assert.equal(crwSl.allowed, false);
+  assert.equal(crwSl.badge, "PLAIN C OFF");
+
+  assert.equal(gldSl.allowed, true);
+  assert.equal(gldSl.badge, "1 METAL");
+  assert.equal(intSl.allowed, true);
+  assert.equal(intSl.badge, "1 STOCK");
+  assert.equal(bchSl.allowed, true);
+  assert.equal(bchSl.badge, "1 CRYPTO");
+
+  const byId = new Map(app.getState().trades.map((t) => [t.id, t]));
+  // Roster order on snapshot is #2 INTC ($56.25) -> #3 BCH ($75.00) -> #4 GOLD (shielded after $131.25 prior pending = $46.53; unshielded Slot #1 = $112.50)
+  const rInt = app.ctx.__calcSuggestedTradeRiskForTest(byId.get("v37_intc_b"), bo10k, intSl);
+  assert.equal(rInt.grade, "B");
+  assert.equal(rInt.gradeMult, 0.75);
+  assert.equal(Number(rInt.suggestedUsd.toFixed(2)), 56.25);
+
+  const rGld = app.ctx.__calcSuggestedTradeRiskForTest(byId.get("v37_gold_swp_c"), bo10k, gldSl);
+  assert.equal(rGld.grade, "A+");
+  assert.equal(rGld.gradeLabel, "C → A+");
+  assert.equal(Number(rGld.suggestedUsd.toFixed(2)), 46.53);
+  const rGldSlot1 = app.ctx.__calcSuggestedTradeRiskForTest(byId.get("v37_gold_swp_c"), bo10k, { nightOrder: 1, slotMult: 1, priorPendingUsd: 0 });
+  assert.equal(Number(rGldSlot1.suggestedUsd.toFixed(2)), 112.50);
+
+  // Fast-Copy banner hides PLAIN C OFF cards and renders allowed ones
+  const fastHtml = app.elements.get("fastExecBanner").innerHTML;
+  assert.equal(/v37_sil_plain_c|v37_crwv_plain_c/.test(fastHtml), false);
+  assert.match(fastHtml, /v37_gold_swp_c/);
+  assert.match(fastHtml, /v37_intc_b/);
+  assert.match(fastHtml, /v37_bch_a/);
+
+  // Toggling Skip Plain C OFF allows Plain C back in at 0.50x
+  app.elements.get("skipPlainCChk").checked = false;
+  app.elements.get("skipPlainCChk").dispatch("change");
+  assert.equal(app.getState().skipPlainC, false);
+  const slotsOff = app.ctx.__evaluateNightly3Plus1ForTest(20270105, bo10k);
+  assert.equal(slotsOff.get("v37_sil_plain_c").allowed, true);
+  assert.equal(slotsOff.get("v37_sil_plain_c").badge, "1 METAL");
+
+  // Cloud sync flips skipPlainC back ON when remote is newer
+  app.ctx.__mergeRemoteStateForTest({
+    accountEpoch: 20270101,
+    updatedAt: Date.now() + 600000,
+    skipPlainC: true,
+    trades: [],
+  });
+  assert.equal(app.getState().skipPlainC, true);
+  assert.equal(app.elements.get("skipPlainCChk").checked, true);
+
+  // Both Pine v6 scripts include v37 skipPlainC + 0.75 Grade B parity and <= 40 request.security feeds
+  const singlePine = fs.readFileSync(path.join(ROOT, "pine", "Asian-IFVG-2R.pine"), "utf8");
+  const rotPine = fs.readFileSync(path.join(ROOT, "pine", "Asian-FVG-Heater-Rotator.pine"), "utf8");
+  for (const [name, src] of [["Asian-IFVG-2R.pine", singlePine], ["Asian-FVG-Heater-Rotator.pine", rotPine]]) {
+    assert.match(src, /skipPlainC\s*=\s*input\.bool\(true/, `${name} missing skipPlainC input`);
+    assert.match(src, /0\.75/, `${name} missing 0.75 Grade B multiplier`);
+  }
+  assert.equal(/0\.80/.test(singlePine), false, "Asian-IFVG-2R.pine still contains 0.80");
+  assert.equal(/0\.80/.test(rotPine), false, "Asian-FVG-Heater-Rotator.pine still contains 0.80");
+  assert.equal((rotPine.match(/request\.security\(/g) || []).length <= 40, true);
+  assert.match(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), /id="skipPlainCChk"/);
 });
 

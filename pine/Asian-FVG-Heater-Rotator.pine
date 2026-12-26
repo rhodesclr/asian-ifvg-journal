@@ -38,6 +38,8 @@ enableEarningsGuard = input.bool(true, "Pre-Earnings Stock Guard (11am INTC exit
 extraEarningsInput  = input.string("", "Extra Earnings (SYM:YYYYMMDD:AMC|UNK)", group=grpSess)
 metalSweepBoost     = input.bool(true, "Metals 24h Swing-Sweep -> A+ (1.50x)", group=grpSess,
      tooltip="Promotes GOLD & SILVER setups (C/B/A -> A+ 1.50x) when evening price sweeps the prior 24-hour (96-bar) high/low before entry.")
+skipPlainC          = input.bool(true, "Skip Plain Grade C (>7pm unswept non-INTC/non-Crypto)", group=grpSess,
+     tooltip="Suppresses live alerts and 3+1 slot usage on unpromoted post-7:00 PM PT Grade C setups while keeping background 10-signal Heater Radar history intact.")
 
 grpPool = "34-Market Clean Pool (Silver + Gold + 5 Backup Stocks + 25 Crypto)"
 sym1  = input.symbol("HIP3XYZ:SILVERUSDC.P",   "Core 1 (Silver)",    group=grpPool)
@@ -111,7 +113,7 @@ gradeTag(int code, bool isCrypto, bool isIntc) =>
     bool isSwp = code >= 10
     int baseC  = isSwp ? (code - 10) : code
     string bg  = baseC == 3 ? "A+" : (baseC == 2 ? "A" : (baseC == 1 ? "B" : "C"))
-    float bm   = isCrypto ? 1.0 : (isIntc ? (baseC == 3 ? 1.35 : (baseC == 2 ? 1.00 : 0.80)) : (baseC == 3 ? 1.50 : (baseC == 2 ? 1.00 : (baseC == 1 ? 0.80 : 0.50))))
+    float bm   = isCrypto ? 1.0 : (isIntc ? (baseC == 3 ? 1.35 : (baseC == 2 ? 1.00 : 0.75)) : (baseC == 3 ? 1.50 : (baseC == 2 ? 1.00 : (baseC == 1 ? 0.75 : 0.50))))
     string dispG = isSwp ? (baseC == 3 ? "A+" : (bg + "->A+")) : bg
     float effM   = isSwp ? 1.50 : bm
     "[Grade " + dispG + " | " + str.tostring(effM, "#.##") + "x]" + (isSwp ? " [24h SWEEP]" : "")
@@ -510,7 +512,9 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
                                 bg2Date := dKey
                                 bg2Time := time_close
                         int agree = (cDir > 0 ? (not na(e15) and close > e15 ? 1 : 0) + (not na(e1h) and close > e1h ? 1 : 0) + (not na(e4h) and close > e4h ? 1 : 0) : (not na(e15) and close < e15 ? 1 : 0) + (not na(e1h) and close < e1h ? 1 : 0) + (not na(e4h) and close < e4h ? 1 : 0))
-                        bool passGate = not isCrypto or (cOk and cDir == domDir and agree == 3)
+                        bool thisSwept = metalSweepBoost and isMetalSym and not na(sPrior24L) and (cDir > 0 ? sSwingL < sPrior24L : sSwingH > sPrior24H)
+                        bool isPlainC  = not isCrypto and not isIntcSym and (bHr * 60 + bMn > 19 * 60) and not thisSwept
+                        bool passGate  = (not isCrypto or (cOk and cDir == domDir and agree == 3)) and not (skipPlainC and isPlainC)
                         if passGate
                             liveOpen := true
                             liveDir  := cDir
@@ -530,7 +534,7 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
                             evAgree := agree
                             evHr    := bHr
                             evMn    := bMn
-                            evSwept := metalSweepBoost and isMetalSym and not na(sPrior24L) and (cDir > 0 ? sSwingL < sPrior24L : sSwingH > sPrior24H)
+                            evSwept := thisSwept
 
     int   outTs   = evTs
     int   outType = evType
@@ -571,7 +575,9 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
             bool eTight = minSlAtr > 0.0 and not na(atr14) and atr14 > 0.0 and eRisk < minSlAtr * atr14
             if not na(eRisk) and eRisk > 0 and not eWide and not eTight
                 int eAgree = (eDir > 0 ? (not na(e15) and close > e15 ? 1 : 0) + (not na(e1h) and close > e1h ? 1 : 0) + (not na(e4h) and close > e4h ? 1 : 0) : (not na(e15) and close < e15 ? 1 : 0) + (not na(e1h) and close < e1h ? 1 : 0) + (not na(e4h) and close < e4h ? 1 : 0))
-                if not isCrypto or (cOk and eDir == domDir and eAgree == 3)
+                bool eSwept    = metalSweepBoost and isMetalSym and not na(sPrior24L) and (eDir > 0 ? math.min(nz(sSwingL, low), low) < sPrior24L : math.max(nz(sSwingH, high), high) > sPrior24H)
+                bool eIsPlainC = not isCrypto and not isIntcSym and (bHr * 60 + bMn > 19 * 60) and not eSwept
+                if (not isCrypto or (cOk and eDir == domDir and eAgree == 3)) and not (skipPlainC and eIsPlainC)
                     float eRefR  = eRawRsk > 0.0 ? eRawRsk : eRisk
                     float eBaseR = calcTargetR(eRefR, atr14, useStretch)
                     float eTp    = roundDir2(eEnt + eDir * eBaseR * eRefR, eDir)
@@ -585,7 +591,7 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
                     outTpR  := eTpR
                     outGapA := (not na(atr14) and atr14 > 0) ? eGW / atr14 : na
                     evAgree := eAgree
-                    rtSwept := metalSweepBoost and isMetalSym and not na(sPrior24L) and (eDir > 0 ? math.min(nz(sSwingL, low), low) < sPrior24L : math.max(nz(sSwingH, high), high) > sPrior24H)
+                    rtSwept := eSwept
 
     int baseGrCode = calcGradeCode(isCrypto, isIntcSym, outType == 1 ? bHr : evHr, outType == 1 ? bMn : evMn, evAgree)
     int outGrCode  = ((outType == 1 ? rtSwept : evSwept) ? (baseGrCode + 10) : baseGrCode)
@@ -913,7 +919,7 @@ var table rTbl = table.new(position.bottom_right, 4, 12,
      bgcolor=color.new(color.black, 18), border_color=color.new(color.gray, 55), border_width=1)
 
 if barstate.islast and showRosterTbl
-    table.cell(rTbl, 0, 0, isExact15m ? "Top-4 (v36 3+1)" : "⚠ Use 15m Chart", text_color=isExact15m ? color.white : color.yellow, text_size=size.small)
+    table.cell(rTbl, 0, 0, isExact15m ? "Top-4 (v37 3+1)" : "⚠ Use 15m Chart", text_color=isExact15m ? color.white : color.yellow, text_size=size.small)
     table.cell(rTbl, 1, 0, "Market",             text_color=color.white, text_size=size.small)
     table.cell(rTbl, 2, 0, "Score / L5",         text_color=color.white, text_size=size.small)
     table.cell(rTbl, 3, 0, "Streak",             text_color=color.white, text_size=size.small)

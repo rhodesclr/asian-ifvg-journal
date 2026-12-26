@@ -73,6 +73,8 @@ earlyWarn    = input.bool(true, "Early warning alert (intrabar while Candle 3 fo
 cryptoHeaterGate = input.bool(true, "Crypto Auto: only signal on One-Way +5..8.5R Heater + 3/3 EMA50", group=grpTrade)
 metalSweepBoost  = input.bool(true, "Metals 24h Swing-Sweep -> A+ (1.50x)", group=grpTrade,
      tooltip="Promotes GOLD & SILVER setups (C/B/A -> A+ 1.50x) when evening price sweeps the prior 24-hour (96-bar) high/low before entry.")
+skipPlainC       = input.bool(true, "Auto: Skip Plain Grade C (>7pm unswept)", group=grpTrade,
+     tooltip="Skips unpromoted post-7:00 PM PT Grade C setups (muted PLAIN C OFF box if warmup display is on; zero alerts). Preserves 24h Metal Sweep C->A+ 1.50x promotions.")
 
 grpDisplay = "Display"
 showAgree    = input.bool(true, "Show EMA50 agreement (log only)", group=grpDisplay)
@@ -139,19 +141,19 @@ calcTargetR(float riskPts, float atrVal) =>
 calcGrade(int hr, int mn, int agree, bool sweptMetal) =>
     bool isPrime = (hr * 60 + mn) <= 19 * 60
     string g = "B"
-    float gm = 0.80
+    float gm = 0.75
     if useAuto and isCryptoAuto
         g  := "A"
         gm := 1.0
     else if isIntcAuto
         g  := agree >= 3 ? "A+" : ((agree == 2 or agree == 0) ? "A" : "B")
-        gm := agree >= 3 ? 1.35 : ((agree == 2 or agree == 0) ? 1.00 : 0.80)
+        gm := agree >= 3 ? 1.35 : ((agree == 2 or agree == 0) ? 1.00 : 0.75)
     else if not isPrime
         g  := "C"
         gm := 0.50
     else
         g  := agree >= 3 ? "A+" : ((agree == 2 or agree == 0) ? "A" : "B")
-        gm := agree >= 3 ? 1.50 : ((agree == 2 or agree == 0) ? 1.00 : 0.80)
+        gm := agree >= 3 ? 1.50 : ((agree == 2 or agree == 0) ? 1.00 : 0.75)
     bool promoted = sweptMetal and gm < 1.50
     string dispG = (sweptMetal and g != "A+") ? (g + "->A+") : g
     string effG  = sweptMetal ? "A+" : g
@@ -480,10 +482,13 @@ if is15m and barstate.isconfirmed
                     bgDate := dateKey
                     bgTime := time_close
 
+                    bool sweptMetal    = metalSweepBoost and isMetalAuto and not na(sessPrior24Low) and (candDir > 0 ? sessSwingLow < sessPrior24Low : sessSwingHigh > sessPrior24High)
+                    [sigG, sigGM, sigDispG, _sigProm] = calcGrade(hour(time, tzInput), minute(time, tzInput), agree, sweptMetal)
                     bool useCryptoGate = useAuto and isCryptoAuto and cryptoHeaterGate
                     bool passCrypto    = not useCryptoGate or (cGateOk and candDir == cDomDir and agree == 3)
-                    bool isWarmup      = not passCrypto
-                    bool shouldDraw    = passCrypto or (useCryptoGate and showCryptoWarmup)
+                    bool blockPlainC   = useAuto and skipPlainC and sigG == "C"
+                    bool isWarmup      = (not passCrypto) or blockPlainC
+                    bool shouldDraw    = (passCrypto and not blockPlainC) or (useCryptoGate and not passCrypto and showCryptoWarmup) or (blockPlainC and showCryptoWarmup)
 
                     if not shouldDraw
                         lastSkippedDate := dateKey
@@ -498,9 +503,7 @@ if is15m and barstate.isconfirmed
                         lastAgree  := agree
                         lastGapPts    := gapWidth
                         lastGapAtr    := gapAtr
-                        bool sweptMetal = metalSweepBoost and isMetalAuto and not na(sessPrior24Low) and (candDir > 0 ? sessSwingLow < sessPrior24Low : sessSwingHigh > sessPrior24High)
-                        [sigG, sigGM, sigDispG, _sigProm] = calcGrade(hour(time, tzInput), minute(time, tzInput), agree, sweptMetal)
-                        lastGrade     := isWarmup ? "WARMUP" : (sweptMetal ? (sigDispG + " 24h SWP") : sigG)
+                        lastGrade     := blockPlainC ? "PLAIN C OFF" : (isWarmup ? "WARMUP" : (sweptMetal ? (sigDispG + " 24h SWP") : sigG))
                         lastGradeMult := isWarmup ? 0.0 : sigGM
                         lastWhen      := str.format_time(time, "yyyy-MM-dd HH:mm", tzInput)
 
@@ -558,7 +561,7 @@ if is15m and barstate.isconfirmed
                         label lblTgt  = label.new(x2, target, "Target " + fmtPx(target) + " (" + str.tostring(effTpR, "#.##") + "R)",
                              style=label.style_label_left, color=color.new(color.green, 20), textcolor=color.white, size=size.small)
                         string swpBadge = sweptMetal ? " · 24h SWEEP" : ""
-                        string sigBadge = isWarmup ? ("WARMUP · " + str.tostring(agree) + "/3") : ((useAuto and isCryptoAuto and cryptoHeaterGate) ? (sigDispG + " " + str.tostring(sigGM, "#.##") + "x · HEATER") : (sigDispG + " " + str.tostring(sigGM, "#.##") + "x" + swpBadge))
+                        string sigBadge = blockPlainC ? ("PLAIN C OFF · " + str.tostring(agree) + "/3") : (isWarmup ? ("WARMUP · " + str.tostring(agree) + "/3") : ((useAuto and isCryptoAuto and cryptoHeaterGate) ? (sigDispG + " " + str.tostring(sigGM, "#.##") + "x · HEATER") : (sigDispG + " " + str.tostring(sigGM, "#.##") + "x" + swpBadge)))
                         label lblSig  = label.new(bar_index, entry,
                              (candDir > 0 ? "LONG" : "SHORT") + " [" + sigBadge + "]\n" + fmtPx(entry),
                              style=candDir > 0 ? label.style_label_up : label.style_label_down,
@@ -626,7 +629,9 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
             eAgree += (eDir > 0 ? close > ema4h : close < ema4h) ? 1 : 0
             [eCGateOk, eCDomDir, _eCDomR, _eCL10, _eCS10] = calcCryptoGate()
             bool ePassCrypto = not (useAuto and isCryptoAuto and cryptoHeaterGate) or (eCGateOk and eDir == eCDomDir and eAgree == 3)
-            if ePassCrypto
+            bool eSweptMetal = metalSweepBoost and isMetalAuto and not na(sessPrior24Low) and (eDir > 0 ? math.min(nz(sessSwingLow, low), low) < sessPrior24Low : math.max(nz(sessSwingHigh, high), high) > sessPrior24High)
+            [eG, eGM, eDispG, _eProm] = calcGrade(hour(time, tzInput), minute(time, tzInput), eAgree, eSweptMetal)
+            if ePassCrypto and not (useAuto and skipPlainC and eG == "C")
                 earlyAlertBar := bar_index
                 float eRefRisk    = eRawRisk > 0.0 ? eRawRisk : eRisk
                 float eBaseTpR    = calcTargetR(eRefRisk, atr14)
@@ -634,8 +639,6 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
                 float eTarget     = round2Dec ? roundDir2(eUnroundTp, eDir) : eUnroundTp
                 float eTpR        = eRisk > 0.0 ? (eDir * (eTarget - eEntry)) / eRisk : eBaseTpR
                 float eGapAtr = (not na(atr14) and atr14 > 0) ? (eGh - eGl) / atr14 : na
-                bool eSweptMetal = metalSweepBoost and isMetalAuto and not na(sessPrior24Low) and (eDir > 0 ? math.min(nz(sessSwingLow, low), low) < sessPrior24Low : math.max(nz(sessSwingHigh, high), high) > sessPrior24High)
-                [eG, eGM, eDispG, _eProm] = calcGrade(hour(time, tzInput), minute(time, tzInput), eAgree, eSweptMetal)
                 string eGapStr = na(eGapAtr) ? "n/a" : str.tostring(eGapAtr, "#.##") + " ATR"
                 string eSwpTag = eSweptMetal ? " [24h SWEEP]" : ""
                 string eMsg = str.format(
@@ -657,7 +660,7 @@ if barstate.islast
     bool hasEarlyNow = is15m and not na(earlyAlertBar) and earlyAlertBar == bar_index
     string status = not is15m ? "USE 15m CHART" :
          inSession ? (onlyFirst and not na(lastSignalDate) and lastSignalDate == dateKey ?
-             (not na(lastSkippedDate) and lastSkippedDate == dateKey ? ((useAuto and isCryptoAuto and lastGrade == "WARMUP") ? "In session - WARMUP (no gate)" : "In session - skipped (SL filter)") : "In session - signal taken") : (hasEarlyNow ? "In session - EARLY WARN" : "In session - waiting")) : "Outside session"
+             (not na(lastSkippedDate) and lastSkippedDate == dateKey ? (lastGrade == "PLAIN C OFF" ? "In session - PLAIN C OFF (skipped)" : ((useAuto and isCryptoAuto and lastGrade == "WARMUP") ? "In session - WARMUP (no gate)" : "In session - skipped (SL filter)")) : "In session - signal taken") : (hasEarlyNow ? "In session - EARLY WARN" : "In session - waiting")) : "Outside session"
     bool use1715Lbl = effStopMode == "17:15 second candle" or effStopMode == "Closer of (17:15 vs FVG C1)" or effStopMode == "Further of (17:15 vs FVG C1)"
     float refL = use1715Lbl ? nz(sess1715Low, sessOpenLow) : sessOpenLow
     float refH = use1715Lbl ? nz(sess1715High, sessOpenHigh) : sessOpenHigh
@@ -692,7 +695,7 @@ if barstate.islast
     table.cell(tbl, 0, 7,  "Risk %", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 7,  na(lastEntry) ? "-" : str.tostring(100.0 * math.abs(lastEntry - lastStop) / lastEntry, "#.##") + "%", text_color=color.white, text_size=size.small)
     table.cell(tbl, 0, 8,  "EMA / Grade", text_color=color.white, text_size=size.small)
-    string grTxt = lastGrade == "" ? "" : (lastGrade == "WARMUP" ? " [WARMUP]" : (" [" + lastGrade + " " + str.tostring(lastGradeMult, "#.##") + "x]"))
+    string grTxt = lastGrade == "" ? "" : (lastGrade == "WARMUP" ? " [WARMUP]" : (lastGrade == "PLAIN C OFF" ? " [PLAIN C OFF]" : (" [" + lastGrade + " " + str.tostring(lastGradeMult, "#.##") + "x]")))
     table.cell(tbl, 1, 8,  not showAgree or na(lastAgree) ? "-" : str.tostring(lastAgree) + "/3" + grTxt, text_color=color.white, text_size=size.small)
     table.cell(tbl, 0, 9,  "Gap size", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 9,  na(lastGapAtr) ? "-" : str.tostring(lastGapAtr, "#.##") + " ATR (" + str.tostring(lastGapPts, format.mintick) + ") (log only)", text_color=color.white, text_size=size.small)
