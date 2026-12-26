@@ -104,6 +104,9 @@
           if (parsed.rule4OppDir === undefined) {
             parsed.rule4OppDir = false;
           }
+          if (parsed.metalSweepBoost === undefined) {
+            parsed.metalSweepBoost = true;
+          }
           const needPreTodayFix = !parsed.migratedPreTodaySkipped;
           parsed.trades.forEach((t) => {
             if (!t.decision) t.decision = t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED";
@@ -131,6 +134,7 @@
       riskPct: 0.75,
       feePct: 0.02,
       useGradedRisk: true,
+      metalSweepBoost: true,
       autoTierScale: true,
       dailyShield: true,
       floorRecovery: true,
@@ -380,12 +384,14 @@
     }
     if (parsed.emaAgree != null) $("fAgree").value = String(parsed.emaAgree);
     if (parsed.beyondAtr != null) $("fBeyond").value = parsed.beyondAtr;
+    if ($("tradeForm")) $("tradeForm").dataset.swept24h = parsed.swept24h ? "1" : "0";
     if (parsed.stage === "TIME_EXIT") {
       $("fOutcome").value = "TIME_6AM";
       if (parsed.exitPrice != null) $("fExit").value = parsed.exitPrice;
     }
     updateSizeCalc();
-    $("parseStatus").textContent = `Parsed ${parsed.stage} ${parsed.direction || ""} ${parsed.market || ""}`.trim();
+    const swpTxt = parsed.swept24h ? " [24h SWEEP]" : "";
+    $("parseStatus").textContent = `Parsed ${parsed.stage} ${parsed.direction || ""} ${parsed.market || ""}${swpTxt}`.trim();
   });
 
   // -------------------- Trade CRUD & Metrics --------------------
@@ -1167,6 +1173,16 @@
     };
 
     const idx = state.trades.findIndex((x) => x.id === id);
+    const parsedSwp = $("tradeForm").dataset.swept24h;
+    if (parsedSwp === "1") {
+      trade.swept24h = true;
+    } else if (parsedSwp === "0") {
+      trade.swept24h = false;
+    } else if (idx >= 0 && state.trades[idx].swept24h !== undefined) {
+      trade.swept24h = Boolean(state.trades[idx].swept24h);
+    } else {
+      trade.swept24h = false;
+    }
     const merged = idx >= 0 ? { ...state.trades[idx], ...trade } : trade;
     const fRiskPts = (merged.direction === "LONG" ? 1 : -1) * (Number(merged.fill || merged.entry) - Number(merged.stop));
     if (fRiskPts > 0 && Number(merged.target) > 0) {
@@ -1216,10 +1232,25 @@
   function getTradeGradeInfo(t) {
     const lim = MARKET_LIMITS[t?.market];
     const mktArg = lim?.isCrypto ? "CRYPTO" : String(t?.market || "");
+    const swept = Boolean(t?.swept24h);
+    const applySweep = state.metalSweepBoost !== false && swept;
     if (typeof Engine.gradeAsianFvgSignal === "function") {
-      return Engine.gradeAsianFvgSignal(t?.timePt || "18:00", null, Number(t?.emaAgree ?? 0), mktArg);
+      const base = Engine.gradeAsianFvgSignal(t?.timePt || "18:00", null, Number(t?.emaAgree ?? 0), mktArg, false);
+      const eff = applySweep
+        ? Engine.gradeAsianFvgSignal(t?.timePt || "18:00", null, Number(t?.emaAgree ?? 0), mktArg, true)
+        : base;
+      const promoted = eff.grade !== base.grade || eff.riskMult !== base.riskMult;
+      return {
+        grade: eff.grade,
+        riskMult: eff.riskMult,
+        baseGrade: base.grade,
+        baseRiskMult: base.riskMult,
+        swept24h: swept,
+        promoted,
+        gradeLabel: promoted ? `${base.grade} → ${eff.grade}` : eff.grade,
+      };
     }
-    return { grade: "A", riskMult: 1.0 };
+    return { grade: "A", riskMult: 1.0, baseGrade: "A", baseRiskMult: 1.0, swept24h: swept, promoted: false, gradeLabel: "A" };
   }
 
   function calcSuggestedTradeRisk(t, boStatus, slotInfo = undefined) {
@@ -1236,7 +1267,7 @@
     const priorPend = (useDailyShield && effSlot && effSlot.priorPendingUsd > 0) ? effSlot.priorPendingUsd : 0;
 
     if (boStatus.isFloorPaused) {
-      return { suggestedUsd: 0, baseUsd, slotMult, nightOrder: effSlot?.nightOrder || 1, reason: "floor pause", grade: gInfo.grade, gradeMult: gInfo.riskMult };
+      return { suggestedUsd: 0, baseUsd, slotMult, nightOrder: effSlot?.nightOrder || 1, reason: "floor pause", grade: gInfo.grade, gradeMult: gInfo.riskMult, gradeLabel: gInfo.gradeLabel, promoted: gInfo.promoted, swept24h: gInfo.swept24h };
     }
 
     let guardCapUsd = boStatus.maxSafeUsd != null ? boStatus.maxSafeUsd : boStatus.safeRiskUsd;
@@ -1257,7 +1288,9 @@
     } else {
       const slotRefUsd = Math.min(baseUsd, guardCapUsd);
       suggestedUsd = useGraded ? Math.min(guardCapUsd, slotRefUsd * gInfo.riskMult) : slotRefUsd;
-      if (useGraded && gInfo.riskMult !== 1.0) {
+      if (useGraded && gInfo.promoted) {
+        reasons.push(`${gInfo.baseGrade}→${gInfo.grade} ${gInfo.riskMult.toFixed(2)}x (24h sweep)`);
+      } else if (useGraded && gInfo.riskMult !== 1.0) {
         reasons.push(`${gInfo.grade} ${gInfo.riskMult.toFixed(2)}x`);
       }
       if (state.silverCaution65 && t?.market === "SILVER") {
@@ -1285,7 +1318,7 @@
         reasons.push(`${lim.maxLev}x cap`);
       }
     }
-    return { suggestedUsd, baseUsd, slotMult, nightOrder: effSlot?.nightOrder || 1, reason: reasons.join(" · "), grade: gInfo.grade, gradeMult: gInfo.riskMult };
+    return { suggestedUsd, baseUsd, slotMult, nightOrder: effSlot?.nightOrder || 1, reason: reasons.join(" · "), grade: gInfo.grade, gradeMult: gInfo.riskMult, gradeLabel: gInfo.gradeLabel, promoted: gInfo.promoted, swept24h: gInfo.swept24h };
   }
 
   function calcBreakoutSize(t, suggestedUsd = null) {
@@ -1503,6 +1536,8 @@
           target: s.target,
           tpR: s.tpR ?? 2.0,
           emaAgree: s.emaAgree ?? 0,
+          swept24h: Boolean(s.swept24h),
+          baseGrade: s.baseGrade || null,
           beyondAtr: s.beyondAtr ?? null,
           gapAge: 0,
           outcome: s.status || "OPEN",
@@ -1536,6 +1571,13 @@
           existing.stop = s.stop;
           existing.target = s.target;
           existing.tpR = s.tpR ?? existing.tpR;
+          rowChanged = true;
+        }
+        const nextSwept = Boolean(s.swept24h);
+        const nextBaseGrade = s.baseGrade || null;
+        if (Boolean(existing.swept24h) !== nextSwept || (existing.baseGrade || null) !== nextBaseGrade) {
+          existing.swept24h = nextSwept;
+          existing.baseGrade = nextBaseGrade;
           rowChanged = true;
         }
         const keepLockedOutcome = existing.userLockedOutcome && (nextOutcome === "OPEN" || existing.actualNetDollars != null);
@@ -1595,6 +1637,7 @@
       morningCutoffHour: lim?.cutoff !== undefined ? lim.cutoff : 11,
       feeRatePerSide: lim?.isCrypto ? 0.0004 : 0.0002,
       swapRatePer4h: 0.000055,
+      metalSweepBoost: state.metalSweepBoost !== false,
     });
     const sig = previewSim.signals.length ? previewSim.signals[previewSim.signals.length - 1] : null;
     if (!sig || sig.t !== lastBar.t) return null;
@@ -1616,6 +1659,8 @@
       target: sig.target,
       tpR: sig.tpR,
       emaAgree: sig.emaAgree,
+      swept24h: Boolean(sig.swept24h),
+      baseGrade: sig.baseGrade || null,
       decision: "PENDING",
       outcome: "OPEN",
     });
@@ -1633,6 +1678,8 @@
       target: sig.target,
       tpR: sig.tpR,
       emaAgree: sig.emaAgree,
+      swept24h: Boolean(sig.swept24h),
+      baseGrade: sig.baseGrade || null,
       acctSize: state.acctSize,
       riskPct: state.riskPct,
       feePct: getMarketFeeProfile(key).sideFeePct,
@@ -1655,8 +1702,10 @@
       target: sig.target,
       tpR: sig.tpR,
       emaAgree: sig.emaAgree,
+      swept24h: Boolean(sig.swept24h),
       grade: sug.grade,
       gradeMult: sug.gradeMult,
+      gradeLabel: sug.gradeLabel || sug.grade,
       slotType: slotInfo?.slotType || "PRIMARY",
       slotBadge: slotInfo?.badge || "",
       postEarningsCaution: Boolean(slotInfo?.postEarningsCaution),
@@ -1744,7 +1793,7 @@
               <span class="badge warn-badge">EARLY WARNING · PRE-STAGE</span>
               <strong class="mono">${esc(f.market)}</strong>
               <strong class="${dirCls} mono">${esc(f.direction)}</strong>
-              <span class="grade-pill grade-${gCls}">${esc(f.grade)}</span>
+              <span class="grade-pill grade-${gCls}">${esc(f.gradeLabel || f.grade)}</span>
               ${slotPill}${earnPill}
               <span class="small muted">Do not submit until close</span>
             </div>
@@ -1824,7 +1873,7 @@
               <span class="badge in">⚡ CONFIRMED · FAST-COPY</span>
               <strong class="mono">${esc(t.market)}</strong>
               <strong class="${dirCls} mono">${esc(t.direction)}</strong>
-              <span class="grade-pill grade-${gCls}">${esc(sug.grade)}</span>
+              <span class="grade-pill grade-${gCls}">${esc(sug.gradeLabel || sug.grade)}</span>
               ${slotPill}${earnPill}
               <span class="mono small muted">${esc(t.timePt)} PT</span>
             </div>
@@ -1967,6 +2016,7 @@
             morningCutoffHour: lim.cutoff,
             feeRatePerSide: lim.isCrypto ? 0.0004 : 0.0002,
             swapRatePer4h: 0.000055,
+            metalSweepBoost: state.metalSweepBoost !== false,
           });
           let sigsToSync = sim.signals;
           let cStats = null;
@@ -2054,6 +2104,11 @@
     saveState();
     renderAll();
   });
+  $("metalSweepChk")?.addEventListener("change", () => {
+    state.metalSweepBoost = Boolean($("metalSweepChk").checked);
+    saveState();
+    renderAll();
+  });
   $("autoTierRiskChk")?.addEventListener("change", () => {
     state.autoTierScale = Boolean($("autoTierRiskChk").checked);
     saveState();
@@ -2137,6 +2192,7 @@
     $("riskPct").value = state.riskPct;
     $("feePct").value = state.feePct;
     delete $("fTarget").dataset.manual;
+    if ($("tradeForm")) delete $("tradeForm").dataset.swept24h;
     $("saveTradeBtn").textContent = "Save Trade";
     updateSizeCalc();
   }
@@ -2547,7 +2603,7 @@
         const rowCls = dec === "PENDING" ? "pending-row" : dec === "SKIPPED" ? "skipped-row" : "";
         const tpLabel = t.tpR ? ` (${Number(t.tpR).toFixed(2).replace(/\.?0+$/, "")}R)` : "";
         const gCls = sug.grade === "A+" ? "aplus" : sug.grade.toLowerCase();
-        const gradeTip = `Setup Grade ${sug.grade} (${sug.gradeMult.toFixed(2)}x size${state.useGradedRisk === false ? " · graded OFF" : ""}${sug.slotMult < 1 ? ` · Slot #${sug.nightOrder} ${Math.round(sug.slotMult * 100)}%` : ""}) · Safe $${sug.suggestedUsd.toFixed(2)}`;
+        const gradeTip = `Setup Grade ${sug.gradeLabel || sug.grade}${sug.promoted ? " (24h sweep)" : ""} (${sug.gradeMult.toFixed(2)}x size${state.useGradedRisk === false ? " · graded OFF" : ""}${sug.slotMult < 1 ? ` · Slot #${sug.nightOrder} ${Math.round(sug.slotMult * 100)}%` : ""}) · Safe $${sug.suggestedUsd.toFixed(2)}`;
         const slotCls = rowSlot ? (rowSlot.slotType === "WILDCARD" ? "slot-wildcard" : (rowSlot.slotType === "BLOCKED" ? "slot-blocked" : "slot-primary")) : "";
         const slotHtml = rowSlot ? `<span class="slot-pill ${slotCls}" title="${esc(rowSlot.reason || rowSlot.badge)}">${esc(rowSlot.badge)}</span>` : "";
         const earnHtml = rowSlot?.postEarningsCaution ? `<span class="slot-pill slot-post-earn" title="${esc(rowSlot.reason || "Post-earnings evening")}">⚠ POST-EARNINGS</span>` : "";
@@ -2560,7 +2616,7 @@
             </div>
           </td>
           <td class="mono small">${esc(t.timePt)}</td>
-          <td class="mono"><strong>${esc(t.market)}</strong> <span class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></span><span class="grade-pill grade-${gCls}" title="${esc(gradeTip)}">${esc(sug.grade)}</span>${slotHtml}${earnHtml}</td>
+          <td class="mono"><strong>${esc(t.market)}</strong> <span class="${t.direction === "LONG" ? "good" : "bad"}"><strong>${esc(t.direction)}</strong></span><span class="grade-pill grade-${gCls}" title="${esc(gradeTip)}">${esc(sug.gradeLabel || sug.grade)}</span>${slotHtml}${earnHtml}</td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-entry" data-id="${esc(t.id)}" value="${esc(entryClean)}" title="Type to update entry/fill price"><button type="button" class="mini-copy" data-copy="${esc(entryClean)}" title="Click to copy entry">⧉</button></div></td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-stop" data-id="${esc(t.id)}" value="${esc(stopClean || "")}" placeholder="-" title="Type to update stop price">${stopClean ? `<button type="button" class="mini-copy" data-copy="${esc(stopClean)}" title="Click to copy stop">⧉</button>` : ""}</div></td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-target" data-id="${esc(t.id)}" value="${esc(tgtClean || "")}" placeholder="-" title="Type to update target price">${tgtClean ? `<button type="button" class="mini-copy" data-copy="${esc(tgtClean)}" title="Click to copy target">⧉</button>` : ""}<span class="muted small">${tpLabel}</span></div></td>
@@ -3892,15 +3948,28 @@
   $("radarGroupFilter")?.addEventListener("change", renderHeaterRadar);
   $("radarTierFilter")?.addEventListener("change", renderHeaterRadar);
 
-  $("copyPineBtn").addEventListener("click", async () => {
+  $("copyPineBtn")?.addEventListener("click", async () => {
     try {
       const res = await fetch("pine/Asian-IFVG-2R.pine");
       const text = await res.text();
-      await navigator.clipboard.writeText(text);
+      const ok = await copyTextReliable(text);
+      if (!ok) throw new Error("clipboard");
       $("copyPineBtn").textContent = "Copied!";
-      setTimeout(() => ($("copyPineBtn").textContent = "Copy Pine Script"), 2000);
+      setTimeout(() => ($("copyPineBtn").textContent = "Copy Single-Chart Pine"), 2000);
     } catch (_) {
       alert("Open pine/Asian-IFVG-2R.pine directly to copy when running from file://.");
+    }
+  });
+  $("copyRotatorPineBtn")?.addEventListener("click", async () => {
+    try {
+      const res = await fetch("pine/Asian-FVG-Heater-Rotator.pine");
+      const text = await res.text();
+      const ok = await copyTextReliable(text);
+      if (!ok) throw new Error("clipboard");
+      $("copyRotatorPineBtn").textContent = "Copied!";
+      setTimeout(() => ($("copyRotatorPineBtn").textContent = "Copy Top-4 Rotator Pine"), 2000);
+    } catch (_) {
+      alert("Open pine/Asian-FVG-Heater-Rotator.pine directly to copy when running from file://.");
     }
   });
 
@@ -4461,7 +4530,7 @@
     const rUpd = Number(remoteState.updatedAt || 0);
     const lUpd = Number(state.updatedAt || 0);
     if (rUpd > lUpd || (!lUpd && rUpd > 0)) {
-      for (const k of ["mode", "boPlan", "boBalanceOffset", "accountEpoch", "freshStartDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "autoTierScale", "dailyShield", "floorRecovery", "nightlyScaleDown", "silverCaution65", "holidayPause", "earningsGuard", "rule4OppDir", "soundChime"]) {
+      for (const k of ["mode", "boPlan", "boBalanceOffset", "accountEpoch", "freshStartDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "metalSweepBoost", "autoTierScale", "dailyShield", "floorRecovery", "nightlyScaleDown", "silverCaution65", "holidayPause", "earningsGuard", "rule4OppDir", "soundChime"]) {
         if (remoteState[k] !== undefined && state[k] !== remoteState[k]) {
           state[k] = remoteState[k];
           changed = true;
@@ -4482,6 +4551,7 @@
       if ($("riskPct")) $("riskPct").value = state.riskPct;
       if ($("feePct")) $("feePct").value = state.feePct;
       if ($("useGradedRiskChk")) $("useGradedRiskChk").checked = state.useGradedRisk !== false;
+      if ($("metalSweepChk")) $("metalSweepChk").checked = state.metalSweepBoost !== false;
       if ($("autoTierRiskChk")) $("autoTierRiskChk").checked = state.autoTierScale !== false;
       if ($("dailyShieldChk")) $("dailyShieldChk").checked = state.dailyShield !== false;
       if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
@@ -4686,6 +4756,7 @@
   $("riskPct").value = state.riskPct;
   $("feePct").value = state.feePct;
   if ($("useGradedRiskChk")) $("useGradedRiskChk").checked = state.useGradedRisk !== false;
+  if ($("metalSweepChk")) $("metalSweepChk").checked = state.metalSweepBoost !== false;
   if ($("autoTierRiskChk")) $("autoTierRiskChk").checked = state.autoTierScale !== false;
   if ($("dailyShieldChk")) $("dailyShieldChk").checked = state.dailyShield !== false;
   if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);

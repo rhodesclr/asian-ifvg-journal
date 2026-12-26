@@ -79,7 +79,8 @@
                   <label class="inline-lbl" title="Optional: type your exact current Breakout balance to sync prior P&L to the cent">Sync Bal $<input id="boExactBal" type="number" step="0.01" class="mono" placeholder="Auto"></label>
                   <label class="inline-lbl">Risk %<input id="riskPct" type="number" value="0.75" min="0.05" max="5" step="0.05" class="mono"></label>
                   <span class="inline-lbl mono small" title="Automatic Breakout official fees: Stocks &amp; Metals 0.02%/side, Crypto 0.04%/side, plus 0.0055% every 4h (0.033%/day) overnight swap">Fees: <strong>Auto (0.02%/0.04% + Swap)</strong><input id="feePct" type="hidden" value="0.02"></span>
-                  <label class="inline-lbl chk-inline" title="Smart Grading Split: A+ (3/3) 1.50x [INTC 1.35x], A (2/3 or 0/3) 1.00x, B (1/3) 0.80x, C (>7pm) 0.50x"><input id="useGradedRiskChk" type="checkbox" checked> Smart A+..C</label>
+                  <label class="inline-lbl chk-inline" title="Smart Grading Split: A+ (3/3) 1.50x [INTC 1.35x], A (2/3 or 0/3) 1.00x, B (1/3) 0.80x, C (>7pm) 0.50x · Metals 24h sweep promotes C/B/A to A+ 1.50x"><input id="useGradedRiskChk" type="checkbox" checked> Smart A+..C</label>
+                  <label class="inline-lbl chk-inline" title="FTMO V8 Metals 24h Swing-Sweep Boost: promotes GOLD &amp; SILVER setups (C/B/A → A+ 1.50x) when evening price sweeps the prior 24-hour (96-bar) high/low before entry"><input id="metalSweepChk" type="checkbox" checked> Metals 24h Sweep</label>
                   <label class="inline-lbl chk-inline" title="Auto-scale base risk by balance tier (0.50% <=95%, 0.75% around 100%, $100-$200+ above 102.5%). Uncheck to enter manual Risk % while keeping Daily Shield active."><input id="autoTierRiskChk" type="checkbox" checked> Auto Tier</label>
                   <label class="inline-lbl chk-inline" title="Always-on 44% Daily Slippage Shield (0.86 pool / 1.16x open holdback / 44% cap) + Floor Rule (Fixed $10 recovery <=$9,550, hard stop <=$9,450)"><input id="dailyShieldChk" type="checkbox" checked> Daily Shield</label>
                   <label class="inline-lbl chk-inline" title="Optional 0.65x safety cap on SILVER (2-yr gross DD is 2x Gold)"><input id="silverCautionChk" type="checkbox"> Silver 0.65x</label>
@@ -639,18 +640,20 @@
         </div>
         <div class="card">
           <div class="card-h">
-            <h2>Fixed Pine Script v6</h2>
-            <button id="copyPineBtn" class="btn primary" type="button">Copy Pine Script</button>
+            <h2>Fixed Pine Script v6 (v36)</h2>
+            <div class="row-actions">
+              <button id="copyPineBtn" class="btn primary" type="button">Copy Single-Chart Pine</button>
+              <button id="copyRotatorPineBtn" class="btn" type="button">Copy Top-4 Rotator Pine</button>
+            </div>
           </div>
-          <p class="small muted">Full audited script is saved at <code>pine/Asian-IFVG-2R.pine</code> in this project folder.</p>
+          <p class="small muted">Full audited scripts are saved at <code>pine/Asian-IFVG-2R.pine</code> and <code>pine/Asian-FVG-Heater-Rotator.pine</code> in this project folder.</p>
           <div id="pineAuditSummary" class="setup-guide">
             <ul>
-              <li>Full <strong>3-candle Asian FVG</strong> inside Sun–Thu 17:00–21:00 PT with <strong>17:00 opening candle stop</strong> &amp; <strong>2R target</strong>.</li>
+              <li>Full <strong>3-candle Asian FVG</strong> inside Sun–Thu 17:00–21:00 PT (6–10 PM BC winter / 5–9 PM BC summer).</li>
+              <li><strong>v36 Metals 24h Swing-Sweep Boost:</strong> Promotes <strong>GOLD &amp; SILVER</strong> setups (<code>C/B/A → A+ 1.50x</code>) when evening price sweeps the prior 24-hour (96-bar) high/low before entry.</li>
               <li><strong>Max stop filter (4.0x ATR14)</strong> blocks blown-out setups (e.g. Nov 22 Gold) with zero alerts.</li>
-              <li><strong>6:00 a.m. morning cutoff</strong> plots <code>6AM EXIT</code> and fires a <code>TIME EXIT</code> dynamic alert if TP/SL not hit overnight.</li>
+              <li><strong>Morning cutoff</strong> (11:00 a.m. PT on Silver/Stocks/Crypto; hold on Gold/INTC) fires a <code>TIME EXIT</code> dynamic alert if TP/SL not hit.</li>
               <li>Fixed <strong>1h / 4h EMA50</strong> double-shift mismatch (<code>htfConfirmedEma</code> + <code>lookahead_off</code>).</li>
-              <li>Removed duplicate static <code>alertcondition()</code> calls — dynamic <code>alert()</code> only.</li>
-              <li>Managed drawing pruning (<code>&lt;= 95</code> signal bundles = max 475 labels) &amp; capped <code>extendBars</code> at 500.</li>
             </ul>
           </div>
         </div>

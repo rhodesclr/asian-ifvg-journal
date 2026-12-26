@@ -455,3 +455,136 @@ test("Fix #2 adds +0.05 ATR cushion outward while keeping Target anchored and ro
   assert.equal(Number(simLong.signals[0].stop.toFixed(2)), simLong.signals[0].stop);
   assert.equal(Number(simLong.signals[0].target.toFixed(2)), simLong.signals[0].target);
 });
+
+test("v36 Metals 24h swing-sweep promotes GOLD/SILVER only (C/B/A -> A+ 1.50x), detects prior 96-bar sweep, and parses alert tags", () => {
+  // 1) gradeAsianFvgSignal promotes GOLD & SILVER (and XAUUSD/XAGUSD) only when swept24h = true
+  assert.deepEqual(gradeAsianFvgSignal(19, 30, 3, "GOLD", true), { grade: "A+", riskMult: 1.5 });
+  assert.deepEqual(gradeAsianFvgSignal(19, 30, 3, "SILVER", true), { grade: "A+", riskMult: 1.5 });
+  assert.deepEqual(gradeAsianFvgSignal(18, 30, 1, "GOLD", true), { grade: "A+", riskMult: 1.5 });
+  assert.deepEqual(gradeAsianFvgSignal(18, 15, 2, "SILVER", true), { grade: "A+", riskMult: 1.5 });
+  assert.deepEqual(gradeAsianFvgSignal(18, 15, 3, "XAUUSD", true), { grade: "A+", riskMult: 1.5 });
+  assert.deepEqual(gradeAsianFvgSignal(19, 30, 3, "XAGUSD", true), { grade: "A+", riskMult: 1.5 });
+
+  // Non-metals ignore swept24h completely
+  assert.deepEqual(gradeAsianFvgSignal(19, 30, 3, "INTC", true), { grade: "A+", riskMult: 1.35 });
+  assert.deepEqual(gradeAsianFvgSignal(19, 30, 3, "CRWV", true), { grade: "C", riskMult: 0.5 });
+  assert.deepEqual(gradeAsianFvgSignal(18, 15, 1, "NBIS", true), { grade: "B", riskMult: 0.8 });
+  assert.deepEqual(gradeAsianFvgSignal(18, 15, 3, "CRYPTO", true), { grade: "A", riskMult: 1.0 });
+
+  // Unswept Metals keep normal grade
+  assert.deepEqual(gradeAsianFvgSignal(19, 30, 3, "GOLD", false), { grade: "C", riskMult: 0.5 });
+  assert.deepEqual(gradeAsianFvgSignal(18, 30, 1, "SILVER", false), { grade: "B", riskMult: 0.8 });
+
+  // 2) runAsianFvgSimulation detects prior 96-bar low/high sweep (sessStartIdx >= 40)
+  // Build 48 quiet prior bars between [99..101], then evening session starting 17:00 PT sweeps below 99 (low=98.2),
+  // and fires a late bullish FVG at 19:15 PT (normally Grade C 0.5x) -> promoted to A+ 1.5x for GOLD, NOT for CRWV.
+  const sessStart = Date.parse("2026-12-22T00:00:00Z"); // Mon 17:00 PT (UTC-7)
+  const barsLongSweep = [];
+  for (let i = 48; i >= 1; i--) {
+    barsLongSweep.push(makeBar(sessStart - i * MIN15, 100, 101, 99, 100));
+  }
+  barsLongSweep.push(makeBar(sessStart + 0 * MIN15, 100, 100.5, 98.2, 99.6)); // 17:00 sweeps prior 96-bar low 99.0
+  for (let k = 1; k <= 6; k++) {
+    barsLongSweep.push(makeBar(sessStart + k * MIN15, 99.6, 100.2, 99.2, 99.7)); // 17:15..18:30 quiet
+  }
+  barsLongSweep.push(makeBar(sessStart + 7 * MIN15, 99.7, 100.1, 99.3, 99.8)); // 18:45 C1
+  barsLongSweep.push(makeBar(sessStart + 8 * MIN15, 99.8, 102.0, 99.7, 101.8)); // 19:00 C2 displacement
+  barsLongSweep.push(makeBar(sessStart + 9 * MIN15, 101.8, 103.0, 101.0, 102.6)); // 19:15 C3 bullish FVG (101.0 > 100.1)
+
+  const goldSim = runAsianFvgSimulation(barsLongSweep, [], [], {
+    marketKey: "GOLD",
+    atrPeriod: 2,
+    minGapAtr: 0.2,
+    maxStopAtr: 10.0,
+    stopCandle: "1700",
+    feeRatePerSide: 0,
+    metalSweepBoost: true,
+  });
+  assert.equal(goldSim.signals.length, 1);
+  assert.equal(goldSim.signals[0].direction, "LONG");
+  assert.equal(goldSim.signals[0].swept24h, true);
+  assert.equal(goldSim.signals[0].baseGrade, "C");
+  assert.equal(goldSim.signals[0].grade, "A+");
+  assert.equal(goldSim.signals[0].gradeMult, 1.5);
+  assert.equal(goldSim.signals[0].sweepPromoted, true);
+
+  // Same swept candles on GOLD with metalSweepBoost: false stay at base grade C
+  const goldOffSim = runAsianFvgSimulation(barsLongSweep, [], [], {
+    marketKey: "GOLD",
+    atrPeriod: 2,
+    minGapAtr: 0.2,
+    maxStopAtr: 10.0,
+    stopCandle: "1700",
+    feeRatePerSide: 0,
+    metalSweepBoost: false,
+  });
+  assert.equal(goldOffSim.signals[0].swept24h, true);
+  assert.equal(goldOffSim.signals[0].sweepPromoted, false);
+  assert.equal(goldOffSim.signals[0].grade, "C");
+  assert.equal(goldOffSim.signals[0].gradeMult, 0.5);
+
+  // Same swept candles on stock CRWV do NOT promote
+  const crwvSim = runAsianFvgSimulation(barsLongSweep, [], [], {
+    marketKey: "CRWV",
+    atrPeriod: 2,
+    minGapAtr: 0.2,
+    maxStopAtr: 10.0,
+    stopCandle: "1700",
+    feeRatePerSide: 0,
+    metalSweepBoost: true,
+  });
+  assert.equal(crwvSim.signals[0].swept24h, true);
+  assert.equal(crwvSim.signals[0].sweepPromoted, false);
+  assert.equal(crwvSim.signals[0].grade, "C");
+  assert.equal(crwvSim.signals[0].gradeMult, 0.5);
+
+  // Prior 96-bar high sweep on SHORT SILVER
+  const barsShortSweep = [];
+  for (let i = 48; i >= 1; i--) {
+    barsShortSweep.push(makeBar(sessStart - i * MIN15, 50, 51, 49, 50));
+  }
+  barsShortSweep.push(makeBar(sessStart + 0 * MIN15, 50, 51.8, 49.6, 50.4)); // 17:00 sweeps prior high 51.0
+  for (let k = 1; k <= 6; k++) {
+    barsShortSweep.push(makeBar(sessStart + k * MIN15, 50.4, 50.8, 49.8, 50.3));
+  }
+  barsShortSweep.push(makeBar(sessStart + 7 * MIN15, 50.3, 50.6, 49.9, 50.2)); // 18:45 C1
+  barsShortSweep.push(makeBar(sessStart + 8 * MIN15, 50.2, 50.3, 48.0, 48.2)); // 19:00 C2
+  barsShortSweep.push(makeBar(sessStart + 9 * MIN15, 48.2, 49.0, 47.2, 47.6)); // 19:15 C3 bearish FVG (49.0 < 49.9)
+  const silverSim = runAsianFvgSimulation(barsShortSweep, [], [], {
+    marketKey: "SILVER",
+    atrPeriod: 2,
+    minGapAtr: 0.2,
+    maxStopAtr: 10.0,
+    stopCandle: "1700",
+    feeRatePerSide: 0,
+    metalSweepBoost: true,
+  });
+  assert.equal(silverSim.signals.length, 1);
+  assert.equal(silverSim.signals[0].direction, "SHORT");
+  assert.equal(silverSim.signals[0].swept24h, true);
+  assert.equal(silverSim.signals[0].sweepPromoted, true);
+  assert.equal(silverSim.signals[0].baseGrade, "C");
+  assert.equal(silverSim.signals[0].grade, "A+");
+  assert.equal(silverSim.signals[0].gradeMult, 1.5);
+
+  // 3) parseTradingViewAlert parses promoted [Grade C->A+ | 1.5x] [24h SWEEP] tags
+  const pSwp = parseTradingViewAlert(`CONFIRMED Top-1 LONG GOLD [Grade C->A+ | 1.5x] [24h SWEEP] (Roster #1 · Heater +4.2R)
+Entry 4002.50  Stop 3985.00  Target 4037.50 (2R)
+Gap 0.55 ATR - enter now on next candle open`);
+  assert.equal(pSwp.stage, "CONFIRMED");
+  assert.equal(pSwp.market, "GOLD");
+  assert.equal(pSwp.baseGrade, "C");
+  assert.equal(pSwp.grade, "A+");
+  assert.equal(pSwp.gradeMult, 1.5);
+  assert.equal(pSwp.swept24h, true);
+
+  const pSwpArrow = parseTradingViewAlert(`EARLY WARNING (UNCONFIRMED) Asian FVG forming SHORT HIP3XYZ:SILVERUSDC.P [Grade B→A+ | 1.5x] [24h SWEEP]
+Wait for 15m candle close to confirm gap stays open.
+Est. entry 42.10  Est. stop 42.40  Est. target 41.50 (2R)
+Est. risk 0.30 pts (0.71%)  EMA agree 1/3  Gap size 0.45 ATR`);
+  assert.equal(pSwpArrow.baseGrade, "B");
+  assert.equal(pSwpArrow.grade, "A+");
+  assert.equal(pSwpArrow.gradeMult, 1.5);
+  assert.equal(pSwpArrow.swept24h, true);
+});
+

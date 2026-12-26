@@ -1390,3 +1390,93 @@ test("v35.1 adds 2027 FOMC early-exit warnings, cloud earnings calendar sync, an
   assert.match(redrawn, /Tonight's Top-4:/);
   assert.match(redrawn, /GOLD/);
 });
+
+test("v36 Metals 24h Swing-Sweep boosts GOLD/SILVER (C -> A+ 1.50x) respecting toggle, Daily Shield, non-metal exclusion, and Pine v6 parity", () => {
+  const mkPending = (id, market, timePt, emaAgree, swept24h) => ({
+    id, auto: true, decision: "PENDING", mode: "LIVE", market, direction: "LONG",
+    timePt, dateKey: 20270105, entry: 100, fill: 100, stop: 99, target: 102, tpR: 2, emaAgree, swept24h, outcome: "OPEN",
+  });
+  const bo10k = { baseRiskUsd: 75, dailyRoomLeft: 300, maxDdRoomLeft: 600, openCommittedRiskUsd: 0, liveBalance: 10000, maxSafeUsd: 113.52 };
+  const app = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false,
+    accountEpoch: 20270101, freshStartDateKey: 20270103,
+    trades: [
+      mkPending("swp_gold", "GOLD",   "2027-01-05 19:30", 3, true), // normally C ($37.50) -> promoted to A+ ($112.50)
+      mkPending("swp_sil",  "SILVER", "2027-01-05 18:30", 1, true), // normally B ($60.00) -> promoted to A+ ($112.50)
+      mkPending("swp_crwv", "CRWV",   "2027-01-05 19:30", 3, true), // stock ignores sweep -> stays C ($37.50)
+      mkPending("swp_intc", "INTC",   "2027-01-05 19:30", 1, true), // INTC ignores sweep -> stays B ($60.00)
+      mkPending("swp_bch",  "BCH",    "2027-01-05 19:30", 3, true), // crypto ignores sweep -> stays A ($75.00)
+    ],
+  });
+  assert.equal(app.getState().metalSweepBoost, true);
+  assert.equal(app.elements.get("metalSweepChk").checked, true);
+
+  const byId = new Map(app.getState().trades.map((t) => [t.id, t]));
+  const slot1 = { nightOrder: 1, slotMult: 1, priorPendingUsd: 0 };
+
+  const rGold = app.ctx.__calcSuggestedTradeRiskForTest(byId.get("swp_gold"), bo10k, slot1);
+  assert.equal(rGold.grade, "A+");
+  assert.equal(rGold.gradeLabel, "C → A+");
+  assert.equal(rGold.promoted, true);
+  assert.equal(Number(rGold.suggestedUsd.toFixed(2)), 112.50);
+  assert.match(rGold.reason, /24h sweep/);
+
+  const rSil = app.ctx.__calcSuggestedTradeRiskForTest(byId.get("swp_sil"), bo10k, slot1);
+  assert.equal(rSil.grade, "A+");
+  assert.equal(rSil.gradeLabel, "B → A+");
+  assert.equal(Number(rSil.suggestedUsd.toFixed(2)), 112.50);
+
+  // Respects Daily Shield when a prior pending trade already committed risk
+  const rGoldShield = app.ctx.__calcSuggestedTradeRiskForTest(byId.get("swp_gold"), bo10k, { nightOrder: 2, slotMult: 1, priorPendingUsd: 112.50 });
+  assert.equal(Number(rGoldShield.suggestedUsd.toFixed(2)), 56.10);
+
+  // Non-metals must NOT promote on swept24h
+  const rCrwv = app.ctx.__calcSuggestedTradeRiskForTest(byId.get("swp_crwv"), bo10k, slot1);
+  assert.equal(rCrwv.grade, "C");
+  assert.equal(rCrwv.promoted, false);
+  assert.equal(Number(rCrwv.suggestedUsd.toFixed(2)), 37.50);
+
+  const rIntc = app.ctx.__calcSuggestedTradeRiskForTest(byId.get("swp_intc"), bo10k, slot1);
+  assert.equal(rIntc.grade, "B");
+  assert.equal(rIntc.promoted, false);
+  assert.equal(Number(rIntc.suggestedUsd.toFixed(2)), 60.00);
+
+  const rBch = app.ctx.__calcSuggestedTradeRiskForTest(byId.get("swp_bch"), bo10k, slot1);
+  assert.equal(rBch.grade, "A");
+  assert.equal(rBch.promoted, false);
+  assert.equal(Number(rBch.suggestedUsd.toFixed(2)), 75.00);
+
+  // Toggle OFF reverts GOLD back to base Grade C ($37.50)
+  app.elements.get("metalSweepChk").checked = false;
+  app.elements.get("metalSweepChk").dispatch("change");
+  assert.equal(app.getState().metalSweepBoost, false);
+  const rGoldOff = app.ctx.__calcSuggestedTradeRiskForTest(byId.get("swp_gold"), bo10k, slot1);
+  assert.equal(rGoldOff.grade, "C");
+  assert.equal(rGoldOff.promoted, false);
+  assert.equal(Number(rGoldOff.suggestedUsd.toFixed(2)), 37.50);
+
+  // Remote cloud sync flips metalSweepBoost back ON when remote is newer
+  app.ctx.__mergeRemoteStateForTest({
+    accountEpoch: 20270101,
+    updatedAt: Date.now() + 500000,
+    metalSweepBoost: true,
+    trades: [],
+  });
+  assert.equal(app.getState().metalSweepBoost, true);
+  assert.equal(app.elements.get("metalSweepChk").checked, true);
+
+  // Both Pine v6 scripts contain v36 sweep detection & Rotator stays <= 40 security feeds
+  const singlePine = fs.readFileSync(path.join(ROOT, "pine", "Asian-IFVG-2R.pine"), "utf8");
+  const rotPine = fs.readFileSync(path.join(ROOT, "pine", "Asian-FVG-Heater-Rotator.pine"), "utf8");
+  for (const [name, src] of [["Asian-IFVG-2R.pine", singlePine], ["Asian-FVG-Heater-Rotator.pine", rotPine]]) {
+    assert.match(src, /metalSweepBoost/, `${name} missing metalSweepBoost`);
+    assert.match(src, /ta\.lowest\(low\[1\],\s*96\)/, `${name} missing prior 96-bar low`);
+    assert.match(src, /ta\.highest\(high\[1\],\s*96\)/, `${name} missing prior 96-bar high`);
+    assert.match(src, /24h SWEEP/, `${name} missing 24h SWEEP tag`);
+  }
+  const secCalls = (rotPine.match(/request\.security\(/g) || []).length;
+  assert.equal(secCalls <= 40, true, `Rotator has ${secCalls} request.security calls (>40)`);
+  assert.match(rotPine, /Top-4 \(v36 3\+1\)/);
+  assert.match(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), /id="copyRotatorPineBtn"/);
+});
+

@@ -475,6 +475,10 @@
     let lastSignalDate = null;
     let curSessDate = null;
     let sessBarCount = 0;
+    let sessStartIdx = -1;
+    let prior24hLow = NaN;
+    let prior24hHigh = NaN;
+    let prior24hKnown = false;
     let sessOpenLow = NaN;
     let sessOpenHigh = NaN;
     let sess1715Low = NaN;
@@ -490,6 +494,23 @@
       if (inSess) {
         if (curSessDate !== vp.dateKey) {
           curSessDate = vp.dateKey;
+          sessStartIdx = barIdx;
+          if (sessStartIdx >= 40) {
+            const pStart = Math.max(0, sessStartIdx - 96);
+            let pLo = Infinity;
+            let pHi = -Infinity;
+            for (let k = pStart; k < sessStartIdx; k++) {
+              if (bars15m[k].l < pLo) pLo = bars15m[k].l;
+              if (bars15m[k].h > pHi) pHi = bars15m[k].h;
+            }
+            prior24hLow = pLo;
+            prior24hHigh = pHi;
+            prior24hKnown = Number.isFinite(pLo) && Number.isFinite(pHi);
+          } else {
+            prior24hLow = NaN;
+            prior24hHigh = NaN;
+            prior24hKnown = false;
+          }
           sessBarCount = 0;
           sessOpenLow = bar.l;
           sessOpenHigh = bar.h;
@@ -616,7 +637,12 @@
               const exitTimePt = primary.exitIdx != null
                 ? vancouverParts(bars15m[primary.exitIdx].t + (primary.status === "TIME_6AM" ? 15 * 60_000 : 0)).label
                 : null;
-              const gradeInfo = gradeAsianFvgSignal(vp.hour, vp.minute, agree, opts.marketKey || (opts.isCrypto ? "CRYPTO" : ""));
+              const swept24h = Boolean(prior24hKnown && (candDir > 0 ? sessSwingLow < prior24hLow : sessSwingHigh > prior24hHigh));
+              const mktKey = opts.marketKey || (opts.isCrypto ? "CRYPTO" : "");
+              const baseGradeInfo = gradeAsianFvgSignal(vp.hour, vp.minute, agree, mktKey, false);
+              const useMetalSweep = opts.metalSweepBoost !== false;
+              const gradeInfo = gradeAsianFvgSignal(vp.hour, vp.minute, agree, mktKey, useMetalSweep && swept24h);
+              const sweepPromoted = Boolean(useMetalSweep && swept24h && gradeInfo.riskMult > baseGradeInfo.riskMult + 1e-6);
 
               signals.push({
                 barIdx,
@@ -631,6 +657,10 @@
                 tpR: effTpR,
                 grade: gradeInfo.grade,
                 gradeMult: gradeInfo.riskMult,
+                baseGrade: baseGradeInfo.grade,
+                baseGradeMult: baseGradeInfo.riskMult,
+                swept24h,
+                sweepPromoted,
                 risk,
                 riskPct,
                 gapLow: candGl,
@@ -684,7 +714,9 @@
     };
   }
 
-  function gradeAsianFvgSignal(hourOrTimePt, minute = null, emaAgree = 0, marketKey = "") {
+  const METAL_SWEEP_KEYS = new Set(["GOLD", "SILVER", "XAUUSD", "XAGUSD"]);
+
+  function gradeAsianFvgSignal(hourOrTimePt, minute = null, emaAgree = 0, marketKey = "", swept24h = false) {
     let hr = 18;
     let mn = 0;
     if (typeof hourOrTimePt === "string") {
@@ -699,19 +731,24 @@
     }
     const mkt = String(marketKey || "").toUpperCase();
     const agree = Number(emaAgree || 0);
+    let out;
     if (mkt === "CRYPTO") {
-      return { grade: "A", riskMult: 1.0 };
+      out = { grade: "A", riskMult: 1.0 };
+    } else if (mkt === "INTC") {
+      if (agree >= 3) out = { grade: "A+", riskMult: 1.35 };
+      else if (agree === 2 || agree === 0) out = { grade: "A", riskMult: 1.0 };
+      else out = { grade: "B", riskMult: 0.8 };
+    } else {
+      const isPrime = hr * 60 + mn <= 19 * 60;
+      if (!isPrime) out = { grade: "C", riskMult: 0.5 };
+      else if (agree >= 3) out = { grade: "A+", riskMult: 1.5 };
+      else if (agree === 2 || agree === 0) out = { grade: "A", riskMult: 1.0 };
+      else out = { grade: "B", riskMult: 0.8 };
     }
-    if (mkt === "INTC") {
-      if (agree >= 3) return { grade: "A+", riskMult: 1.35 };
-      if (agree === 2 || agree === 0) return { grade: "A", riskMult: 1.0 };
-      return { grade: "B", riskMult: 0.8 };
+    if (Boolean(swept24h) && METAL_SWEEP_KEYS.has(mkt)) {
+      return { grade: "A+", riskMult: 1.5 };
     }
-    const isPrime = hr * 60 + mn <= 19 * 60;
-    if (!isPrime) return { grade: "C", riskMult: 0.5 };
-    if (agree >= 3) return { grade: "A+", riskMult: 1.5 };
-    if (agree === 2 || agree === 0) return { grade: "A", riskMult: 1.0 };
-    return { grade: "B", riskMult: 0.8 };
+    return out;
   }
 
   function parseTradingViewAlert(rawText) {
@@ -746,7 +783,7 @@
     const riskPts = num(/(?:Est\.\s*)?Risk\s+([0-9]+(?:\.[0-9]+)?)\s*pts/i);
     const riskPct = num(/Risk\s+[0-9.]+\s*pts\s*\(([0-9]+(?:\.[0-9]+)?)%\)/i);
     const emaAgree = num(/EMA\s*agree\s+([0-3])\/3/i);
-    const gradeMatch = text.match(/\[Grade\s+(A\+|A|B|C)(?:\s*\|\s*([\d.]+)x)?\]/i);
+    const gradeMatch = text.match(/\[Grade\s+(?:(A|B|C)\s*(?:->|→)\s*)?(A\+|A|B|C)(?:\s*\|\s*([\d.]+)x)?[^\]]*\]/i);
     const beyondAtr = num(/(?:Beyond\s*gap|Gap\s*size)\s+(-?[0-9]+(?:\.[0-9]+)?)\s*ATR/i);
     const timeMatch = text.match(/(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})/);
 
@@ -761,8 +798,10 @@
       riskPts,
       riskPct,
       emaAgree,
-      grade: gradeMatch ? gradeMatch[1].toUpperCase() : null,
-      gradeMult: gradeMatch && gradeMatch[2] ? Number(gradeMatch[2]) : null,
+      grade: gradeMatch ? gradeMatch[2].toUpperCase() : null,
+      baseGrade: gradeMatch && gradeMatch[1] ? gradeMatch[1].toUpperCase() : null,
+      gradeMult: gradeMatch && gradeMatch[3] ? Number(gradeMatch[3]) : null,
+      swept24h: Boolean((gradeMatch && gradeMatch[1]) || /\b24h\s*sweep\b/i.test(text)),
       beyondAtr,
       signalTime: timeMatch ? timeMatch[1] : null,
     };

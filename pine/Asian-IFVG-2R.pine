@@ -71,6 +71,8 @@ cutoffHour   = input.int(11, "Morning cutoff hour (session TZ)", minval=0, maxva
 onlyFirst    = input.bool(true, "Only first signal per session", group=grpTrade)
 earlyWarn    = input.bool(true, "Early warning alert (intrabar while Candle 3 forms)", group=grpTrade)
 cryptoHeaterGate = input.bool(true, "Crypto Auto: only signal on One-Way +5..8.5R Heater + 3/3 EMA50", group=grpTrade)
+metalSweepBoost  = input.bool(true, "Metals 24h Swing-Sweep -> A+ (1.50x)", group=grpTrade,
+     tooltip="Promotes GOLD & SILVER setups (C/B/A -> A+ 1.50x) when evening price sweeps the prior 24-hour (96-bar) high/low before entry.")
 
 grpDisplay = "Display"
 showAgree    = input.bool(true, "Show EMA50 agreement (log only)", group=grpDisplay)
@@ -134,7 +136,7 @@ calcTargetR(float riskPts, float atrVal) =>
             rMult := math.min(stretchMaxR, tpR + stretchSlopeR * (stretchStartAtr - sAtr))
     rMult
 
-calcGrade(int hr, int mn, int agree) =>
+calcGrade(int hr, int mn, int agree, bool sweptMetal) =>
     bool isPrime = (hr * 60 + mn) <= 19 * 60
     string g = "B"
     float gm = 0.80
@@ -150,7 +152,11 @@ calcGrade(int hr, int mn, int agree) =>
     else
         g  := agree >= 3 ? "A+" : ((agree == 2 or agree == 0) ? "A" : "B")
         gm := agree >= 3 ? 1.50 : ((agree == 2 or agree == 0) ? 1.00 : 0.80)
-    [g, gm]
+    bool promoted = sweptMetal and gm < 1.50
+    string dispG = (sweptMetal and g != "A+") ? (g + "->A+") : g
+    string effG  = sweptMetal ? "A+" : g
+    float  effGM = sweptMetal ? 1.50 : gm
+    [effG, effGM, dispG, promoted]
 
 resolveStopBase(int dir, float entryPx, float c1Wick, string mode, float openL, float openH, float s1715L, float s1715H, float swL, float swH, float atrVal) =>
     float p1700 = dir > 0 ? openL : openH
@@ -187,6 +193,8 @@ float ema15 = ta.ema(close, 50)
 float ema1h = request.security(syminfo.tickerid, "60",  htfConfirmedEma(50), lookahead=barmerge.lookahead_off)
 float ema4h = request.security(syminfo.tickerid, "240", htfConfirmedEma(50), lookahead=barmerge.lookahead_off)
 float atr14 = ta.atr(atrLen)
+float prior96LowSeries  = ta.lowest(low[1], 96)
+float prior96HighSeries = ta.highest(high[1], 96)
 
 plot(plotEma15 ? ema15 : na, "EMA50 15m", color=color.new(#00E5FF, 15), linewidth=1)
 plot(plotEma1h ? ema1h : na, "EMA50 1h",  color=color.new(#FFD54F, 15), linewidth=2)
@@ -228,15 +236,17 @@ type SignalDrawings
 
 var array<SignalDrawings> drawings = array.new<SignalDrawings>()
 
-var int    sessDateKey   = na
-var int    sessStartBar  = na
-var int    sessBarCount  = 0
-var float  sessOpenLow   = na
-var float  sessOpenHigh  = na
-var float  sess1715Low   = na
-var float  sess1715High  = na
-var float  sessSwingLow  = na
-var float  sessSwingHigh = na
+var int    sessDateKey     = na
+var int    sessStartBar    = na
+var int    sessBarCount    = 0
+var float  sessOpenLow     = na
+var float  sessOpenHigh    = na
+var float  sess1715Low     = na
+var float  sess1715High    = na
+var float  sessSwingLow    = na
+var float  sessSwingHigh   = na
+var float  sessPrior24Low  = na
+var float  sessPrior24High = na
 
 var int    lastSignalDate  = na
 var int    lastSkippedDate = na
@@ -390,15 +400,17 @@ if is15m and barstate.isconfirmed
 
     if inSession
         if na(sessDateKey) or sessDateKey != dateKey
-            sessDateKey   := dateKey
-            sessStartBar  := bar_index
-            sessBarCount  := 0
-            sessOpenLow   := low
-            sessOpenHigh  := high
-            sess1715Low   := na
-            sess1715High  := na
-            sessSwingLow  := low
-            sessSwingHigh := high
+            sessDateKey     := dateKey
+            sessStartBar    := bar_index
+            sessBarCount    := 0
+            sessOpenLow     := low
+            sessOpenHigh    := high
+            sess1715Low     := na
+            sess1715High    := na
+            sessSwingLow    := low
+            sessSwingHigh   := high
+            sessPrior24Low  := bar_index >= 40 ? prior96LowSeries : na
+            sessPrior24High := bar_index >= 40 ? prior96HighSeries : na
         else
             sessBarCount  += 1
             if sessBarCount == 1
@@ -486,8 +498,9 @@ if is15m and barstate.isconfirmed
                         lastAgree  := agree
                         lastGapPts    := gapWidth
                         lastGapAtr    := gapAtr
-                        [sigG, sigGM] = calcGrade(hour(time, tzInput), minute(time, tzInput), agree)
-                        lastGrade     := isWarmup ? "WARMUP" : sigG
+                        bool sweptMetal = metalSweepBoost and isMetalAuto and not na(sessPrior24Low) and (candDir > 0 ? sessSwingLow < sessPrior24Low : sessSwingHigh > sessPrior24High)
+                        [sigG, sigGM, sigDispG, _sigProm] = calcGrade(hour(time, tzInput), minute(time, tzInput), agree, sweptMetal)
+                        lastGrade     := isWarmup ? "WARMUP" : (sweptMetal ? (sigDispG + " 24h SWP") : sigG)
                         lastGradeMult := isWarmup ? 0.0 : sigGM
                         lastWhen      := str.format_time(time, "yyyy-MM-dd HH:mm", tzInput)
 
@@ -544,7 +557,8 @@ if is15m and barstate.isconfirmed
                              style=label.style_label_left, color=color.new(color.red, 20), textcolor=color.white, size=size.small)
                         label lblTgt  = label.new(x2, target, "Target " + fmtPx(target) + " (" + str.tostring(effTpR, "#.##") + "R)",
                              style=label.style_label_left, color=color.new(color.green, 20), textcolor=color.white, size=size.small)
-                        string sigBadge = isWarmup ? ("WARMUP · " + str.tostring(agree) + "/3") : ((useAuto and isCryptoAuto and cryptoHeaterGate) ? (sigG + " " + str.tostring(sigGM, "#.##") + "x · HEATER") : (sigG + " " + str.tostring(sigGM, "#.##") + "x"))
+                        string swpBadge = sweptMetal ? " · 24h SWEEP" : ""
+                        string sigBadge = isWarmup ? ("WARMUP · " + str.tostring(agree) + "/3") : ((useAuto and isCryptoAuto and cryptoHeaterGate) ? (sigDispG + " " + str.tostring(sigGM, "#.##") + "x · HEATER") : (sigDispG + " " + str.tostring(sigGM, "#.##") + "x" + swpBadge))
                         label lblSig  = label.new(bar_index, entry,
                              (candDir > 0 ? "LONG" : "SHORT") + " [" + sigBadge + "]\n" + fmtPx(entry),
                              style=candDir > 0 ? label.style_label_up : label.style_label_down,
@@ -553,10 +567,11 @@ if is15m and barstate.isconfirmed
 
                         if not isWarmup
                             string gapStr = na(gapAtr) ? "n/a" : str.tostring(gapAtr, "#.##") + " ATR"
+                            string swpAlertTag = sweptMetal ? " [24h SWEEP]" : ""
                             string msg = str.format(
-                                 "CONFIRMED Asian FVG {0} {1} [Grade {2} | {3}x]\nEntry {4}  Stop {5}  Target {6} ({7}R)\nRisk {8} pts ({9}%)  EMA agree {10}/3  Gap size {11}\n{12} {13} - enter now on next candle open",
+                                 "CONFIRMED Asian FVG {0} {1} [Grade {2} | {3}x]{14}\nEntry {4}  Stop {5}  Target {6} ({7}R)\nRisk {8} pts ({9}%)  EMA agree {10}/3  Gap size {11}\n{12} {13} - enter now on next candle open",
                                  candDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
-                                 sigG, str.tostring(sigGM, "#.##"),
+                                 sigDispG, str.tostring(sigGM, "#.##"),
                                  fmtPx(entry),
                                  fmtPx(stop),
                                  fmtPx(target),
@@ -565,7 +580,7 @@ if is15m and barstate.isconfirmed
                                  str.tostring(riskPct, "#.##"),
                                  str.tostring(agree),
                                  gapStr,
-                                 lastWhen, tzInput)
+                                 lastWhen, tzInput, swpAlertTag)
                             alert(msg, alert.freq_once_per_bar_close)
 
 // ------------------ Stage 1: EARLY WARNING (intrabar Candle 3) --------------
@@ -619,12 +634,14 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
                 float eTarget     = round2Dec ? roundDir2(eUnroundTp, eDir) : eUnroundTp
                 float eTpR        = eRisk > 0.0 ? (eDir * (eTarget - eEntry)) / eRisk : eBaseTpR
                 float eGapAtr = (not na(atr14) and atr14 > 0) ? (eGh - eGl) / atr14 : na
-                [eG, eGM] = calcGrade(hour(time, tzInput), minute(time, tzInput), eAgree)
+                bool eSweptMetal = metalSweepBoost and isMetalAuto and not na(sessPrior24Low) and (eDir > 0 ? math.min(nz(sessSwingLow, low), low) < sessPrior24Low : math.max(nz(sessSwingHigh, high), high) > sessPrior24High)
+                [eG, eGM, eDispG, _eProm] = calcGrade(hour(time, tzInput), minute(time, tzInput), eAgree, eSweptMetal)
                 string eGapStr = na(eGapAtr) ? "n/a" : str.tostring(eGapAtr, "#.##") + " ATR"
+                string eSwpTag = eSweptMetal ? " [24h SWEEP]" : ""
                 string eMsg = str.format(
-                     "EARLY WARNING (UNCONFIRMED) Asian FVG forming {0} {1} [Grade {2} | {3}x]\nWait for 15m candle close to confirm gap stays open.\nEst. entry {4}  Est. stop {5}  Est. target {6} ({7}R)\nEst. risk {8} pts ({9}%)  EMA agree {10}/3  Gap size {11}",
+                     "EARLY WARNING (UNCONFIRMED) Asian FVG forming {0} {1} [Grade {2} | {3}x]{12}\nWait for 15m candle close to confirm gap stays open.\nEst. entry {4}  Est. stop {5}  Est. target {6} ({7}R)\nEst. risk {8} pts ({9}%)  EMA agree {10}/3  Gap size {11}",
                      eDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
-                     eG, str.tostring(eGM, "#.##"),
+                     eDispG, str.tostring(eGM, "#.##"),
                      fmtPx(eEntry),
                      fmtPx(eStop),
                      fmtPx(eTarget),
@@ -632,7 +649,7 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
                      fmtPx(eRisk),
                      str.tostring(100.0 * eRisk / eEntry, "#.##"),
                      str.tostring(eAgree),
-                     eGapStr)
+                     eGapStr, eSwpTag)
                 alert(eMsg, alert.freq_once_per_bar)
 
 // ----------------------------- Table (Live on Last Bar) ---------------------
