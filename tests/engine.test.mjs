@@ -588,3 +588,37 @@ Est. risk 0.30 pts (0.71%)  EMA agree 1/3  Gap size 0.45 ATR`);
   assert.equal(pSwpArrow.swept24h, true);
 });
 
+test("v37.1 Weekend Signals (includeWeekends=true) unlocks Fri & Sat 17:00-21:00 PT while keeping Sun-Thu default unchanged", () => {
+  const fri1700 = Date.parse("2026-12-26T00:00:00Z"); // Fri 17:00 PT
+  const sat1700 = Date.parse("2026-12-27T00:00:00Z"); // Sat 17:00 PT
+  const sat1800 = Date.parse("2026-12-27T01:00:00Z"); // Sat 18:00 PT
+  const sat2100 = Date.parse("2026-12-27T04:00:00Z"); // Sat 21:00 PT
+
+  // Default Sun-Thu unchanged
+  assert.equal(isInAsianSession(fri1700), false);
+  assert.equal(isInAsianSession(sat1800), false);
+  // Weekend mode enabled
+  assert.equal(isInAsianSession(fri1700, true), true);
+  assert.equal(isInAsianSession(sat1800, true), true);
+  assert.equal(isInAsianSession(sat2100, true), false);
+
+  // Build Saturday Dec 26 2026 17:00-18:00 PT bars with a valid bullish FVG
+  const satBars = [];
+  for (let i = 20; i >= 1; i--) {
+    satBars.push(makeBar(sat1700 - i * MIN15, 42.0, 42.2, 41.8, 42.0));
+  }
+  satBars.push(makeBar(sat1700 + 0 * MIN15, 42.0, 42.2, 41.5, 42.1)); // Sat 17:00 PT
+  satBars.push(makeBar(sat1700 + 1 * MIN15, 42.1, 42.3, 41.9, 42.2)); // Sat 17:15 PT C1 (high 42.3)
+  satBars.push(makeBar(sat1700 + 2 * MIN15, 42.2, 42.9, 42.1, 42.8)); // Sat 17:30 PT C2
+  satBars.push(makeBar(sat1700 + 3 * MIN15, 42.8, 43.2, 42.6, 43.1)); // Sat 17:45 PT C3 bullish FVG (low 42.6 > 42.3)
+
+  const defaultOff = runAsianFvgSimulation(satBars, [], [], { marketKey: "SILVER", atrPeriod: 2, minGapAtr: 0.2, maxStopAtr: 10, feeRatePerSide: 0 });
+  assert.equal(defaultOff.signals.length, 0);
+
+  const weekendOn = runAsianFvgSimulation(satBars, [], [], { marketKey: "SILVER", atrPeriod: 2, minGapAtr: 0.2, maxStopAtr: 10, feeRatePerSide: 0, includeWeekends: true });
+  assert.equal(weekendOn.signals.length, 1);
+  assert.equal(weekendOn.signals[0].dateKey, 20261226);
+  assert.equal(weekendOn.signals[0].direction, "LONG");
+});
+
+

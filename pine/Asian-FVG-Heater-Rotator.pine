@@ -33,7 +33,8 @@ stockMinHeaterR  = input.float(4.0, "Stock backup promotion threshold (Last-10 R
 showRosterTbl    = input.bool(true, "Show Top-4 Roster table (bottom-right)", group=grpSess)
 use3Plus1Rule    = input.bool(true, "3+1 Rule: Max 1 Stock + 1 Crypto + 1 Metal + 1 Wildcard/night (incl. 2nd metal)", group=grpSess)
 allowWildcard    = input.bool(true, "Allow #4 Wildcard slot (uncheck if cushion < $150)", group=grpSess)
-holidayPause     = input.bool(true, "Holiday Pause (Dec 24 - Jan 2: suppress live alerts)", group=grpSess)
+holidayPause     = input.bool(false, "Holiday Pause (Dec 24 - Jan 2: suppress live alerts)", group=grpSess)
+includeWeekends  = input.bool(true, "Weekend Signals (Fri & Sat 5-9pm PT: live alerts ON, Heater stays Sun-Thu)", group=grpSess)
 enableEarningsGuard = input.bool(true, "Pre-Earnings Stock Guard (11am INTC exit + T-1 unconfirmed/BMO skip)", group=grpSess)
 extraEarningsInput  = input.string("", "Extra Earnings (SYM:YYYYMMDD:AMC|UNK)", group=grpSess)
 metalSweepBoost     = input.bool(true, "Metals 24h Swing-Sweep -> A+ (1.50x)", group=grpSess,
@@ -240,9 +241,11 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
     var float h4Sum = 0.0
     var int   h4Cnt = 0
     var float e4h   = na
-    int dow     = dayofweek(time, tzInput)
-    bool vDay   = dow == dayofweek.sunday or (dow >= dayofweek.monday and dow <= dayofweek.thursday)
-    bool inSess = not na(time(timeframe.period, sessInput, tzInput)) and vDay
+    int dow         = dayofweek(time, tzInput)
+    bool vDay       = dow == dayofweek.sunday or (dow >= dayofweek.monday and dow <= dayofweek.thursday)
+    bool inSessCore = not na(time(timeframe.period, sessInput, tzInput)) and vDay
+    bool isWkndBar  = includeWeekends and not inSessCore and (dow == dayofweek.friday or dow == dayofweek.saturday) and not na(time(timeframe.period, "1700-2100:67", tzInput))
+    bool inSess     = inSessCore or isWkndBar
     int dKey    = year(time, tzInput) * 10000 + month(time, tzInput) * 100 + dayofmonth(time, tzInput)
     int cDKey   = year(time_close, tzInput) * 10000 + month(time_close, tzInput) * 100 + dayofmonth(time_close, tzInput)
     int cHr     = hour(time_close, tzInput)
@@ -465,37 +468,8 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
                         float baseR = calcTargetR(refR, atr14, useStretch)
                         float tpPx = roundDir2(ent + cDir * baseR * refR, cDir)
                         float effR = riskPts > 0.0 ? (cDir * (tpPx - ent)) / riskPts : baseR
-                        if not bg1Open
-                            bg1Open := true
-                            bg1Dir  := cDir
-                            bg1Ent  := ent
-                            bg1Sl   := slPx
-                            bg1Tp   := tpPx
-                            bg1Date := dKey
-                            bg1Time := time_close
-                        else if not bg2Open
-                            bg2Open := true
-                            bg2Dir  := cDir
-                            bg2Ent  := ent
-                            bg2Sl   := slPx
-                            bg2Tp   := tpPx
-                            bg2Date := dKey
-                            bg2Time := time_close
-                        else
-                            bool closeFirst = bg1Time <= bg2Time
-                            float oEnt = closeFirst ? bg1Ent : bg2Ent
-                            float oSl  = closeFirst ? bg1Sl  : bg2Sl
-                            int   oDir = closeFirst ? bg1Dir : bg2Dir
-                            int   oTm  = closeFirst ? bg1Time : bg2Time
-                            float oRsk = math.abs(oEnt - oSl)
-                            float oSw  = oEnt * 0.000055 * math.floor(math.max(0.0, float(time_close - oTm)) / 14400000.0)
-                            float oNr  = oRsk > 0.0 ? ((oDir * (close - oEnt)) - ((oEnt + close) * sideFee + oSw)) / oRsk : 0.0
-                            histR.push(oNr)
-                            histD.push(oDir)
-                            if histR.size() > 20
-                                histR.shift()
-                                histD.shift()
-                            if closeFirst
+                        if not isWkndBar
+                            if not bg1Open
                                 bg1Open := true
                                 bg1Dir  := cDir
                                 bg1Ent  := ent
@@ -503,7 +477,7 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
                                 bg1Tp   := tpPx
                                 bg1Date := dKey
                                 bg1Time := time_close
-                            else
+                            else if not bg2Open
                                 bg2Open := true
                                 bg2Dir  := cDir
                                 bg2Ent  := ent
@@ -511,6 +485,36 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
                                 bg2Tp   := tpPx
                                 bg2Date := dKey
                                 bg2Time := time_close
+                            else
+                                bool closeFirst = bg1Time <= bg2Time
+                                float oEnt = closeFirst ? bg1Ent : bg2Ent
+                                float oSl  = closeFirst ? bg1Sl  : bg2Sl
+                                int   oDir = closeFirst ? bg1Dir : bg2Dir
+                                int   oTm  = closeFirst ? bg1Time : bg2Time
+                                float oRsk = math.abs(oEnt - oSl)
+                                float oSw  = oEnt * 0.000055 * math.floor(math.max(0.0, float(time_close - oTm)) / 14400000.0)
+                                float oNr  = oRsk > 0.0 ? ((oDir * (close - oEnt)) - ((oEnt + close) * sideFee + oSw)) / oRsk : 0.0
+                                histR.push(oNr)
+                                histD.push(oDir)
+                                if histR.size() > 20
+                                    histR.shift()
+                                    histD.shift()
+                                if closeFirst
+                                    bg1Open := true
+                                    bg1Dir  := cDir
+                                    bg1Ent  := ent
+                                    bg1Sl   := slPx
+                                    bg1Tp   := tpPx
+                                    bg1Date := dKey
+                                    bg1Time := time_close
+                                else
+                                    bg2Open := true
+                                    bg2Dir  := cDir
+                                    bg2Ent  := ent
+                                    bg2Sl   := slPx
+                                    bg2Tp   := tpPx
+                                    bg2Date := dKey
+                                    bg2Time := time_close
                         int agree = (cDir > 0 ? (not na(e15) and close > e15 ? 1 : 0) + (not na(e1h) and close > e1h ? 1 : 0) + (not na(e4h) and close > e4h ? 1 : 0) : (not na(e15) and close < e15 ? 1 : 0) + (not na(e1h) and close < e1h ? 1 : 0) + (not na(e4h) and close < e4h ? 1 : 0))
                         bool thisSwept = metalSweepBoost and isMetalSym and not na(sPrior24L) and (cDir > 0 ? sSwingL < sPrior24L : sSwingH > sPrior24H)
                         bool isPlainC  = not isCrypto and not isIntcSym and (bHr * 60 + bMn > 19 * 60) and not thisSwept

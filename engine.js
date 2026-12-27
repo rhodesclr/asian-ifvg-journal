@@ -38,9 +38,9 @@
     return { year, month, day, hour, minute, weekday, dateKey, label };
   }
 
-  function isInAsianSession(tsMs) {
+  function isInAsianSession(tsMs, includeWeekends = false) {
     const p = vancouverParts(tsMs);
-    return SESSION_DAYS.has(p.weekday) && p.hour >= 17 && p.hour < 21;
+    return (Boolean(includeWeekends) || SESSION_DAYS.has(p.weekday)) && p.hour >= 17 && p.hour < 21;
   }
 
   function normalizeCandle(raw) {
@@ -232,6 +232,7 @@
     const swapRatePer4h = opts.swapRatePer4h ?? 0;
     const atrPeriod = opts.atrPeriod ?? 14;
     const emaPeriod = opts.emaPeriod ?? 50;
+    const includeWeekends = Boolean(opts.includeWeekends);
 
     const bars15m = bars15mRaw.map(normalizeCandle).filter(Boolean).sort((a, b) => a.t - b.t);
     const bars1h = bars1hRaw.map(normalizeCandle).filter(Boolean).sort((a, b) => a.t - b.t);
@@ -461,6 +462,7 @@
     const swapRatePer4h = opts.swapRatePer4h ?? 0;
     const atrPeriod = opts.atrPeriod ?? 14;
     const emaPeriod = opts.emaPeriod ?? 50;
+    const includeWeekends = Boolean(opts.includeWeekends);
 
     const bars15m = bars15mRaw.map(normalizeCandle).filter(Boolean).sort((a, b) => a.t - b.t);
     const bars1h = bars1hRaw.map(normalizeCandle).filter(Boolean).sort((a, b) => a.t - b.t);
@@ -489,7 +491,7 @@
     for (let barIdx = 0; barIdx < bars15m.length; barIdx++) {
       const bar = bars15m[barIdx];
       const vp = vancouverParts(bar.t);
-      const inSess = SESSION_DAYS.has(vp.weekday) && vp.hour >= 17 && vp.hour < 21;
+      const inSess = (includeWeekends || SESSION_DAYS.has(vp.weekday)) && vp.hour >= 17 && vp.hour < 21;
 
       if (inSess) {
         if (curSessDate !== vp.dateKey) {
@@ -532,7 +534,7 @@
       const alreadyToday = onlyFirst && lastSignalDate !== null && lastSignalDate === vp.dateKey;
       const c1Vp = barIdx >= 2 ? vancouverParts(bars15m[barIdx - 2].t) : null;
       const c1MinsFromOpen = c1Vp ? (c1Vp.hour - 17) * 60 + c1Vp.minute : -1;
-      if (barIdx >= 2 && inSess && isInAsianSession(bars15m[barIdx - 1].t) && isInAsianSession(bars15m[barIdx - 2].t) && c1MinsFromOpen >= waitCandles * 15 && sessBarCount >= 2 + waitCandles && !alreadyToday) {
+      if (barIdx >= 2 && inSess && isInAsianSession(bars15m[barIdx - 1].t, includeWeekends) && isInAsianSession(bars15m[barIdx - 2].t, includeWeekends) && c1MinsFromOpen >= waitCandles * 15 && sessBarCount >= 2 + waitCandles && !alreadyToday) {
         const b2 = bars15m[barIdx - 2];
         const atrVal = atr14[barIdx];
         const minReq = Math.max(minGapWidth, minGapAtr * (Number.isFinite(atrVal) ? atrVal : 0));

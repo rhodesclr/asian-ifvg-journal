@@ -84,6 +84,11 @@
           if (parsed.useGradedRisk === undefined) parsed.useGradedRisk = true;
           if (parsed.silverCaution65 === undefined) parsed.silverCaution65 = false;
           if (parsed.holidayPause === undefined) parsed.holidayPause = true;
+          if (parsed.weekendSignals === undefined) parsed.weekendSignals = true;
+          if (!parsed.migratedWeekendUnlock_v37_1) {
+            parsed.weekendSignals = true;
+            parsed.migratedWeekendUnlock_v37_1 = true;
+          }
           if (parsed.earningsGuard === undefined) parsed.earningsGuard = true;
           if (parsed.soundChime === undefined) parsed.soundChime = true;
           if (!parsed.migratedRisk075_v26) {
@@ -132,7 +137,7 @@
       boBalanceOffset: 0,
       importedTradeIds: [],
       accountEpoch: 0,
-      freshStartDateKey: 20270103,
+      freshStartDateKey: 20261226,
       acctSize: 10000,
       riskPct: 0.75,
       feePct: 0.02,
@@ -147,9 +152,11 @@
       nightlyScaleDown: true,
       silverCaution65: false,
       holidayPause: true,
+      weekendSignals: true,
       soundChime: true,
       migratedRisk075_v26: true,
       migratedSmartScale_v31: true,
+      migratedWeekendUnlock_v37_1: true,
       updatedAt: 0,
       trades: [],
     };
@@ -194,17 +201,23 @@
     const vp = Engine.vancouverParts(now);
     const sec = String(new Date(now).getSeconds()).padStart(2, "0");
     $("ptClock").textContent = `${vp.label}:${sec}`;
-    const inSess = Engine.isInAsianSession(now);
+    const useWknd = state.weekendSignals !== false;
+    const inSess = Engine.isInAsianSession(now, useWknd);
     const badge = $("sessionBadge");
     badge.textContent = inSess ? "IN SESSION" : "OUTSIDE";
     badge.className = `badge ${inSess ? "in" : "off"}`;
+    if ($("sessionSubLbl")) {
+      $("sessionSubLbl").textContent = useWknd
+        ? "Sun–Sat 5:00–9:00 p.m. PT (Weekend Live ON) · Quick-Copy Breakout Execution"
+        : "Sun–Thu 5:00–9:00 p.m. PT · Quick-Copy Breakout Execution";
+    }
 
     // Find next boundary in 15m steps up to 72h
     let msg = "";
     const step = 60_000;
     for (let m = 1; m <= 72 * 60; m++) {
       const t = now + m * step;
-      if (Engine.isInAsianSession(t) !== inSess) {
+      if (Engine.isInAsianSession(t, useWknd) !== inSess) {
         const hrs = Math.floor(m / 60);
         const mins = m % 60;
         msg = inSess ? `closes in ${hrs}h ${mins}m` : `opens in ${hrs}h ${mins}m`;
@@ -772,11 +785,14 @@
     const rosterKeys = getActiveRosterKeys();
     const dkNum = Number(dateKey);
     const list = state.trades.filter((t) => Number(t.dateKey) === dkNum && !isSkippedTrade(t));
-    if (extraCandidate && !list.some((t) => t.market === extraCandidate.market)) {
+    if (extraCandidate && !list.some((t) => !t.practiceDrill && t.market === extraCandidate.market)) {
       list.push(extraCandidate);
     }
 
-    const sorted = [...list].sort((a, b) => {
+    const practiceRows = list.filter((t) => t.practiceDrill);
+    const realList = list.filter((t) => !t.practiceDrill);
+
+    const sorted = [...realList].sort((a, b) => {
       const da = (a.decision || "ENTERED") === "ENTERED" ? 0 : 1;
       const db = (b.decision || "ENTERED") === "ENTERED" ? 0 : 1;
       if (da !== db) return da - db;
@@ -804,6 +820,17 @@
     let takenCnt = 0;
     let pendingCommittedUsd = 0;
     const decisions = new Map();
+    for (const pt of practiceRows) {
+      decisions.set(pt.id, {
+        allowed: true,
+        slotType: "PRIMARY",
+        badge: "🎯 PRACTICE · PAPER",
+        reason: "Safe PAPER practice drill — zero effect on LIVE balance or 3+1 slots",
+        nightOrder: 1,
+        slotMult: 1.0,
+        priorPendingUsd: 0,
+      });
+    }
     const useDailyShield = state.dailyShield !== false;
     const useRule4 = Boolean(state.rule4OppDir);
 
@@ -998,9 +1025,13 @@
     renderTonightLineupStrip();
     renderEarningsAlertBanner();
 
+    const acctIdBadge = (state.boAccountId || window.BREAKOUT_LIVE_ACCOUNT?.accountId)
+      ? ` · <span class="mono">#${esc(state.boAccountId || window.BREAKOUT_LIVE_ACCOUNT.accountId)}</span>`
+      : "";
+
     grid.innerHTML = `
       <div class="dd-card">
-        <div class="dd-lbl">Live Balance (${esc(st.plan.name)})</div>
+        <div class="dd-lbl">Live Balance (${esc(st.plan.name)})${acctIdBadge}</div>
         <div class="dd-val ${st.liveBalance >= st.startAcct ? "good" : "bad"}">$${st.liveBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
         <div class="dd-sub">Net: <strong class="${st.liveBalance >= st.startAcct ? "good" : "bad"}">${pnlSign}$${pnlAbs}</strong> · Target ($${st.targetUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}): <strong>$${st.toTargetUsd.toFixed(2)} left</strong></div>
       </div>
@@ -1628,8 +1659,9 @@
     const lastBar = bars[bars.length - 1];
     const b1 = bars[bars.length - 2];
     const b2 = bars[bars.length - 3];
+    const useWknd = state.weekendSignals !== false;
     if (!lastBar || lastBar.t > nowMs || lastBar.t + 15 * 60_000 <= nowMs) return null;
-    if (!Engine.isInAsianSession(lastBar.t) || !Engine.isInAsianSession(b1.t) || !Engine.isInAsianSession(b2.t)) return null;
+    if (!Engine.isInAsianSession(lastBar.t, useWknd) || !Engine.isInAsianSession(b1.t, useWknd) || !Engine.isInAsianSession(b2.t, useWknd)) return null;
     const bullDisplaced = b1.c > b2.h && lastBar.l > b2.h;
     const bearDisplaced = b1.c < b2.l && lastBar.h < b2.l;
     if (!bullDisplaced && !bearDisplaced) return null;
@@ -1651,12 +1683,13 @@
       feeRatePerSide: lim?.isCrypto ? 0.0004 : 0.0002,
       swapRatePer4h: 0.000055,
       metalSweepBoost: state.metalSweepBoost !== false,
+      includeWeekends: useWknd,
     });
     const sig = previewSim.signals.length ? previewSim.signals[previewSim.signals.length - 1] : null;
     if (!sig || sig.t !== lastBar.t) return null;
     if (isHolidayPauseDate(sig.dateKey)) return null;
     if (lim?.isCrypto && !(cStats && cStats.domDir && sig.direction === cStats.domDir && sig.emaAgree === 3)) return null;
-    if (state.trades.some((t) => t.market === key && Number(t.dateKey) === Number(sig.dateKey) && !isSkippedTrade(t))) return null;
+    if (state.trades.some((t) => !t.practiceDrill && t.market === key && Number(t.dateKey) === Number(sig.dateKey) && !isSkippedTrade(t))) return null;
 
     const boStatus = computeBreakoutStatus();
     const previewId = `__preview_${key}_${sig.dateKey}`;
@@ -1843,11 +1876,70 @@
     eb.hidden = false;
   }
 
+  const PRACTICE_SAMPLES = [
+    { market: "SILVER", direction: "LONG", hhmm: "18:15", entry: 42.72, stop: 42.32, target: 43.72, tpR: 2.5, emaAgree: 3, swept24h: false },
+    { market: "GOLD", direction: "LONG", hhmm: "19:30", entry: 3644.0, stop: 3626.0, target: 3689.0, tpR: 2.5, emaAgree: 3, swept24h: true },
+    { market: "INTC", direction: "SHORT", hhmm: "18:30", entry: 56.45, stop: 57.05, target: 55.01, tpR: 2.4, emaAgree: 1, swept24h: false },
+    { market: "BCH", direction: "SHORT", hhmm: "19:00", entry: 185.4, stop: 187.4, target: 180.4, tpR: 2.5, emaAgree: 3, swept24h: false },
+  ];
+
+  function updatePracticeBtnUi() {
+    const btn = $("practiceDrillBtn");
+    if (!btn) return;
+    const hasPractice = state.trades.some((t) => t.practiceDrill);
+    btn.textContent = hasPractice ? "✕ Clear Practice" : "🎯 Practice Card";
+    btn.classList.toggle("primary", hasPractice);
+  }
+
+  function spawnOrCyclePracticeDrill(cycleNext = false) {
+    const vp = Engine.vancouverParts(Date.now());
+    const todayIso = vp.label.slice(0, 10);
+    const cur = state.trades.find((t) => t.practiceDrill);
+    const nextIdx = cur ? (cycleNext ? (Number(cur.practiceIdx || 0) + 1) % PRACTICE_SAMPLES.length : Number(cur.practiceIdx || 0)) : 0;
+    const s = PRACTICE_SAMPLES[nextIdx];
+    const row = {
+      id: "practice_drill_card",
+      practiceDrill: true,
+      practiceIdx: nextIdx,
+      auto: false,
+      decision: "PENDING",
+      mode: "PAPER",
+      market: s.market,
+      direction: s.direction,
+      timePt: `${todayIso} ${s.hhmm}`,
+      dateKey: vp.dateKey,
+      entry: s.entry,
+      fill: s.entry,
+      stop: s.stop,
+      target: s.target,
+      tpR: s.tpR,
+      emaAgree: s.emaAgree,
+      swept24h: s.swept24h,
+      outcome: "OPEN",
+      notes: "Safe PAPER practice drill — paste into Breakout ticket to rehearse, then cancel without clicking Buy/Sell!",
+      rowUpdatedAt: Date.now(),
+    };
+    state.trades = [row, ...state.trades.filter((t) => t.id !== "practice_drill_card")];
+    saveState(false);
+    renderAll();
+  }
+
+  function clearPracticeDrill() {
+    const before = state.trades.length;
+    state.trades = state.trades.filter((t) => !t.practiceDrill && t.id !== "practice_drill_card");
+    if (state.trades.length !== before) {
+      saveState(false);
+      renderAll();
+    }
+  }
+
   function renderFastExecBanner(pendingRows, boStatus, getRowSlot) {
     const fb = $("fastExecBanner");
+    updatePracticeBtnUi();
     if (!fb) return;
     const actionable = (pendingRows || []).filter((t) => {
       const dec = t.decision || "PENDING";
+      if (t.practiceDrill) return dec !== "SKIPPED";
       if (dec !== "PENDING" || t.outcome !== "OPEN") return false;
       const sl = getRowSlot ? getRowSlot(t) : null;
       return !sl || sl.allowed !== false;
@@ -1880,10 +1972,21 @@
         const dirCls = t.direction === "LONG" ? "good" : "bad";
         const slotPill = sl ? `<span class="slot-pill ${sl.slotType === "WILDCARD" ? "slot-wildcard" : "slot-primary"}">${esc(sl.badge)}</span>` : "";
         const earnPill = sl?.postEarningsCaution ? `<span class="slot-pill slot-post-earn" title="${esc(sl.reason || "Post-earnings evening")}">⚠ POST-EARNINGS</span>` : "";
+        const isPrac = Boolean(t.practiceDrill);
+        const pracDone = isPrac && (t.decision || "PENDING") === "ENTERED";
+        const leadBadge = isPrac
+          ? `<span class="badge warn-badge">🎯 PRACTICE DRILL (PAPER · TEST ONLY — DO NOT SUBMIT LIVE)</span>`
+          : `<span class="badge in">⚡ CONFIRMED · FAST-COPY</span>`;
+        const cardActions = isPrac
+          ? `<button type="button" class="btn sm" data-act="next-practice" title="Load next sample setup (${esc(PRACTICE_SAMPLES.map((x) => x.market).join(" / "))})">↻ Next Sample</button>
+              <button type="button" class="btn-enter ${pracDone ? "on" : ""}" data-act="enter" data-id="${esc(t.id)}" title="Practice clicking Entered (PAPER mode — $0 LIVE impact)">${pracDone ? "✓ Practiced Entered" : "✓ Test Entered"}</button>
+              <button type="button" class="btn-skip" data-act="clear-practice" title="Dismiss practice card">✕ Clear Practice</button>`
+          : `<button type="button" class="btn-enter" data-act="enter" data-id="${esc(t.id)}" title="Mark Entered in Journal">✓ Entered</button>
+              <button type="button" class="btn-skip" data-act="skip" data-id="${esc(t.id)}" title="Skip this alert">✕ Skip</button>`;
         return `<div class="fast-exec-card" data-fast-id="${esc(t.id)}">
           <div class="fast-exec-top">
             <div class="prestage-title">
-              <span class="badge in">⚡ CONFIRMED · FAST-COPY</span>
+              ${leadBadge}
               <strong class="mono">${esc(t.market)}</strong>
               <strong class="${dirCls} mono">${esc(t.direction)}</strong>
               <span class="grade-pill grade-${gCls}">${esc(sug.gradeLabel || sug.grade)}</span>
@@ -1891,8 +1994,7 @@
               <span class="mono small muted">${esc(t.timePt)} PT</span>
             </div>
             <div class="fast-exec-actions">
-              <button type="button" class="btn-enter" data-act="enter" data-id="${esc(t.id)}" title="Mark Entered in Journal">✓ Entered</button>
-              <button type="button" class="btn-skip" data-act="skip" data-id="${esc(t.id)}" title="Skip this alert">✕ Skip</button>
+              ${cardActions}
             </div>
           </div>
           <div class="fast-step-grid">
@@ -1922,11 +2024,18 @@
     fb.hidden = false;
   }
 
+  $("practiceDrillBtn")?.addEventListener("click", () => {
+    if (state.trades.some((t) => t.practiceDrill)) clearPracticeDrill();
+    else spawnOrCyclePracticeDrill(false);
+  });
+
   $("fastExecBanner")?.addEventListener("click", (e) => {
     const actBtn = e.target.closest("[data-act]");
     if (actBtn) {
       const act = actBtn.dataset.act;
-      if (act === "enter" || act === "skip") applyDecisionToggle(actBtn.dataset.id, act);
+      if (act === "next-practice") spawnOrCyclePracticeDrill(true);
+      else if (act === "clear-practice") clearPracticeDrill();
+      else if (act === "enter" || act === "skip") applyDecisionToggle(actBtn.dataset.id, act);
       return;
     }
     const copyEl = e.target.closest("[data-copy]");
@@ -2030,6 +2139,7 @@
             feeRatePerSide: lim.isCrypto ? 0.0004 : 0.0002,
             swapRatePer4h: 0.000055,
             metalSweepBoost: state.metalSweepBoost !== false,
+            includeWeekends: state.weekendSignals !== false,
           });
           let sigsToSync = sim.signals;
           let cStats = null;
@@ -2145,6 +2255,8 @@
   $("holidayPauseChk")?.addEventListener("change", () => {
     state.holidayPause = Boolean($("holidayPauseChk").checked);
     if (!state.holidayPause) {
+      const nowDk = Engine.vancouverParts(Date.now()).dateKey;
+      if (Number(state.freshStartDateKey || 0) > nowDk) state.freshStartDateKey = nowDk;
       state.trades.forEach((tr) => {
         if (tr.auto && String(tr.notes || "").startsWith("Holiday Pause")) {
           tr.decision = "PENDING";
@@ -2155,6 +2267,13 @@
     }
     saveState();
     renderAll();
+  });
+  $("weekendSignalsChk")?.addEventListener("change", () => {
+    state.weekendSignals = Boolean($("weekendSignalsChk").checked);
+    saveState();
+    updateClock();
+    renderAll();
+    if (state.weekendSignals) autoSyncLive();
   });
   $("earningsGuardChk")?.addEventListener("change", () => {
     state.earningsGuard = Boolean($("earningsGuardChk").checked);
@@ -2527,6 +2646,7 @@
     }
     const todayRows = state.trades.filter((t) => {
       if (isSkippedTrade(t)) return false;
+      if (t.practiceDrill) return true;
       const isTodayOrOpen = getTradeDateIso(t) === todayIso || t.outcome === "OPEN";
       if (!isTodayOrOpen) return false;
       const dec = t.decision || "ENTERED";
@@ -2659,7 +2779,7 @@
     const todayDkNum = Number(todayIso.replace(/-/g, ""));
     const emptyTodayMsg = isHolidayPauseDate(todayDkNum)
       ? `🎄 <strong>Holiday Pause Active (Dec 24 – Jan 2)</strong> · Fresh <strong>$${Number(state.acctSize || 10000).toLocaleString()} ${esc(boStatus.plan.name)}</strong> ready. Live entries &amp; TradingView alerts resume automatically on <strong>Sun Jan 3, 2027 at 5:00 p.m. PT</strong> (watching <strong>${esc(getActiveRosterKeys().join(", "))}</strong>). Any holiday setups go to <button type="button" class="btn sm" data-goto-tab="skipped" style="margin:0 4px">Archived Skips (${skippedRows.length})</button>.`
-      : `No valid alerts have fired yet tonight (${esc(todayIso)} · watching <strong>${esc(getActiveRosterKeys().join(", "))}</strong>). Your synced trades are in <button type="button" class="btn sm" data-goto-tab="history" style="margin:0 4px">Past Trades (${historyRows.length})</button> and <button type="button" class="btn sm" data-goto-tab="calendar">P&amp;L Calendar</button>.`;
+      : `No valid alerts have fired yet tonight (${esc(todayIso)} · watching <strong>${esc(getActiveRosterKeys().join(", "))}</strong>). <button type="button" class="btn sm" data-act="spawn-practice" style="margin:0 4px">🎯 Practice Fast-Copy Card (Paper)</button> <button type="button" class="btn sm" data-goto-tab="history" style="margin:0 4px">Past Trades (${historyRows.length})</button> <button type="button" class="btn sm" data-goto-tab="calendar">P&amp;L Calendar</button>`;
     renderFastExecBanner(todayRows, boStatus, getRowSlot);
     $("tradeLogBody").innerHTML = renderRowsHtml(todayRows, emptyTodayMsg);
     if ($("historyLogBody")) {
@@ -2673,6 +2793,10 @@
   function applyDecisionToggle(id, act) {
     const t = state.trades.find((x) => x.id === id);
     if (!t) return;
+    if (t.practiceDrill && act === "skip") {
+      clearPracticeDrill();
+      return;
+    }
     if (act === "enter") {
       t.decision = t.decision === "ENTERED" ? "PENDING" : "ENTERED";
       if (t.decision === "ENTERED") {
@@ -2707,6 +2831,10 @@
     const gotoBtn = e.target.closest("[data-goto-tab]");
     if (gotoBtn) {
       document.querySelector(`.tabs button[data-tab="${gotoBtn.dataset.gotoTab}"]`)?.click();
+      return;
+    }
+    if (e.target.closest('[data-act="spawn-practice"]')) {
+      spawnOrCyclePracticeDrill(false);
       return;
     }
     const copyEl = e.target.closest("[data-copy]");
@@ -3189,6 +3317,7 @@
             morningCutoffHour: lim.cutoff,
             feeRatePerSide: lim.isCrypto ? 0.0004 : 0.0002,
             swapRatePer4h: 0.000055,
+            includeWeekends: state.weekendSignals !== false,
           });
           return { key, coin, lim, sim };
         })
@@ -4194,7 +4323,10 @@
     const snapEpoch = Number(snap.accountEpoch || 0);
     if (snapEpoch > 0 && Number(state.accountEpoch || 0) < snapEpoch) {
       state.accountEpoch = snapEpoch;
-      state.freshStartDateKey = Math.max(Number(state.freshStartDateKey || 0), 20270103);
+      state.freshStartDateKey = Number(snap.freshStartDateKey) > 0 ? Number(snap.freshStartDateKey) : 20261226;
+      if (typeof snap.holidayPause === "boolean") state.holidayPause = snap.holidayPause;
+      if (typeof snap.weekendSignals === "boolean") state.weekendSignals = snap.weekendSignals;
+      if (snap.accountId) state.boAccountId = String(snap.accountId);
       state.mode = "LIVE";
       state.boPlan = (snap.plan && BREAKOUT_PLANS[snap.plan]) ? snap.plan : "classic1";
       state.acctSize = (snap.startAcct && Number(snap.startAcct) > 0) ? Number(snap.startAcct) : 10000;
@@ -4207,6 +4339,30 @@
       state.trades = [];
       state.lastBreakoutAccountSync = "";
       state.updatedAt = Math.max(Date.now(), Date.parse(snap.syncedAt) || 0);
+    }
+    if (snap.accountId && state.boAccountId !== String(snap.accountId)) {
+      state.boAccountId = String(snap.accountId);
+      if (Number(snap.freshStartDateKey) > 0) {
+        state.freshStartDateKey = Number(snap.freshStartDateKey);
+      }
+      if (typeof snap.holidayPause === "boolean") {
+        state.holidayPause = snap.holidayPause;
+      }
+      if (typeof snap.weekendSignals === "boolean") {
+        state.weekendSignals = snap.weekendSignals;
+      }
+      if (!state.holidayPause) {
+        const minDk = Number(state.freshStartDateKey || 20261226);
+        state.trades.forEach((tr) => {
+          if (tr.auto && Number(tr.dateKey) >= minDk && (String(tr.notes || "").startsWith("Holiday Pause") || tr.decision === "SKIPPED")) {
+            tr.decision = "PENDING";
+            if (tr.outcome === "SKIPPED") tr.outcome = "OPEN";
+            tr.rowUpdatedAt = Date.now();
+          }
+        });
+      }
+      state.updatedAt = Math.max(Date.now(), Number(state.updatedAt || 0) + 1);
+      saveState();
     }
     if (!forceRestore && snap.syncedAt === state.lastBreakoutAccountSync) return;
     if (snap.plan && BREAKOUT_PLANS[snap.plan]) state.boPlan = snap.plan;
@@ -4547,14 +4703,17 @@
     }
     const rUpd = Number(remoteState.updatedAt || 0);
     const lUpd = Number(state.updatedAt || 0);
+    const snapAcctId = window.BREAKOUT_LIVE_ACCOUNT?.accountId ? String(window.BREAKOUT_LIVE_ACCOUNT.accountId) : "";
+    const keepBoundAccountUnlock = Boolean(snapAcctId && !remoteState.boAccountId && state.boAccountId === snapAcctId);
     if (rUpd > lUpd || (!lUpd && rUpd > 0)) {
-      for (const k of ["mode", "boPlan", "boBalanceOffset", "accountEpoch", "freshStartDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "metalSweepBoost", "skipPlainC", "autoTierScale", "dailyShield", "floorRecovery", "nightlyScaleDown", "silverCaution65", "holidayPause", "earningsGuard", "rule4OppDir", "soundChime"]) {
+      for (const k of ["mode", "boPlan", "boBalanceOffset", "boAccountId", "accountEpoch", "freshStartDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "metalSweepBoost", "skipPlainC", "autoTierScale", "dailyShield", "floorRecovery", "nightlyScaleDown", "silverCaution65", "holidayPause", "weekendSignals", "earningsGuard", "rule4OppDir", "soundChime"]) {
+        if (keepBoundAccountUnlock && (k === "boAccountId" || k === "holidayPause" || k === "weekendSignals" || k === "freshStartDateKey")) continue;
         if (remoteState[k] !== undefined && state[k] !== remoteState[k]) {
           state[k] = remoteState[k];
           changed = true;
         }
       }
-      state.updatedAt = rUpd;
+      if (!keepBoundAccountUnlock) state.updatedAt = rUpd;
     }
     if (changed) {
       state.trades = [...byId.values()].sort((a, b) => String(b.timePt || "").localeCompare(String(a.timePt || "")));
@@ -4575,6 +4734,7 @@
       if ($("dailyShieldChk")) $("dailyShieldChk").checked = state.dailyShield !== false;
       if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
       if ($("holidayPauseChk")) $("holidayPauseChk").checked = state.holidayPause !== false;
+      if ($("weekendSignalsChk")) $("weekendSignalsChk").checked = state.weekendSignals !== false;
       if ($("earningsGuardChk")) $("earningsGuardChk").checked = state.earningsGuard !== false;
       if ($("rule4OppDirChk")) $("rule4OppDirChk").checked = Boolean(state.rule4OppDir);
       updateSoundBtnUi();
@@ -4662,7 +4822,7 @@
           "Content-Type": "application/json",
           Prefer: "resolution=merge-duplicates,return=minimal",
         },
-        body: JSON.stringify({ user_id: sess.user.id, state_json: state, updated_at: new Date().toISOString() }),
+        body: JSON.stringify({ user_id: sess.user.id, state_json: { ...state, trades: state.trades.filter((t) => !t.practiceDrill) }, updated_at: new Date().toISOString() }),
       });
       if (res.ok) {
         cloudHasRemote = true;
@@ -4781,6 +4941,7 @@
   if ($("dailyShieldChk")) $("dailyShieldChk").checked = state.dailyShield !== false;
   if ($("silverCautionChk")) $("silverCautionChk").checked = Boolean(state.silverCaution65);
   if ($("holidayPauseChk")) $("holidayPauseChk").checked = state.holidayPause !== false;
+  if ($("weekendSignalsChk")) $("weekendSignalsChk").checked = state.weekendSignals !== false;
   if ($("earningsGuardChk")) $("earningsGuardChk").checked = state.earningsGuard !== false;
   if ($("rule4OppDirChk")) $("rule4OppDirChk").checked = Boolean(state.rule4OppDir);
   updateClock();
@@ -4798,7 +4959,7 @@
   refreshHeaterRadarLive();
   setInterval(autoSyncLive, 60_000);
   setInterval(() => {
-    if (Engine.isInAsianSession(Date.now())) autoSyncLive();
+    if (Engine.isInAsianSession(Date.now(), state.weekendSignals !== false)) autoSyncLive();
   }, 15_000);
   setInterval(refreshHeaterRadarLive, 5 * 60_000);
   setInterval(pullCloudState, 30_000);

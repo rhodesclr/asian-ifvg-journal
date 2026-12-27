@@ -878,18 +878,20 @@ test("v30 swaps journal to fresh 2027 $10k 1-Step Classic, blocks stale cloud re
   const fresh = loadAppWithPreState(bustedPreState);
   const st = fresh.getState();
 
-  // 1) Epoch migration cleanly wipes busted Turbo Eval 7 trades and initializes $10k 1-Step Classic
+  // 1) Epoch migration cleanly wipes busted Turbo Eval 7 trades, binds W7EFJ9HLYE65W4VG, and unlocks Holiday Pause (v37.1)
   assert.equal(st.accountEpoch, 20270101);
-  assert.equal(st.freshStartDateKey, 20270103);
+  assert.equal(st.boAccountId, "W7EFJ9HLYE65W4VG");
+  assert.equal(st.freshStartDateKey, 20261226);
   assert.equal(st.mode, "LIVE");
   assert.equal(st.boPlan, "classic1");
   assert.equal(st.acctSize, 10000);
   assert.equal(st.riskPct, 0.75);
-  assert.equal(st.holidayPause, true);
+  assert.equal(st.holidayPause, false);
   assert.equal(st.trades.some((t) => t.decision !== "SKIPPED"), false);
 
   const guardHtml = fresh.elements.get("boDrawdownGrid").innerHTML;
   assert.match(guardHtml, /Live Balance \(1-Step Classic\)/);
+  assert.match(guardHtml, /#W7EFJ9HLYE65W4VG/);
   assert.match(guardHtml, /\$10,000\.00/);
   assert.match(guardHtml, /Target \(\$11,000\): <strong>\$1000\.00 left<\/strong>/);
   assert.match(guardHtml, /\$300\.00 left/);
@@ -904,8 +906,7 @@ test("v30 swaps journal to fresh 2027 $10k 1-Step Classic, blocks stale cloud re
   const histHtml = fresh.elements.get("historyLogBody").innerHTML;
   assert.equal(/data-act="del"/.test(todayHtml), false);
   assert.equal(/data-act="del"/.test(histHtml), false);
-  assert.match(todayHtml, /Holiday Pause Active \(Dec 24 – Jan 2\)/);
-  assert.match(todayHtml, /Sun Jan 3, 2027 at 5:00 p\.m\. PT/);
+  assert.match(todayHtml, /spawn-practice/);
 
   // 2) Stale pre-epoch Supabase remote payload cannot resurrect busted trades even with newer wall-clock updatedAt
   const mergedStale = fresh.ctx.__mergeRemoteStateForTest({
@@ -935,9 +936,9 @@ test("v30 swaps journal to fresh 2027 $10k 1-Step Classic, blocks stale cloud re
   assert.ok(afterReset.accountEpoch > 20270101);
   assert.equal(afterReset.acctSize, 25000);
 
-  // 5) Automatic Jan 3, 2027 wakeup with Holiday Pause still checked (no manual click needed)
+  // 5) Automatic Jan 3, 2027 wakeup when Holiday Pause is manually enabled
   const wakeApp = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: true, accountEpoch: 20270101, freshStartDateKey: 20270103,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: true, boAccountId: "W7EFJ9HLYE65W4VG", accountEpoch: 20270101, freshStartDateKey: 20270103,
     trades: [
       { id: "hol_jan02", auto: true, decision: "PENDING", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: "2027-01-02 18:15", dateKey: 20270102, entry: 42, fill: 42, stop: 41, target: 44, tpR: 2, emaAgree: 3, outcome: "OPEN" },
       { id: "live_jan03", auto: true, decision: "PENDING", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: "2027-01-03 18:15", dateKey: 20270103, entry: 42, fill: 42, stop: 41, target: 44, tpR: 2, emaAgree: 3, outcome: "OPEN" },
@@ -1574,5 +1575,111 @@ test("v37 skips unpromoted Plain Grade C (>7pm), preserves 24h Metal Sweep C->A+
   assert.equal(/0\.80/.test(rotPine), false, "Asian-FVG-Heater-Rotator.pine still contains 0.80");
   assert.equal((rotPine.match(/request\.security\(/g) || []).length <= 40, true);
   assert.match(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), /id="skipPlainCChk"/);
+});
+
+test("v37.1 binds Breakout account W7EFJ9HLYE65W4VG, unlocks Holiday Pause starting 2026-12-26, and isolates PAPER Practice Drill cards from LIVE 3+1 slots", () => {
+  // 1) Pre-existing user state at accountEpoch=20270101 with holidayPause=true upgrades automatically to W7EFJ9HLYE65W4VG + holidayPause=false
+  const existingUser = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: true,
+    accountEpoch: 20270101, freshStartDateKey: 20270103,
+    trades: [
+      { id: "auto_SILVER_20261227", auto: true, decision: "SKIPPED", outcome: "SKIPPED", notes: "Holiday Pause (Dec 24 - Jan 2) — archived for paper tracking", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: "2026-12-27 18:15", dateKey: 20261227, entry: 42.5, fill: 42.5, stop: 41.5, target: 45.0, tpR: 2.5, emaAgree: 3 },
+    ],
+  });
+  const st = existingUser.getState();
+  assert.equal(st.boAccountId, "W7EFJ9HLYE65W4VG");
+  assert.equal(st.holidayPause, false);
+  assert.equal(st.freshStartDateKey, 20261226);
+  assert.equal(existingUser.elements.get("holidayPauseChk").checked, false);
+
+  // Stale cloud payload without boAccountId cannot re-lock holidayPause back to true
+  existingUser.ctx.__mergeRemoteStateForTest({
+    accountEpoch: 20270101,
+    updatedAt: Date.now() + 800000,
+    holidayPause: true,
+    freshStartDateKey: 20270103,
+    trades: [],
+  });
+  assert.equal(existingUser.getState().boAccountId, "W7EFJ9HLYE65W4VG");
+  assert.equal(existingUser.getState().holidayPause, false);
+  assert.equal(existingUser.getState().freshStartDateKey, 20261226);
+
+  // Unlocked Sunday 2026-12-27 SILVER signal gets allowed in 1 METAL
+  const dec27Slots = existingUser.ctx.__evaluateNightly3Plus1ForTest(20261227);
+  const silDec27 = dec27Slots.get("auto_SILVER_20261227");
+  assert.equal(silDec27.allowed, true);
+  assert.equal(silDec27.badge, "1 METAL");
+
+  // 2) Practice Fast-Copy Card spawns as PAPER, renders 4-step copy buttons, cycles samples, and NEVER touches LIVE balance or 3+1 slots
+  const pracBtn = existingUser.elements.get("practiceDrillBtn");
+  assert.match(pracBtn.textContent, /Practice Card/);
+  pracBtn.dispatch("click");
+
+  const fastHtml1 = existingUser.elements.get("fastExecBanner").innerHTML;
+  assert.equal(existingUser.elements.get("fastExecBanner").hidden, false);
+  assert.match(fastHtml1, /PRACTICE DRILL/);
+  assert.match(fastHtml1, /data-step="1" data-copy="SILVER"/);
+  assert.match(fastHtml1, /data-step="2" data-copy="/);
+  assert.match(fastHtml1, /data-step="3" data-copy="/);
+  assert.match(fastHtml1, /data-step="4" data-copy="/);
+  assert.match(pracBtn.textContent, /Clear Practice/);
+
+  // Practice card leaves LIVE balance untouched ($10,000.00) and doesn't count against LIVE SILVER 1 METAL slot on same dateKey
+  const pracRow = existingUser.getState().trades.find((t) => t.practiceDrill);
+  assert.equal(pracRow.mode, "PAPER");
+  const todaySlotMap = existingUser.ctx.__evaluateNightly3Plus1ForTest(pracRow.dateKey, null, {
+    id: "real_sil_today", auto: true, decision: "PENDING", mode: "LIVE", market: "SILVER", direction: "LONG",
+    timePt: `${pracRow.timePt.slice(0, 10)} 18:15`, dateKey: pracRow.dateKey, entry: 42.7, fill: 42.7, stop: 42.2, target: 43.7, tpR: 2.0, emaAgree: 3, outcome: "OPEN",
+  });
+  assert.equal(todaySlotMap.get("practice_drill_card").badge, "🎯 PRACTICE · PAPER");
+  assert.equal(todaySlotMap.get("real_sil_today").allowed, true);
+  assert.equal(todaySlotMap.get("real_sil_today").badge, "1 METAL");
+  assert.match(existingUser.elements.get("boDrawdownGrid").innerHTML, /\$10,000\.00/);
+
+  // 3) Weekend Signals ON by default & survives stale cloud merge + live Saturday Dec 26 forming signal works even alongside Practice Card
+  assert.equal(st.weekendSignals, true);
+  assert.equal(existingUser.elements.get("weekendSignalsChk").checked, true);
+
+  existingUser.ctx.__mergeRemoteStateForTest({
+    accountEpoch: 20270101,
+    updatedAt: Date.now() + 900000,
+    holidayPause: true,
+    weekendSignals: false,
+    freshStartDateKey: 20270103,
+    trades: [],
+  });
+  assert.equal(existingUser.getState().weekendSignals, true);
+
+  // While PAPER SILVER practice card is active, feed forming Saturday Dec 26 2026 17:45 PT SILVER bars
+  const satOpenMs = Date.parse("2026-12-27T00:00:00Z"); // Sat Dec 26 17:00 PT
+  const c15Sat = [];
+  for (let i = 20; i >= 1; i--) {
+    const t = satOpenMs - i * 15 * 60_000;
+    c15Sat.push([t, 42.0, 42.2, 41.8, 42.0, 100]);
+  }
+  c15Sat.push([satOpenMs + 0 * 15 * 60_000, 42.0, 42.2, 41.6, 42.1, 100]); // 17:00 PT
+  c15Sat.push([satOpenMs + 1 * 15 * 60_000, 42.1, 42.3, 41.9, 42.2, 100]); // 17:15 PT (waitCandles=1 shifts start, so C1 here -> C3 at 17:45 PT)
+  c15Sat.push([satOpenMs + 2 * 15 * 60_000, 42.2, 43.0, 42.1, 42.9, 100]); // 17:30 PT
+  c15Sat.push([satOpenMs + 3 * 15 * 60_000, 42.9, 43.3, 42.7, 43.1, 100]); // 17:45 PT forming bar
+  const satForming = existingUser.ctx.__detectFormingSignalForTest(
+    "SILVER",
+    { waitCandles: 1, stopCandle: "closer_1700_c1", minStopAtr: 0, useStretch: true, cutoff: 11 },
+    c15Sat, [], [], null, satOpenMs + 3 * 15 * 60_000 + 60_000
+  );
+  assert.ok(satForming, "Saturday forming signal should be detected alongside PAPER Practice Card");
+  assert.equal(satForming.market, "SILVER");
+  assert.equal(satForming.direction, "LONG");
+
+  // Clear practice card cleanly
+  pracBtn.dispatch("click");
+  assert.equal(existingUser.getState().trades.some((t) => t.practiceDrill), false);
+  assert.match(pracBtn.textContent, /Practice Card/);
+
+  // 4) Both Pine scripts default holidayPause = false and includeWeekends = true
+  const rotPine = fs.readFileSync(path.join(ROOT, "pine", "Asian-FVG-Heater-Rotator.pine"), "utf8");
+  const ifvgPine = fs.readFileSync(path.join(ROOT, "pine", "Asian-IFVG-2R.pine"), "utf8");
+  assert.match(rotPine, /holidayPause\s*=\s*input\.bool\(false/);
+  assert.match(rotPine, /includeWeekends\s*=\s*input\.bool\(true/);
+  assert.match(ifvgPine, /includeWeekends\s*=\s*input\.bool\(true/);
 });
 

@@ -33,8 +33,10 @@ indicator("Asian FVG 2R", shorttitle="Asian FVG 2R", overlay=true,
 grpSession = "Session"
 sessInput     = input.session("1700-2100:12345", "Session (1=Sun .. 5=Thu)", group=grpSession,
      tooltip="Default Sun-Thu 17:00-21:00. Days use Pine numbering: 1=Sunday, 2=Monday, ... 7=Saturday.")
-includeSunday = input.bool(true, "Include Sunday (uncheck for Mon-Thu)", group=grpSession,
+includeSunday   = input.bool(true, "Include Sunday (uncheck for Mon-Thu)", group=grpSession,
      tooltip="Uncheck for markets that should only trade Monday-Thursday evenings (skips Sunday night).")
+includeWeekends = input.bool(true, "Include Fri & Sat (Weekend live view; crypto heater stays Sun-Thu)", group=grpSession,
+     tooltip="Enables Friday & Saturday 5:00-9:00 p.m. PT FVG drawings & alerts on 24/7 charts while keeping background Crypto 10-signal Heater history strictly Sun-Thu.")
 tzInput       = input.string("America/Vancouver", "Timezone", group=grpSession)
 
 grpTrade = "Trade"
@@ -203,10 +205,12 @@ plot(plotEma1h ? ema1h : na, "EMA50 1h",  color=color.new(#FFD54F, 15), linewidt
 plot(plotEma4h ? ema4h : na, "EMA50 4h",  color=color.new(#E040FB, 15), linewidth=2)
 
 // ----------------------------- Session & Timeframe --------------------------
-bool is15m     = timeframe.in_seconds(timeframe.period) == 900
-int  sessDow   = dayofweek(time, tzInput)
-bool validDay  = (includeSunday and sessDow == dayofweek.sunday) or (sessDow >= dayofweek.monday and sessDow <= dayofweek.thursday)
-bool inSession = not na(time(timeframe.period, sessInput, tzInput)) and validDay
+bool is15m      = timeframe.in_seconds(timeframe.period) == 900
+int  sessDow    = dayofweek(time, tzInput)
+bool validDay   = (includeSunday and sessDow == dayofweek.sunday) or (sessDow >= dayofweek.monday and sessDow <= dayofweek.thursday)
+bool coreInSess = not na(time(timeframe.period, sessInput, tzInput)) and validDay
+bool isWkndSess = includeWeekends and not coreInSess and (sessDow == dayofweek.friday or sessDow == dayofweek.saturday) and not na(time(timeframe.period, "1700-2100:67", tzInput))
+bool inSession  = coreInSess or isWkndSess
 bgcolor(shadeSession and inSession ? color.new(color.blue, 92) : na, title="Session shade")
 
 int dateKey      = year(time, tzInput) * 10000 + month(time, tzInput) * 100 + dayofmonth(time, tzInput)
@@ -474,13 +478,14 @@ if is15m and barstate.isconfirmed
                     agree += (candDir > 0 ? close > ema4h : close < ema4h) ? 1 : 0
 
                     [cGateOk, cDomDir, cDomR, _cL10, _cS10] = calcCryptoGate()
-                    bgOpen := true
-                    bgDir  := candDir
-                    bgEnt  := entry
-                    bgSl   := stop
-                    bgTp   := target
-                    bgDate := dateKey
-                    bgTime := time_close
+                    if not isWkndSess
+                        bgOpen := true
+                        bgDir  := candDir
+                        bgEnt  := entry
+                        bgSl   := stop
+                        bgTp   := target
+                        bgDate := dateKey
+                        bgTime := time_close
 
                     bool sweptMetal    = metalSweepBoost and isMetalAuto and not na(sessPrior24Low) and (candDir > 0 ? sessSwingLow < sessPrior24Low : sessSwingHigh > sessPrior24High)
                     [sigG, sigGM, sigDispG, _sigProm] = calcGrade(hour(time, tzInput), minute(time, tzInput), agree, sweptMetal)
