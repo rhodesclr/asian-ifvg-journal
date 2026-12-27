@@ -688,7 +688,8 @@
       const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
       if (dec !== "ENTERED" || t.mode !== "LIVE") continue;
       const res = computeTradeResult(t);
-      if (!res.isActualUsd || res.netDollars == null || !Number.isFinite(res.netDollars)) continue;
+      const isPendingChartLoss = !res.isActualUsd && t.outcome !== "OPEN" && res.netDollars != null && Number(res.netDollars) < 0;
+      if ((!res.isActualUsd && !isPendingChartLoss) || res.netDollars == null || !Number.isFinite(res.netDollars)) continue;
       totalEnteredPnl += res.netDollars;
       if (getTradeTimestampMs(t) >= winStart) {
         todayPnl += res.netDollars;
@@ -1268,6 +1269,11 @@
       trade.swept24h = false;
     }
     const merged = idx >= 0 ? { ...state.trades[idx], ...trade } : trade;
+    if ((merged.outcome !== "OPEN" && merged.outcome !== "SKIPPED") || merged.actualNetDollars != null) {
+      if (!merged.closedTs) merged.closedTs = Date.now();
+    } else if (merged.outcome === "OPEN" && merged.actualNetDollars == null) {
+      delete merged.closedTs;
+    }
     const fRiskPts = (merged.direction === "LONG" ? 1 : -1) * (Number(merged.fill || merged.entry) - Number(merged.stop));
     if (fRiskPts > 0 && Number(merged.target) > 0) {
       merged.tpR = Number((((merged.direction === "LONG" ? 1 : -1) * (Number(merged.target) - Number(merged.fill || merged.entry))) / fRiskPts).toFixed(4));
@@ -1498,12 +1504,14 @@
       const b = bars[j];
       const hitS = dir > 0 ? b.l <= stop : b.h >= stop;
       const hitT = dir > 0 ? b.h >= target : b.l <= target;
-      if (hitS) { t.outcome = "LOSS"; t.exitPrice = stop; return true; }
-      if (hitT) { t.outcome = "WIN"; t.exitPrice = target; return true; }
-      const vpClose = Engine.vancouverParts(b.t + 15 * 60_000);
+      const barCloseTs = b.t + 15 * 60_000;
+      if (hitS) { t.outcome = "LOSS"; t.exitPrice = stop; t.closedTs = barCloseTs; return true; }
+      if (hitT) { t.outcome = "WIN"; t.exitPrice = target; t.closedTs = barCloseTs; return true; }
+      const vpClose = Engine.vancouverParts(barCloseTs);
       if (earnCut && ((vpClose.dateKey === earnCut.cutoffDk && vpClose.hour >= earnCut.cutoffHour) || vpClose.dateKey > earnCut.cutoffDk)) {
         t.outcome = "TIME_6AM";
         t.exitPrice = b.c;
+        t.closedTs = barCloseTs;
         t.preEarningsExit = true;
         return true;
       }
@@ -1511,6 +1519,7 @@
         if (vpClose.dateKey > sigDateKey && vpClose.hour >= lim.cutoff) {
           t.outcome = "TIME_6AM";
           t.exitPrice = b.c;
+          t.closedTs = barCloseTs;
           return true;
         }
       }
@@ -2362,6 +2371,7 @@
     if ($("boPlan")?.value && BREAKOUT_PLANS[$("boPlan").value]) state.boPlan = $("boPlan").value;
     state.mode = "LIVE";
     state.boBalanceOffset = 0;
+    delete state.userManualBalOffset;
     delete state.boDailyFloorOverride;
     delete state.boStaticFloorOverride;
     delete state.boTargetOverride;
@@ -3144,6 +3154,7 @@
     const cleaned = raw.replace(/[$,\s]/g, "");
     if (!cleaned) {
       t.actualNetDollars = null;
+      if (t.outcome === "OPEN") delete t.closedTs;
       reconcileBreakoutAutoDuplicates();
       const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
       if (Array.isArray(snapOpen) && snapOpen.length) {
@@ -3168,6 +3179,8 @@
     }
     t.actualNetDollars = Number(num.toFixed(2));
     t.userEditedPnl = true;
+    if (!t.closedTs) t.closedTs = Date.now();
+    t.rowUpdatedAt = Date.now();
     if (t.decision !== "ENTERED") {
       t.decision = "ENTERED";
       t.acctSize = state.acctSize;
@@ -3306,24 +3319,28 @@
           const b = bars[j];
           const hitS = dir > 0 ? b.l <= t.stop : b.h >= t.stop;
           const hitT = dir > 0 ? b.h >= t.target : b.l <= t.target;
+          const barCloseTs = b.t + 15 * 60_000;
           if (hitS) {
             t.outcome = "LOSS";
             t.exitPrice = t.stop;
+            t.closedTs = barCloseTs;
             updated++;
             break;
           }
           if (hitT) {
             t.outcome = "WIN";
             t.exitPrice = t.target;
+            t.closedTs = barCloseTs;
             updated++;
             break;
           }
           const lim = MARKET_LIMITS[t.market];
-          const vpClose = Engine.vancouverParts(b.t + 15 * 60_000);
+          const vpClose = Engine.vancouverParts(barCloseTs);
           const earnCut = getPreEarningsIntcCutoffInfo(t);
           if (earnCut && ((vpClose.dateKey === earnCut.cutoffDk && vpClose.hour >= earnCut.cutoffHour) || vpClose.dateKey > earnCut.cutoffDk)) {
             t.outcome = "TIME_6AM";
             t.exitPrice = b.c;
+            t.closedTs = barCloseTs;
             t.preEarningsExit = true;
             updated++;
             break;
@@ -3332,6 +3349,7 @@
             if (vpClose.dateKey > sigDateKey && vpClose.hour >= lim.cutoff) {
               t.outcome = "TIME_6AM";
               t.exitPrice = b.c;
+              t.closedTs = barCloseTs;
               updated++;
               break;
             }
@@ -4321,11 +4339,13 @@
     const raw = $("boExactBal").value.trim();
     if (!raw) {
       state.boBalanceOffset = 0;
+      delete state.userManualBalOffset;
     } else {
       const targetBal = Number(raw);
       if (Number.isFinite(targetBal)) {
         const cur = computeBreakoutStatus();
         state.boBalanceOffset = Number((targetBal - cur.startAcct - cur.totalEnteredPnl).toFixed(2));
+        state.userManualBalOffset = true;
       }
     }
     saveState();
@@ -4379,6 +4399,21 @@
     }
   });
 
+  function computeSnapBaselinePnl(snap) {
+    const snapTs = Date.parse(snap?.syncedAt || "") || 0;
+    let sum = 0;
+    for (const t of state.trades) {
+      const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
+      if (dec !== "ENTERED" || t.mode !== "LIVE") continue;
+      const inSnap = Boolean(t.boMergedId) || String(t.id || "").startsWith("bo_live_") || (snapTs > 0 && getTradeTimestampMs(t) > 0 && getTradeTimestampMs(t) <= snapTs);
+      if (!inSnap) continue;
+      const res = computeTradeResult(t);
+      if (!res.isActualUsd || res.netDollars == null || !Number.isFinite(res.netDollars)) continue;
+      sum += res.netDollars;
+    }
+    return sum;
+  }
+
   function applyBreakoutLiveSnapshot(forceRestore = false) {
     const snap = window.BREAKOUT_LIVE_ACCOUNT;
     if (!snap || !snap.syncedAt) return;
@@ -4393,6 +4428,7 @@
       state.boPlan = (snap.plan && BREAKOUT_PLANS[snap.plan]) ? snap.plan : "classic1";
       state.acctSize = (snap.startAcct && Number(snap.startAcct) > 0) ? Number(snap.startAcct) : 10000;
       state.boBalanceOffset = 0;
+      delete state.userManualBalOffset;
       delete state.boDailyFloorOverride;
       delete state.boStaticFloorOverride;
       delete state.boTargetOverride;
@@ -4557,9 +4593,9 @@
       }
     }
 
-    if (snap.liveBalance != null && Number.isFinite(Number(snap.liveBalance))) {
-      const cur = computeBreakoutStatus();
-      state.boBalanceOffset = Number((Number(snap.liveBalance) - cur.startAcct - cur.totalEnteredPnl).toFixed(2));
+    if (!state.userManualBalOffset && snap.liveBalance != null && Number.isFinite(Number(snap.liveBalance))) {
+      const startAcct = Number(state.acctSize || 10000);
+      state.boBalanceOffset = Number((Number(snap.liveBalance) - startAcct - computeSnapBaselinePnl(snap)).toFixed(2));
     }
     if (snap.profitTarget != null && Number.isFinite(Number(snap.profitTarget))) {
       state.boTargetOverride = Number(snap.profitTarget);
@@ -4637,10 +4673,10 @@
       changed = true;
     }
 
-    // Recompute live balance offset cleanly (only LIVE realized trades count)
-    if (snap && snap.liveBalance != null && Number.isFinite(Number(snap.liveBalance))) {
-      const cur = computeBreakoutStatus();
-      const nextOffset = Number((Number(snap.liveBalance) - cur.startAcct - cur.totalEnteredPnl).toFixed(2));
+    // Recompute live balance offset cleanly from snapshot baseline (never erase post-snapshot LIVE P&L)
+    if (!state.userManualBalOffset && snap && snap.liveBalance != null && Number.isFinite(Number(snap.liveBalance))) {
+      const startAcct = Number(state.acctSize || 10000);
+      const nextOffset = Number((Number(snap.liveBalance) - startAcct - computeSnapBaselinePnl(snap)).toFixed(2));
       if (state.boBalanceOffset !== nextOffset) {
         state.boBalanceOffset = nextOffset;
         changed = true;
@@ -4795,7 +4831,7 @@
     const keepBoundAccountUnlock = Boolean(snapAcctId && !remoteState.boAccountId && state.boAccountId === snapAcctId);
     const keepConfigUpgrade = Number(state.boConfigVersion || 0) > Number(remoteState.boConfigVersion || 0);
     if (rUpd > lUpd || (!lUpd && rUpd > 0)) {
-      for (const k of ["mode", "boPlan", "boBalanceOffset", "boAccountId", "boConfigVersion", "accountEpoch", "freshStartDateKey", "liveLaunchDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "metalSweepBoost", "skipPlainC", "autoTierScale", "warmStart050", "dailyShield", "floorRecovery", "nightlyScaleDown", "silverCaution65", "holidayPause", "weekendSignals", "earningsGuard", "rule4OppDir", "soundChime"]) {
+      for (const k of ["mode", "boPlan", "boBalanceOffset", "userManualBalOffset", "boAccountId", "boConfigVersion", "accountEpoch", "freshStartDateKey", "liveLaunchDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "metalSweepBoost", "skipPlainC", "autoTierScale", "warmStart050", "dailyShield", "floorRecovery", "nightlyScaleDown", "silverCaution65", "holidayPause", "weekendSignals", "earningsGuard", "rule4OppDir", "soundChime"]) {
         if (keepBoundAccountUnlock && (k === "boAccountId" || k === "holidayPause" || k === "weekendSignals" || k === "freshStartDateKey")) continue;
         if (keepConfigUpgrade && (k === "boConfigVersion" || k === "weekendSignals" || k === "rule4OppDir" || k === "warmStart050" || k === "liveLaunchDateKey" || k === "riskPct")) continue;
         if (remoteState[k] !== undefined && state[k] !== remoteState[k]) {

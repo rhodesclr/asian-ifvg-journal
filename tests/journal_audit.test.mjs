@@ -1879,3 +1879,71 @@ test("v38 enforces Sun-Thu only (Weekend OFF), Dec 27-Jan 2 Paper Speed-Rep week
   assert.match(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), /id="warmStartChk"/);
 });
 
+test("v38.1 deducts auto-closed LIVE chart stop-outs before Net $ is typed, stamps closedTs across 17:30 PT daily reset on 48h runners, and preserves post-snapshot LIVE P&L against static breakout_account.js", () => {
+  const nowOrig = Date.now;
+  try {
+    // Tue Jan 5, 2027 18:45 PT (2027-01-06T01:45:00Z, AFTER Tue 17:30 PT / 00:30 UTC daily reset!)
+    Date.now = () => Date.parse("2027-01-06T01:45:00Z");
+
+    // 1) Monday 18:00 PT GOLD 48h runner ($75 locked risk, qty 3.71) auto-closes on Tuesday 18:15 PT candle hitting Stop (3980)
+    const appAutoLoss = loadAppWithPreState({
+      mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.50, holidayPause: false, boConfigVersion: 38,
+      boAccountId: "W7EFJ9HLYE65W4VG", accountEpoch: 20270101, freshStartDateKey: 20261226, liveLaunchDateKey: 20270103,
+      lastBreakoutAccountSync: "2026-12-27T04:15:00Z",
+      trades: [
+        { id: "auto_GOLD_20270104", auto: true, decision: "ENTERED", mode: "LIVE", market: "GOLD", direction: "LONG", timePt: "2027-01-04 18:00", dateKey: 20270104, entry: 4000, fill: 4000, stop: 3980, target: 4050, tpR: 2.5, emaAgree: 3, outcome: "OPEN", lockedAtEnter: true, lockedRiskUsd: 75, lockedQty: "3.7100" },
+      ],
+    });
+    const gTr = appAutoLoss.getState().trades[0];
+    const barsTue = [
+      { t: Date.parse("2027-01-05T01:00:00Z"), o: 4000, h: 4002, l: 3998, c: 4000 }, // Mon 18:00 PT signal bar
+      { t: Date.parse("2027-01-06T01:00:00Z"), o: 3990, h: 3991, l: 3978, c: 3982 }, // Tue 18:00 PT bar closing 18:15 PT hits stop!
+    ];
+    const closedNow = appAutoLoss.ctx.__evaluateLockedOpenTradeForTest(gTr, barsTue, { cutoff: null });
+    assert.equal(closedNow, true);
+    assert.equal(gTr.outcome, "LOSS");
+    assert.equal(gTr.closedTs, Date.parse("2027-01-06T01:15:00Z")); // Tue 18:15 PT!
+
+    // Reload with the auto-closed trade (NO actualNetDollars typed yet) against REAL disk data/breakout_account.js
+    const stAfterAuto = appAutoLoss.getState();
+    stAfterAuto.trades[0] = gTr;
+    const appPendingLoss = loadAppWithPreState(stAfterAuto);
+    assert.equal(appPendingLoss.getState().boBalanceOffset, 0);
+    const gHtmlAuto = appPendingLoss.elements.get("boDrawdownGrid").innerHTML;
+    assert.equal(/\$10,000\.00/.test(gHtmlAuto), false, "Auto-closed LIVE loss must immediately reduce Live Balance below $10,000");
+    assert.match(gHtmlAuto, /\$9,9(?:1\d|2\d)\.\d{2}/);
+    assert.match(gHtmlAuto, /Today:\s*-\$(?:7\d|8\d)\.\d{2}/);
+    assert.match(gHtmlAuto, /Daily Loss Buffer[\s\S]{0,160}\$2(?:1\d|2\d)\.\d{2} left/);
+
+    // 2) User types -$75.00 actualNetDollars; reload against REAL disk data/breakout_account.js -> boBalanceOffset MUST remain 0 (not +75!)
+    stAfterAuto.trades[0].actualNetDollars = -75;
+    stAfterAuto.trades[0].userEditedPnl = true;
+    const appRealizedLoss = loadAppWithPreState(stAfterAuto);
+    assert.equal(appRealizedLoss.getState().boBalanceOffset, 0);
+    const gHtmlReal = appRealizedLoss.elements.get("boDrawdownGrid").innerHTML;
+    assert.match(gHtmlReal, /\$9,925\.00/);
+    assert.match(gHtmlReal, /Daily Loss Buffer[\s\S]{0,160}\$225\.00 left/);
+    assert.match(gHtmlReal, /Today:\s*-\$75\.00/);
+    assert.match(gHtmlReal, /Max Static Drawdown[\s\S]{0,160}\$525\.00 left/);
+
+    // 3) Unconfirmed chart WIN (actualNetDollars == null) must NOT inflate Live Balance above $10,000 until realized Net $ is entered
+    const appPendingWin = loadAppWithPreState({
+      mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.50, holidayPause: false, boConfigVersion: 38,
+      boAccountId: "W7EFJ9HLYE65W4VG", accountEpoch: 20270101, freshStartDateKey: 20261226, liveLaunchDateKey: 20270103,
+      lastBreakoutAccountSync: "2026-12-27T04:15:00Z",
+      trades: [
+        { id: "auto_SILVER_20270105", auto: true, decision: "ENTERED", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: "2027-01-05 18:00", dateKey: 20270105, closedTs: Date.parse("2027-01-06T01:30:00Z"), entry: 42.5, fill: 42.5, stop: 41.5, target: 45.0, tpR: 2.5, emaAgree: 3, outcome: "WIN", exitPrice: 45.0, lockedAtEnter: true, lockedRiskUsd: 75 },
+      ],
+    });
+    assert.match(appPendingWin.elements.get("boDrawdownGrid").innerHTML, /\$10,000\.00/);
+    const stWinReal = appPendingWin.getState();
+    stWinReal.trades[0].actualNetDollars = 150;
+    stWinReal.trades[0].userEditedPnl = true;
+    const appRealizedWin = loadAppWithPreState(stWinReal);
+    assert.equal(appRealizedWin.getState().boBalanceOffset, 0);
+    assert.match(appRealizedWin.elements.get("boDrawdownGrid").innerHTML, /\$10,150\.00/);
+  } finally {
+    Date.now = nowOrig;
+  }
+});
+
