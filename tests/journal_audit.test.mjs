@@ -659,7 +659,7 @@ test("Removed 1L brake allows subsequent setups after early stop-out, and Fast-C
   const earlyCloseMs = Date.parse(`${todayIso}T18:10:00-07:00`);
   const classicSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
   const appFast = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, useGradedRisk: true, holidayPause: false, weekendSignals: true,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, useGradedRisk: true, holidayPause: false, boConfigVersion: 38, weekendSignals: true, warmStart050: false,
     trades: [
       { id: "loss_intc", auto: true, decision: "ENTERED", mode: "LIVE", market: "INTC", direction: "LONG", timePt: `${todayIso} 17:45`, dateKey: todayDk, closedTs: earlyCloseMs, entry: 50, fill: 50, stop: 49, target: 52, tpR: 2, emaAgree: 3, outcome: "LOSS", actualNetDollars: -90.00 },
       { id: "pend_silver", auto: true, decision: "PENDING", mode: "LIVE", market: pendMkt, direction: "LONG", timePt: `${todayIso} 18:15`, dateKey: todayDk, entry: 42, fill: 42, stop: 41, target: 44.5, tpR: 2.5, emaAgree: 3, outcome: "OPEN" },
@@ -691,10 +691,10 @@ test("Removed 1L brake allows subsequent setups after early stop-out, and Fast-C
   assert.match(chimeBtn.textContent, /Muted/);
 });
 
-test("v26 sets 0.75% default risk, enforces Dec 24-Jan 2 Holiday Pause, and resolves PST/PDT timestamps accurately", () => {
+test("v26 enforces Dec 24-Jan 2 Holiday Pause toggle and resolves PST/PDT timestamps accurately", () => {
   const classicSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
   const fresh = loadAppWithPreState(null, classicSnap);
-  assert.equal(fresh.getState().riskPct, 0.75);
+  assert.equal(fresh.getState().riskPct, 0.50);
   assert.equal(fresh.getState().holidayPause, true);
 
   const migrated = loadAppWithPreState({
@@ -881,14 +881,14 @@ test("v30 swaps journal to fresh 2027 $10k 1-Step Classic, blocks stale cloud re
   const fresh = loadAppWithPreState(bustedPreState);
   const st = fresh.getState();
 
-  // 1) Epoch migration cleanly wipes busted Turbo Eval 7 trades, binds W7EFJ9HLYE65W4VG, and unlocks Holiday Pause (v37.1)
+  // 1) Epoch migration cleanly wipes busted Turbo Eval 7 trades, binds W7EFJ9HLYE65W4VG, and applies v38 defaults (Warm-Start 0.50%)
   assert.equal(st.accountEpoch, 20270101);
   assert.equal(st.boAccountId, "W7EFJ9HLYE65W4VG");
   assert.equal(st.freshStartDateKey, 20261226);
   assert.equal(st.mode, "LIVE");
   assert.equal(st.boPlan, "classic1");
   assert.equal(st.acctSize, 10000);
-  assert.equal(st.riskPct, 0.75);
+  assert.equal(st.riskPct, 0.50);
   assert.equal(st.holidayPause, false);
   assert.equal(st.trades.some((t) => t.decision !== "SKIPPED"), false);
 
@@ -901,8 +901,8 @@ test("v30 swaps journal to fresh 2027 $10k 1-Step Classic, blocks stale cloud re
   assert.match(guardHtml, /Floor: \$9700\.00/);
   assert.match(guardHtml, /\$600\.00 left/);
   assert.match(guardHtml, /Permanent floor: \$9400\.00/);
-  assert.match(guardHtml, /data-copy="67\.50"/);
-  assert.match(guardHtml, /max \$75\.00/);
+  assert.match(guardHtml, /data-copy="45\.00"/);
+  assert.match(guardHtml, /max \$50\.00/);
   assert.match(guardHtml, /3\+1 Wildcard READY/);
 
   const todayHtml = fresh.elements.get("tradeLogBody").innerHTML;
@@ -961,7 +961,7 @@ test("v31/v32 enforces Smart Grading (0/3=A, 1/3=B), Auto Balance-Tier Scaling (
     timePt, dateKey: 20270105, entry: 100, fill: 100, stop: 99, target: 103, tpR: 3, emaAgree, outcome: "OPEN",
   });
   const app31 = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, accountEpoch: 20270101, freshStartDateKey: 20270103,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, boConfigVersion: 38, warmStart050: false, rule4OppDir: false, accountEpoch: 20270101, freshStartDateKey: 20270103,
     trades: [
       mkPending("n1_gold", "GOLD", "2027-01-05 18:15", 3),   // Slot #1 A+ 1.50x -> $112.50
       mkPending("n2_intc", "INTC", "2027-01-05 18:15", 3),   // Slot #2 capped at daily shield -> $56.10
@@ -1028,7 +1028,7 @@ test("v31/v32 enforces Smart Grading (0/3=A, 1/3=B), Auto Balance-Tier Scaling (
   // 5) v32 Flat Slot Weights proof:
   //    a) 4 x Grade A (1.0x) gives Slot #1=$75.00 AND Slot #2=$75.00 (no 75% order haircut), then Shield caps #3=$36.96, #4=$18.10 ($205.06 < $300)
   const app4A = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, accountEpoch: 20270101, freshStartDateKey: 20270103,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, boConfigVersion: 38, warmStart050: false, accountEpoch: 20270101, freshStartDateKey: 20270103,
     trades: [
       mkPending("a4_gld",  "GOLD",   "2027-01-05 18:15", 2),
       mkPending("a2_intc", "INTC",   "2027-01-05 18:15", 2),
@@ -1049,7 +1049,7 @@ test("v31/v32 enforces Smart Grading (0/3=A, 1/3=B), Auto Balance-Tier Scaling (
 
   //    b) Legacy Grade C (#1, 0.5x = $37.50 when skipPlainC=false) followed by prime Grade A+ (#2, 1.5x) gets full Shield-safe $94.38 (not docked to $84.38!)
   const appCA = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, skipPlainC: false, accountEpoch: 20270101, freshStartDateKey: 20270103,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, skipPlainC: false, boConfigVersion: 38, warmStart050: false, accountEpoch: 20270101, freshStartDateKey: 20270103,
     trades: [
       mkPending("ca_sil", "SILVER", "2027-01-05 19:30", 3), // Roster #1 -> Grade C (0.50x = $37.50)
       mkPending("ca_gld", "GOLD",   "2027-01-05 18:15", 3), // Roster #2 -> Grade A+ (1.50x, capped by Shield at $94.38)
@@ -1071,7 +1071,7 @@ test("v33 decouples Daily Shield from Auto Tier and enforces $9,550 Fixed-$10 re
 
   // 1) Unchecking Auto Tier sets autoTierScale=false while keeping dailyShield=true (still protects manual 0.75% Slot #2 = $56.10!)
   const decoupled = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: false,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: false, boConfigVersion: 38, warmStart050: false,
     accountEpoch: 20270101, freshStartDateKey: 20270103,
     trades: [
       mkPending("d1_sil", "SILVER", "2027-01-05 18:15", 3),
@@ -1119,17 +1119,17 @@ test("v33 decouples Daily Shield from Auto Tier and enforces $9,550 Fixed-$10 re
   assert.equal(pSlots.get("pause_sil").badge, "FLOOR PAUSE");
 });
 
-test("v33.1 Quick-Trade cockpit forces dailyShield=true + floorRecovery=true on legacy upgrade and gates Rule #4 default-OFF", () => {
-  // 1) Legacy state with nightlyScaleDown:false and undefined dailyShield/floorRecovery must upgrade BOTH to true, while rule4OppDir defaults false (v33 frozen)
+test("v33.1 Quick-Trade cockpit forces dailyShield=true + floorRecovery=true on legacy upgrade and supports Rule #4 toggle", () => {
+  // 1) Legacy state with nightlyScaleDown:false and undefined dailyShield/floorRecovery must upgrade BOTH to true, while v38 enables rule4OppDir=true by default
   const upgraded = loadAppWithPreState({
     mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, nightlyScaleDown: false,
     holidayPause: false, accountEpoch: 20270101, freshStartDateKey: 20270103, trades: [],
   });
   assert.equal(upgraded.getState().dailyShield, true);
   assert.equal(upgraded.getState().floorRecovery, true);
-  assert.equal(upgraded.getState().rule4OppDir, false);
+  assert.equal(upgraded.getState().rule4OppDir, true);
   assert.equal(upgraded.elements.get("dailyShieldChk").checked, true);
-  assert.equal(upgraded.elements.get("rule4OppDirChk").checked, false);
+  assert.equal(upgraded.elements.get("rule4OppDirChk").checked, true);
 
   // Clean cockpit elements render (#tonightLineupStrip + closed #settingsDrawer + closed #statsDrawer in index.html)
   const lineupHtml = upgraded.elements.get("tonightLineupStrip").innerHTML;
@@ -1141,9 +1141,9 @@ test("v33.1 Quick-Trade cockpit forces dailyShield=true + floorRecovery=true on 
   assert.equal(/id="settingsDrawer"[^>]*open/.test(htmlRaw), false);
   assert.equal(/id="statsDrawer"[^>]*open/.test(htmlRaw), false);
 
-  // 2) With rule4OppDir=false (v33 frozen default), same-direction BNB SHORT is still allowed; toggling rule4OppDirChk ON switches to Rule #4
+  // 2) With rule4OppDir=false, same-direction BNB SHORT is still allowed; toggling rule4OppDirChk ON switches to Rule #4
   const classicSnap = { syncedAt: "2027-01-05T00:00:00Z", accountEpoch: 20270101, plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
-  const appToggle = loadAppWithPreState({ mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false }, classicSnap);
+  const appToggle = loadAppWithPreState({ mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, boConfigVersion: 38, rule4OppDir: false }, classicSnap);
   appToggle.ctx.HEATER_RADAR_DATA.markets = appToggle.ctx.HEATER_RADAR_DATA.markets.map((m) => {
     if (m.group === "stock") return { ...m, last10R: -3.0, last5R: -3.0, lossStreak: 3 };
     if (m.sym === "BNB") return { ...m, long10R: -1.0, short10R: 5.8, last10R: 4.8, last5R: 3.5, lossStreak: 0, domDir: "SHORT", domR: 5.8 };
@@ -1179,7 +1179,7 @@ test("v33.1 Quick-Trade cockpit forces dailyShield=true + floorRecovery=true on 
     timePt, dateKey: 20270105, entry: 100, fill: 100, stop: direction === "LONG" ? 99 : 101, target: direction === "LONG" ? 102 : 98, tpR: 2, emaAgree: 3, outcome: "OPEN",
   });
   const nightApp = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, boConfigVersion: 38, rule4OppDir: false,
     accountEpoch: 20270101, freshStartDateKey: 20270103,
     trades: [
       mkCr("c1_bch", "BCH", "SHORT", "2027-01-05 18:00"),
@@ -1480,7 +1480,7 @@ test("v36 Metals 24h Swing-Sweep boosts GOLD/SILVER (C -> A+ 1.50x) respecting t
   }
   const secCalls = (rotPine.match(/request\.security\(/g) || []).length;
   assert.equal(secCalls <= 40, true, `Rotator has ${secCalls} request.security calls (>40)`);
-  assert.match(rotPine, /Top-4 \(v37 3\+1\)/);
+  assert.match(rotPine, /Top-4 \(v38 3\+1\)/);
   assert.match(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), /id="copyRotatorPineBtn"/);
 });
 
@@ -1630,33 +1630,31 @@ test("v37.1 binds Breakout account W7EFJ9HLYE65W4VG, unlocks Holiday Pause start
   // Practice card leaves LIVE balance untouched ($10,000.00) and doesn't count against LIVE 3+1 slots on same dateKey
   const pracRow = existingUser.getState().trades.find((t) => t.practiceDrill);
   assert.equal(pracRow.mode, "PAPER");
-  const pracDow = new Date(`${pracRow.timePt.slice(0, 10)}T12:00:00Z`).getUTCDay();
-  const realMkt = (pracDow === 5 || pracDow === 6) ? "BCH" : "SILVER";
-  const realBadge = (pracDow === 5 || pracDow === 6) ? "1 CRYPTO" : "1 METAL";
-  const todaySlotMap = existingUser.ctx.__evaluateNightly3Plus1ForTest(pracRow.dateKey, null, {
+  const realMkt = "INTC";
+  const todaySlotMap = existingUser.ctx.__evaluateNightly3Plus1ForTest("20270105", null, {
     id: "real_live_today", auto: true, decision: "PENDING", mode: "LIVE", market: realMkt, direction: "LONG",
-    timePt: `${pracRow.timePt.slice(0, 10)} 18:15`, dateKey: pracRow.dateKey, entry: 42.7, fill: 42.7, stop: 42.2, target: 43.7, tpR: 2.0, emaAgree: 3, outcome: "OPEN",
+    timePt: "2027-01-05 18:15", dateKey: 20270105, entry: 42.7, fill: 42.7, stop: 42.2, target: 43.7, tpR: 2.0, emaAgree: 3, outcome: "OPEN",
   });
-  assert.equal(todaySlotMap.get("practice_drill_card").badge, "🎯 PRACTICE · PAPER");
+  assert.equal(existingUser.ctx.__evaluateNightly3Plus1ForTest(pracRow.dateKey).get("practice_drill_card").badge, "🎯 PRACTICE · PAPER");
   assert.equal(todaySlotMap.get("real_live_today").allowed, true);
-  assert.equal(todaySlotMap.get("real_live_today").badge, realBadge);
+  assert.equal(todaySlotMap.get("real_live_today").badge, "1 STOCK");
   assert.match(existingUser.elements.get("boDrawdownGrid").innerHTML, /\$10,000\.00/);
 
-  // 3) Weekend Signals ON by default & survives stale cloud merge + live Saturday Dec 26 forming signal works even alongside Practice Card
-  assert.equal(st.weekendSignals, true);
-  assert.equal(existingUser.elements.get("weekendSignalsChk").checked, true);
+  // 3) v38 Weekend Signals OFF by default & survives stale cloud merge
+  assert.equal(st.weekendSignals, false);
+  assert.equal(existingUser.elements.get("weekendSignalsChk").checked, false);
 
   existingUser.ctx.__mergeRemoteStateForTest({
     accountEpoch: 20270101,
     updatedAt: Date.now() + 900000,
     holidayPause: true,
-    weekendSignals: false,
+    weekendSignals: true,
     freshStartDateKey: 20270103,
     trades: [],
   });
-  assert.equal(existingUser.getState().weekendSignals, true);
+  assert.equal(existingUser.getState().weekendSignals, false);
 
-  // While PAPER SILVER practice card is active, Saturday Dec 26 non-Crypto SILVER is ignored under Weekend Crypto-Only
+  // While PAPER SILVER practice card is active, Saturday Dec 26 non-Crypto SILVER is ignored
   const satOpenMs = Date.parse("2026-12-27T00:00:00Z"); // Sat Dec 26 17:00 PT
   const c15Sat = [];
   for (let i = 20; i >= 1; i--) {
@@ -1679,19 +1677,19 @@ test("v37.1 binds Breakout account W7EFJ9HLYE65W4VG, unlocks Holiday Pause start
   assert.equal(existingUser.getState().trades.some((t) => t.practiceDrill), false);
   assert.match(pracBtn.textContent, /Practice Card/);
 
-  // 4) Both Pine scripts default holidayPause = false and includeWeekends = true with Crypto-Only guards
+  // 4) Both Pine scripts default holidayPause = false and includeWeekends = false with Crypto-Only guards if toggled ON
   const rotPine = fs.readFileSync(path.join(ROOT, "pine", "Asian-FVG-Heater-Rotator.pine"), "utf8");
   const ifvgPine = fs.readFileSync(path.join(ROOT, "pine", "Asian-IFVG-2R.pine"), "utf8");
   assert.match(rotPine, /holidayPause\s*=\s*input\.bool\(false/);
-  assert.match(rotPine, /includeWeekends\s*=\s*input\.bool\(true/);
+  assert.match(rotPine, /includeWeekends\s*=\s*input\.bool\(false/);
   assert.match(rotPine, /isWkndBar\s*=\s*includeWeekends\s+and\s+isCrypto\s+and\s+not\s+inSessCore/);
-  assert.match(ifvgPine, /includeWeekends\s*=\s*input\.bool\(true/);
+  assert.match(ifvgPine, /includeWeekends\s*=\s*input\.bool\(false/);
   assert.match(ifvgPine, /isWkndSess\s*=\s*includeWeekends\s+and\s+\(not\s+useAuto\s+or\s+isCryptoAuto\)\s+and\s+not\s+coreInSess/);
 });
 
-test("v37.2 enforces Weekend Crypto-Only (Fri/Sat blocks Stocks/Metals & purges stale auto rows while allowing 24/7 Crypto)", () => {
+test("v37.2 enforces Weekend Crypto-Only when weekendSignals is explicitly enabled", () => {
   const wkndApp = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: false, weekendSignals: true,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.50, holidayPause: false, boConfigVersion: 38, weekendSignals: true,
     accountEpoch: 20270101, boAccountId: "W7EFJ9HLYE65W4VG", freshStartDateKey: 20261226,
     trades: [
       { id: "auto_CRWV_20261226", auto: true, decision: "PENDING", mode: "LIVE", market: "CRWV", direction: "LONG", timePt: "2026-12-26 17:30", dateKey: 20261226, entry: 56.44, fill: 56.44, stop: 55.80, target: 57.72, tpR: 2.0, emaAgree: 3, outcome: "OPEN" },
@@ -1740,9 +1738,144 @@ test("v37.2 enforces Weekend Crypto-Only (Fri/Sat blocks Stocks/Metals & purges 
     { isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", minStopAtr: 0, useStretch: true, cutoff: 11 },
     bch15, bch1h, bch4h, { domDir: "SHORT", domR: 6.8 }, satOpenMs + 2 * 15 * 60_000 + 60_000
   );
-  assert.ok(bchForming, "Saturday 24/7 Crypto BCH SHORT Heater should still trigger in Weekend Crypto-Only mode");
+  assert.ok(bchForming, "Saturday 24/7 Crypto BCH SHORT Heater should still trigger when Weekend Crypto-Only is enabled");
   assert.equal(bchForming.market, "BCH");
   assert.equal(bchForming.direction, "SHORT");
   assert.equal(bchForming.emaAgree, 3);
+});
+
+test("v38 enforces Sun-Thu only (Weekend OFF), Dec 27-Jan 2 Paper Speed-Rep week -> Jan 3 LIVE, Rule #4 ON, Warm-Start 0.50%, and Pine parity", () => {
+  // 1) v37.2 -> v38 upgrade migrates weekendSignals:false, rule4OppDir:true, warmStart050:true, riskPct:0.50, liveLaunchDateKey:20270103
+  //    and blocks stale v37.2 Supabase payloads from reverting v38 config
+  const v37User = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: false, weekendSignals: true, rule4OppDir: false,
+    boAccountId: "W7EFJ9HLYE65W4VG", accountEpoch: 20270101, freshStartDateKey: 20261226,
+    trades: [
+      { id: "auto_BCH_20261226", auto: true, decision: "PENDING", mode: "LIVE", market: "BCH", direction: "SHORT", timePt: "2026-12-26 18:00", dateKey: 20261226, entry: 185, fill: 185, stop: 187, target: 181, tpR: 2, emaAgree: 3, outcome: "OPEN" },
+      { id: "auto_SILVER_20261228", auto: true, decision: "PENDING", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: "2026-12-28 18:15", dateKey: 20261228, entry: 42.5, fill: 42.5, stop: 41.5, target: 45.0, tpR: 2.5, emaAgree: 3, outcome: "OPEN" },
+    ],
+  });
+  const st = v37User.getState();
+  assert.equal(st.boConfigVersion, 38);
+  assert.equal(st.weekendSignals, false);
+  assert.equal(st.rule4OppDir, true);
+  assert.equal(st.warmStart050, true);
+  assert.equal(st.riskPct, 0.50);
+  assert.equal(st.liveLaunchDateKey, 20270103);
+  assert.equal(v37User.elements.get("weekendSignalsChk").checked, false);
+  assert.equal(v37User.elements.get("rule4OppDirChk").checked, true);
+  assert.equal(v37User.elements.get("warmStartChk").checked, true);
+
+  // Stale un-entered Saturday BCH row is purged automatically when weekendSignals is OFF
+  assert.equal(st.trades.some((t) => t.id === "auto_BCH_20261226"), false);
+
+  // Un-entered Mon Dec 28 row is converted automatically to PAPER Holiday Speed-Rep
+  const monRow = st.trades.find((t) => t.id === "auto_SILVER_20261228");
+  assert.equal(monRow.mode, "PAPER");
+  assert.equal(monRow.holidayPaperRep, true);
+
+  // Stale v37.2 cloud sync cannot revert weekendSignals/rule4OppDir/warmStart050/riskPct
+  v37User.ctx.__mergeRemoteStateForTest({
+    accountEpoch: 20270101,
+    updatedAt: Date.now() + 950000,
+    weekendSignals: true,
+    rule4OppDir: false,
+    warmStart050: false,
+    riskPct: 0.75,
+    trades: [],
+  });
+  assert.equal(v37User.getState().weekendSignals, false);
+  assert.equal(v37User.getState().rule4OppDir, true);
+  assert.equal(v37User.getState().warmStart050, true);
+  assert.equal(v37User.getState().riskPct, 0.50);
+
+  // 2) Weekend OFF blocks BOTH Stocks/Metals AND Crypto on Saturday 20261226
+  const wkBch = v37User.ctx.__evaluateNightly3Plus1ForTest(20261226, null, {
+    id: "sat_bch", auto: true, decision: "PENDING", mode: "PAPER", market: "BCH", direction: "SHORT",
+    timePt: "2026-12-26 18:00", dateKey: 20261226, entry: 185, fill: 185, stop: 187, target: 181, tpR: 2, emaAgree: 3, outcome: "OPEN",
+  });
+  assert.equal(wkBch.get("sat_bch").allowed, false);
+  assert.equal(wkBch.get("sat_bch").badge, "WEEKEND OFF");
+
+  // Saturday Crypto forming signal returns null when weekendSignals is false
+  const satOpenMs = Date.parse("2026-12-27T00:00:00Z"); // Sat Dec 26 17:00 PT
+  const bch15 = [], bch1h = [], bch4h = [];
+  for (let i = 70; i >= 1; i--) {
+    const px = 210 - (70 - i) * 0.2;
+    bch15.push([satOpenMs - i * 15 * 60_000, px, px + 0.5, px - 0.5, px - 0.1, 500]);
+    bch1h.push([satOpenMs - i * 60 * 60_000, px + 10, px + 11, px + 9, px + 10, 500]);
+    bch4h.push([satOpenMs - i * 240 * 60_000, px + 20, px + 21, px + 19, px + 20, 500]);
+  }
+  bch15.push([satOpenMs + 0 * 15 * 60_000, 195.8, 196.2, 194.8, 195.0, 500]);
+  bch15.push([satOpenMs + 1 * 15 * 60_000, 195.0, 195.1, 192.5, 192.8, 500]);
+  bch15.push([satOpenMs + 2 * 15 * 60_000, 192.8, 193.2, 191.5, 192.0, 500]);
+  const satBchForming = v37User.ctx.__detectFormingSignalForTest(
+    "BCH",
+    { isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", minStopAtr: 0, useStretch: true, cutoff: 11 },
+    bch15, bch1h, bch4h, { domDir: "SHORT", domR: 6.8 }, satOpenMs + 2 * 15 * 60_000 + 60_000
+  );
+  assert.equal(satBchForming, null, "Saturday Crypto must be silent when Weekend Signals are OFF");
+
+  // 3) Warm-Start 0.50% sizing: <$10,250 uses 0.50% ($50 A / $75 A+ / $67.50 INTC A+ / $37.50 B); >=$10,250 jumps to $100 (1.00%)
+  const tierFn = v37User.ctx.__calcAutoTierBaseRiskForTest;
+  assert.equal(Number(tierFn(9600, 10000).baseUsd.toFixed(2)), 48.00);
+  assert.equal(Number(tierFn(10000, 10000).baseUsd.toFixed(2)), 50.00);
+  assert.equal(Number(tierFn(10249, 10000).baseUsd.toFixed(2)), 51.25);
+  assert.equal(Number(tierFn(10250, 10000).baseUsd.toFixed(2)), 100.00);
+
+  const boWarm10k = { baseRiskUsd: 50, dailyRoomLeft: 300, maxDdRoomLeft: 600, openCommittedRiskUsd: 0, liveBalance: 10000, maxSafeUsd: 113.52, wildcardUnlocked: true, wildcardReadyThreshold: 150, inFloorRecovery: false, isFloorPaused: false };
+  const s1 = { nightOrder: 1, slotMult: 1, priorPendingUsd: 0 };
+  const mkG = (market, emaAgree, timePt = "2027-01-05 18:15") => ({ id: `g_${market}`, auto: true, decision: "PENDING", mode: "LIVE", market, direction: "LONG", timePt, dateKey: 20270105, entry: 100, fill: 100, stop: 99, target: 102, tpR: 2, emaAgree, outcome: "OPEN" });
+  assert.equal(Number(v37User.ctx.__calcSuggestedTradeRiskForTest(mkG("SILVER", 3), boWarm10k, s1).suggestedUsd.toFixed(2)), 75.00);
+  assert.equal(Number(v37User.ctx.__calcSuggestedTradeRiskForTest(mkG("INTC", 3), boWarm10k, s1).suggestedUsd.toFixed(2)), 67.50);
+  assert.equal(Number(v37User.ctx.__calcSuggestedTradeRiskForTest(mkG("GOLD", 2), boWarm10k, s1).suggestedUsd.toFixed(2)), 50.00);
+  assert.equal(Number(v37User.ctx.__calcSuggestedTradeRiskForTest(mkG("GOLD", 1), boWarm10k, s1).suggestedUsd.toFixed(2)), 37.50);
+
+  // 4) Holiday Paper Speed-Rep Week (Dec 28) vs Auto-LIVE Launch (Jan 3): Fast-Copy badge switches cleanly & PAPER loss never changes LIVE $10k balance
+  const nowOrig = Date.now;
+  try {
+    Date.now = () => Date.parse("2026-12-29T02:20:00Z"); // Mon Dec 28 18:20 PT
+    v37User.ctx.document.getElementById("filterMarket").dispatch("change");
+    const dec28Fast = v37User.elements.get("fastExecBanner").innerHTML;
+    assert.match(dec28Fast, /HOLIDAY PAPER REP \(PAPER · LIVE STARTS JAN 3\)/);
+
+    // Click Entered & log -$50 loss on Mon Dec 28 PAPER rep -> LIVE balance stays $10,000.00
+    monRow.outcome = "LOSS";
+    monRow.actualNetDollars = -50;
+    monRow.decision = "ENTERED";
+    v37User.ctx.document.getElementById("filterMarket").dispatch("change");
+    assert.match(v37User.elements.get("boDrawdownGrid").innerHTML, /\$10,000\.00/);
+  } finally {
+    Date.now = nowOrig;
+  }
+
+  // On Sun Jan 3, 2027 (20270103), auto signals arrive as LIVE with ⚡ CONFIRMED · FAST-COPY
+  const jan3App = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.50, holidayPause: false, boConfigVersion: 38,
+    boAccountId: "W7EFJ9HLYE65W4VG", accountEpoch: 20270101, freshStartDateKey: 20261226, liveLaunchDateKey: 20270103,
+    trades: [
+      { id: "auto_SILVER_20270103", auto: true, decision: "PENDING", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: "2027-01-03 18:15", dateKey: 20270103, entry: 42.5, fill: 42.5, stop: 41.5, target: 45.0, tpR: 2.5, emaAgree: 3, outcome: "OPEN" },
+    ],
+  });
+  const nowOrig2 = Date.now;
+  try {
+    Date.now = () => Date.parse("2027-01-04T02:20:00Z"); // Sun Jan 3 18:20 PT
+    jan3App.ctx.document.getElementById("filterMarket").dispatch("change");
+    assert.match(jan3App.elements.get("fastExecBanner").innerHTML, /CONFIRMED · FAST-COPY/);
+    assert.equal(/HOLIDAY PAPER REP/.test(jan3App.elements.get("fastExecBanner").innerHTML), false);
+  } finally {
+    Date.now = nowOrig2;
+  }
+
+  // 5) Pine v6 parity check for v38 Rule #4 ON + Weekends OFF + <= 40 feeds
+  const rotPine = fs.readFileSync(path.join(ROOT, "pine", "Asian-FVG-Heater-Rotator.pine"), "utf8");
+  const ifvgPine = fs.readFileSync(path.join(ROOT, "pine", "Asian-IFVG-2R.pine"), "utf8");
+  assert.match(rotPine, /useRule4OppCrypto\s*=\s*input\.bool\(true/);
+  assert.match(rotPine, /includeWeekends\s*=\s*input\.bool\(false/);
+  assert.match(rotPine, /nightFirstCrDir/);
+  assert.match(rotPine, /Top-4 \(v38 3\+1\)/);
+  assert.equal((rotPine.match(/request\.security\(/g) || []).length <= 40, true);
+  assert.match(ifvgPine, /includeWeekends\s*=\s*input\.bool\(false/);
+  assert.match(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), /id="warmStartChk"/);
 });
 

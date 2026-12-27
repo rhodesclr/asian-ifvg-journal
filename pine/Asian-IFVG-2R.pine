@@ -35,7 +35,7 @@ sessInput     = input.session("1700-2100:12345", "Session (1=Sun .. 5=Thu)", gro
      tooltip="Default Sun-Thu 17:00-21:00. Days use Pine numbering: 1=Sunday, 2=Monday, ... 7=Saturday.")
 includeSunday   = input.bool(true, "Include Sunday (uncheck for Mon-Thu)", group=grpSession,
      tooltip="Uncheck for markets that should only trade Monday-Thursday evenings (skips Sunday night).")
-includeWeekends = input.bool(true, "Include Fri & Sat (Crypto-Only in Auto; Heater stays Sun-Thu)", group=grpSession,
+includeWeekends = input.bool(false, "Include Fri & Sat (Crypto-Only in Auto; Heater stays Sun-Thu)", group=grpSession,
      tooltip="Enables Friday & Saturday 5:00-9:00 p.m. PT FVG drawings & alerts on 24/7 Crypto charts only (Stocks & Metals stay Sun-Thu) while keeping background Crypto 10-signal Heater history strictly Sun-Thu.")
 tzInput       = input.string("America/Vancouver", "Timezone", group=grpSession)
 

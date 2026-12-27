@@ -33,8 +33,10 @@ stockMinHeaterR  = input.float(4.0, "Stock backup promotion threshold (Last-10 R
 showRosterTbl    = input.bool(true, "Show Top-4 Roster table (bottom-right)", group=grpSess)
 use3Plus1Rule    = input.bool(true, "3+1 Rule: Max 1 Stock + 1 Crypto + 1 Metal + 1 Wildcard/night (incl. 2nd metal)", group=grpSess)
 allowWildcard    = input.bool(true, "Allow #4 Wildcard slot (uncheck if cushion < $150)", group=grpSess)
+useRule4OppCrypto = input.bool(true, "Rule #4: 2nd Crypto in #4 Wildcard requires opposite direction (1L + 1S)", group=grpSess,
+     tooltip="Allows a 2nd Crypto into #4 Wildcard ONLY when its dominant Heater direction is opposite to Slot #3 Crypto (1 LONG + 1 SHORT).")
 holidayPause     = input.bool(false, "Holiday Pause (Dec 24 - Jan 2: suppress live alerts)", group=grpSess)
-includeWeekends  = input.bool(true, "Weekend Crypto-Only (Fri & Sat 5-9pm PT: Crypto ON, Stocks/Metals & Heater Sun-Thu)", group=grpSess)
+includeWeekends  = input.bool(false, "Weekend Crypto-Only (Fri & Sat 5-9pm PT: Crypto ON, Stocks/Metals & Heater Sun-Thu)", group=grpSess)
 enableEarningsGuard = input.bool(true, "Pre-Earnings Stock Guard (11am INTC exit + T-1 unconfirmed/BMO skip)", group=grpSess)
 extraEarningsInput  = input.string("", "Extra Earnings (SYM:YYYYMMDD:AMC|UNK)", group=grpSess)
 metalSweepBoost     = input.bool(true, "Metals 24h Swing-Sweep -> A+ (1.50x)", group=grpSess,
@@ -733,8 +735,10 @@ for p = 0 to 2
 if slotsTaken < maxSlots
     int   bestW   = -1
     float bestWSc = -999.0
+    int   topCDir = bestC >= 0 ? cDomDir.get(bestC) : 0
     for idx = 0 to 33
-        if not isActive.get(idx) and isHeater.get(idx)
+        bool oppCrOk = not useRule4OppCrypto or not mCrypto.get(idx) or bestC == -1 or (cDomDir.get(idx) != 0 and topCDir != 0 and cDomDir.get(idx) != topCDir)
+        if not isActive.get(idx) and isHeater.get(idx) and oppCrOk
             float ws = hScore.get(idx)
             if bestW == -1 or ws > bestWSc
                 bestW   := idx
@@ -758,6 +762,7 @@ var int          nightDKey      = na
 var array<int>   nightCatCnt    = array.new<int>(3, 0)
 var bool         nightWildUsed  = false
 var int          nightTakenCnt  = 0
+var int          nightFirstCrDir = 0
 var array<int>   nightLastSigTs = array.new<int>(34, 0)
 var array<int>   nightDecision  = array.new<int>(34, 0)
 
@@ -771,6 +776,7 @@ if barstate.isconfirmed and (na(nightDKey) or (hostDKey > nightDKey and hostHr >
         nightCatCnt.set(c, 0)
     nightWildUsed := false
     nightTakenCnt := 0
+    nightFirstCrDir := 0
     for j = 0 to 33
         nightDecision.set(j, 0)
 
@@ -792,22 +798,30 @@ if barstate.isconfirmed
                 int cUsed = nightCatCnt.get(cat)
                 bool sameSymOpen = activeTrade.get(i)
                 int eSt = cat == 1 ? stockEarnState(mNames.get(i), nightDKey) : 0
+                int sigDir = nz(s.evDir, 0)
+                bool r4OppOk = cat != 2 or not useRule4OppCrypto or cUsed == 0 or nightFirstCrDir == 0 or (sigDir != 0 and sigDir != nightFirstCrDir)
                 if sameSymOpen or eSt == -1
                     nightDecision.set(i, -1)
                 else if not use3Plus1Rule
                     nightCatCnt.set(cat, cUsed + 1)
                     nightTakenCnt += 1
+                    if cat == 2 and nightFirstCrDir == 0 and sigDir != 0
+                        nightFirstCrDir := sigDir
                     nightDecision.set(i, 1)
                 else if nightTakenCnt >= 4
                     nightDecision.set(i, -1)
                 else if cUsed == 0
                     nightCatCnt.set(cat, 1)
                     nightTakenCnt += 1
+                    if cat == 2 and nightFirstCrDir == 0 and sigDir != 0
+                        nightFirstCrDir := sigDir
                     nightDecision.set(i, 1)
-                else if allowWildcard and not nightWildUsed
+                else if allowWildcard and not nightWildUsed and r4OppOk
                     nightCatCnt.set(cat, cUsed + 1)
                     nightWildUsed := true
                     nightTakenCnt += 1
+                    if cat == 2 and nightFirstCrDir == 0 and sigDir != 0
+                        nightFirstCrDir := sigDir
                     nightDecision.set(i, 2)
                 else
                     nightDecision.set(i, -1)
@@ -833,6 +847,7 @@ if barstate.isrealtime
     array<int> rtCatPend = array.copy(nightCatCnt)
     bool rtWildPend = nightWildUsed
     int rtTakenPend = nightTakenCnt
+    int rtFirstCrDir = nightFirstCrDir
     for r = 0 to 33
         int i = rankOrder.get(r)
         MktSnap s = snaps.get(i)
@@ -843,8 +858,12 @@ if barstate.isrealtime
             int wCat = mCat.get(i)
             int eStW = wCat == 1 ? stockEarnState(mNames.get(i), nightDKey) : 0
             int wUsed = rtCatPend.get(wCat)
-            bool wAllowed = eStW != -1 and (not use3Plus1Rule or (rtTakenPend < 4 and (wUsed == 0 or (allowWildcard and not rtWildPend))))
+            int wSigDir = nz(s.evDir, 0)
+            bool r4WarnOk = wCat != 2 or not useRule4OppCrypto or wUsed == 0 or rtFirstCrDir == 0 or (wSigDir != 0 and wSigDir != rtFirstCrDir)
+            bool wAllowed = eStW != -1 and (not use3Plus1Rule or (rtTakenPend < 4 and (wUsed == 0 or (allowWildcard and not rtWildPend and r4WarnOk))))
             if wAllowed
+                if wCat == 2 and rtFirstCrDir == 0 and wSigDir != 0
+                    rtFirstCrDir := wSigDir
                 if use3Plus1Rule
                     if wUsed >= 1
                         rtWildPend := true
@@ -923,7 +942,7 @@ var table rTbl = table.new(position.bottom_right, 4, 12,
      bgcolor=color.new(color.black, 18), border_color=color.new(color.gray, 55), border_width=1)
 
 if barstate.islast and showRosterTbl
-    table.cell(rTbl, 0, 0, isExact15m ? "Top-4 (v37 3+1)" : "⚠ Use 15m Chart", text_color=isExact15m ? color.white : color.yellow, text_size=size.small)
+    table.cell(rTbl, 0, 0, isExact15m ? "Top-4 (v38 3+1)" : "⚠ Use 15m Chart", text_color=isExact15m ? color.white : color.yellow, text_size=size.small)
     table.cell(rTbl, 1, 0, "Market",             text_color=color.white, text_size=size.small)
     table.cell(rTbl, 2, 0, "Score / L5",         text_color=color.white, text_size=size.small)
     table.cell(rTbl, 3, 0, "Streak",             text_color=color.white, text_size=size.small)
