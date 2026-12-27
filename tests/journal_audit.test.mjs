@@ -653,17 +653,20 @@ test("Automatic per-asset Breakout fees deduct 0.04%/side+swap on Crypto, 0.02%/
 test("Removed 1L brake allows subsequent setups after early stop-out, and Fast-Copy bar + Chime toggle work", () => {
   const todayIso = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver" }).format(new Date());
   const todayDk = Number(todayIso.replace(/-/g, ""));
+  const todayDow = new Date(`${todayIso}T12:00:00Z`).getUTCDay();
+  const isWkndToday = todayDow === 5 || todayDow === 6;
+  const pendMkt = isWkndToday ? "BCH" : "SILVER";
   const earlyCloseMs = Date.parse(`${todayIso}T18:10:00-07:00`);
   const classicSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
   const appFast = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, useGradedRisk: true, holidayPause: false,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, useGradedRisk: true, holidayPause: false, weekendSignals: true,
     trades: [
       { id: "loss_intc", auto: true, decision: "ENTERED", mode: "LIVE", market: "INTC", direction: "LONG", timePt: `${todayIso} 17:45`, dateKey: todayDk, closedTs: earlyCloseMs, entry: 50, fill: 50, stop: 49, target: 52, tpR: 2, emaAgree: 3, outcome: "LOSS", actualNetDollars: -90.00 },
-      { id: "pend_silver", auto: true, decision: "PENDING", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: `${todayIso} 18:15`, dateKey: todayDk, entry: 42, fill: 42, stop: 41, target: 44.5, tpR: 2.5, emaAgree: 3, outcome: "OPEN" },
+      { id: "pend_silver", auto: true, decision: "PENDING", mode: "LIVE", market: pendMkt, direction: "LONG", timePt: `${todayIso} 18:15`, dateKey: todayDk, entry: 42, fill: 42, stop: 41, target: 44.5, tpR: 2.5, emaAgree: 3, outcome: "OPEN" },
     ],
   }, classicSnap);
 
-  // 1) No 1L brake: SILVER remains allowed on the same night after INTC stopped out early
+  // 1) No 1L brake: subsequent setup remains allowed on the same night after INTC stopped out early
   const slots = appFast.ctx.__evaluateNightly3Plus1ForTest(todayDk);
   assert.equal(slots.get("pend_silver").allowed, true);
   const fastBannerEl = appFast.elements.get("fastExecBanner");
@@ -673,7 +676,7 @@ test("Removed 1L brake allows subsequent setups after early stop-out, and Fast-C
 
   // 2) Fast-Copy bar shows all 4 sequential step buttons + inline Enter/Skip
   assert.match(fastHtml, /CONFIRMED · FAST-COPY/);
-  assert.match(fastHtml, /data-step="1" data-copy="SILVER"/);
+  assert.match(fastHtml, new RegExp(`data-step="1" data-copy="${pendMkt}"`));
   assert.match(fastHtml, /data-step="2" data-copy="\d+\.\d{2}"/);
   assert.match(fastHtml, /data-step="3" data-copy="41\.00"/);
   assert.match(fastHtml, /data-step="4" data-copy="44\.50"/);
@@ -1624,16 +1627,19 @@ test("v37.1 binds Breakout account W7EFJ9HLYE65W4VG, unlocks Holiday Pause start
   assert.match(fastHtml1, /data-step="4" data-copy="/);
   assert.match(pracBtn.textContent, /Clear Practice/);
 
-  // Practice card leaves LIVE balance untouched ($10,000.00) and doesn't count against LIVE SILVER 1 METAL slot on same dateKey
+  // Practice card leaves LIVE balance untouched ($10,000.00) and doesn't count against LIVE 3+1 slots on same dateKey
   const pracRow = existingUser.getState().trades.find((t) => t.practiceDrill);
   assert.equal(pracRow.mode, "PAPER");
+  const pracDow = new Date(`${pracRow.timePt.slice(0, 10)}T12:00:00Z`).getUTCDay();
+  const realMkt = (pracDow === 5 || pracDow === 6) ? "BCH" : "SILVER";
+  const realBadge = (pracDow === 5 || pracDow === 6) ? "1 CRYPTO" : "1 METAL";
   const todaySlotMap = existingUser.ctx.__evaluateNightly3Plus1ForTest(pracRow.dateKey, null, {
-    id: "real_sil_today", auto: true, decision: "PENDING", mode: "LIVE", market: "SILVER", direction: "LONG",
+    id: "real_live_today", auto: true, decision: "PENDING", mode: "LIVE", market: realMkt, direction: "LONG",
     timePt: `${pracRow.timePt.slice(0, 10)} 18:15`, dateKey: pracRow.dateKey, entry: 42.7, fill: 42.7, stop: 42.2, target: 43.7, tpR: 2.0, emaAgree: 3, outcome: "OPEN",
   });
   assert.equal(todaySlotMap.get("practice_drill_card").badge, "🎯 PRACTICE · PAPER");
-  assert.equal(todaySlotMap.get("real_sil_today").allowed, true);
-  assert.equal(todaySlotMap.get("real_sil_today").badge, "1 METAL");
+  assert.equal(todaySlotMap.get("real_live_today").allowed, true);
+  assert.equal(todaySlotMap.get("real_live_today").badge, realBadge);
   assert.match(existingUser.elements.get("boDrawdownGrid").innerHTML, /\$10,000\.00/);
 
   // 3) Weekend Signals ON by default & survives stale cloud merge + live Saturday Dec 26 forming signal works even alongside Practice Card
@@ -1650,7 +1656,7 @@ test("v37.1 binds Breakout account W7EFJ9HLYE65W4VG, unlocks Holiday Pause start
   });
   assert.equal(existingUser.getState().weekendSignals, true);
 
-  // While PAPER SILVER practice card is active, feed forming Saturday Dec 26 2026 17:45 PT SILVER bars
+  // While PAPER SILVER practice card is active, Saturday Dec 26 non-Crypto SILVER is ignored under Weekend Crypto-Only
   const satOpenMs = Date.parse("2026-12-27T00:00:00Z"); // Sat Dec 26 17:00 PT
   const c15Sat = [];
   for (let i = 20; i >= 1; i--) {
@@ -1658,28 +1664,85 @@ test("v37.1 binds Breakout account W7EFJ9HLYE65W4VG, unlocks Holiday Pause start
     c15Sat.push([t, 42.0, 42.2, 41.8, 42.0, 100]);
   }
   c15Sat.push([satOpenMs + 0 * 15 * 60_000, 42.0, 42.2, 41.6, 42.1, 100]); // 17:00 PT
-  c15Sat.push([satOpenMs + 1 * 15 * 60_000, 42.1, 42.3, 41.9, 42.2, 100]); // 17:15 PT (waitCandles=1 shifts start, so C1 here -> C3 at 17:45 PT)
+  c15Sat.push([satOpenMs + 1 * 15 * 60_000, 42.1, 42.3, 41.9, 42.2, 100]); // 17:15 PT
   c15Sat.push([satOpenMs + 2 * 15 * 60_000, 42.2, 43.0, 42.1, 42.9, 100]); // 17:30 PT
   c15Sat.push([satOpenMs + 3 * 15 * 60_000, 42.9, 43.3, 42.7, 43.1, 100]); // 17:45 PT forming bar
-  const satForming = existingUser.ctx.__detectFormingSignalForTest(
+  const satSilverForming = existingUser.ctx.__detectFormingSignalForTest(
     "SILVER",
     { waitCandles: 1, stopCandle: "closer_1700_c1", minStopAtr: 0, useStretch: true, cutoff: 11 },
     c15Sat, [], [], null, satOpenMs + 3 * 15 * 60_000 + 60_000
   );
-  assert.ok(satForming, "Saturday forming signal should be detected alongside PAPER Practice Card");
-  assert.equal(satForming.market, "SILVER");
-  assert.equal(satForming.direction, "LONG");
+  assert.equal(satSilverForming, null, "Saturday non-Crypto SILVER must stay silent on weekends");
 
   // Clear practice card cleanly
   pracBtn.dispatch("click");
   assert.equal(existingUser.getState().trades.some((t) => t.practiceDrill), false);
   assert.match(pracBtn.textContent, /Practice Card/);
 
-  // 4) Both Pine scripts default holidayPause = false and includeWeekends = true
+  // 4) Both Pine scripts default holidayPause = false and includeWeekends = true with Crypto-Only guards
   const rotPine = fs.readFileSync(path.join(ROOT, "pine", "Asian-FVG-Heater-Rotator.pine"), "utf8");
   const ifvgPine = fs.readFileSync(path.join(ROOT, "pine", "Asian-IFVG-2R.pine"), "utf8");
   assert.match(rotPine, /holidayPause\s*=\s*input\.bool\(false/);
   assert.match(rotPine, /includeWeekends\s*=\s*input\.bool\(true/);
+  assert.match(rotPine, /isWkndBar\s*=\s*includeWeekends\s+and\s+isCrypto\s+and\s+not\s+inSessCore/);
   assert.match(ifvgPine, /includeWeekends\s*=\s*input\.bool\(true/);
+  assert.match(ifvgPine, /isWkndSess\s*=\s*includeWeekends\s+and\s+\(not\s+useAuto\s+or\s+isCryptoAuto\)\s+and\s+not\s+coreInSess/);
+});
+
+test("v37.2 enforces Weekend Crypto-Only (Fri/Sat blocks Stocks/Metals & purges stale auto rows while allowing 24/7 Crypto)", () => {
+  const wkndApp = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: false, weekendSignals: true,
+    accountEpoch: 20270101, boAccountId: "W7EFJ9HLYE65W4VG", freshStartDateKey: 20261226,
+    trades: [
+      { id: "auto_CRWV_20261226", auto: true, decision: "PENDING", mode: "LIVE", market: "CRWV", direction: "LONG", timePt: "2026-12-26 17:30", dateKey: 20261226, entry: 56.44, fill: 56.44, stop: 55.80, target: 57.72, tpR: 2.0, emaAgree: 3, outcome: "OPEN" },
+    ],
+  });
+
+  // Stale un-entered Saturday non-Crypto auto row is purged automatically on startup
+  assert.equal(wkndApp.getState().trades.some((t) => t.id === "auto_CRWV_20261226"), false);
+
+  // Nightly 3+1 blocks any non-Crypto candidate on Saturday 20261226 while allowing Crypto
+  const crwvBlocked = wkndApp.ctx.__evaluateNightly3Plus1ForTest(20261226, null, {
+    id: "cand_crwv_sat", auto: true, decision: "PENDING", mode: "LIVE", market: "CRWV", direction: "LONG",
+    timePt: "2026-12-26 17:30", dateKey: 20261226, entry: 56.44, fill: 56.44, stop: 55.80, target: 57.72, tpR: 2.0, emaAgree: 3, outcome: "OPEN",
+  });
+  assert.equal(crwvBlocked.get("cand_crwv_sat").allowed, false);
+  assert.equal(crwvBlocked.get("cand_crwv_sat").badge, "WEEKEND CRYPTO-ONLY");
+
+  // Saturday Dec 26 2026 17:30 PT: CRWV forming signal returns null, while 24/7 Crypto BCH SHORT (3/3 EMA matching Heater) triggers!
+  const satOpenMs = Date.parse("2026-12-27T00:00:00Z"); // Sat Dec 26 17:00 PT
+  const crwvBars = [];
+  for (let i = 60; i >= 1; i--) crwvBars.push([satOpenMs - i * 15 * 60_000, 56.0, 56.1, 55.9, 56.0, 100]);
+  crwvBars.push([satOpenMs + 0 * 15 * 60_000, 56.0, 56.1, 55.8, 56.05, 100]);
+  crwvBars.push([satOpenMs + 1 * 15 * 60_000, 56.1, 57.0, 56.05, 56.8, 100]);
+  crwvBars.push([satOpenMs + 2 * 15 * 60_000, 56.8, 57.4, 56.5, 57.2, 100]);
+  const crwvForming = wkndApp.ctx.__detectFormingSignalForTest(
+    "CRWV",
+    { waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, minStopAtr: 0, useStretch: false, cutoff: 11 },
+    crwvBars, [], [], null, satOpenMs + 2 * 15 * 60_000 + 60_000
+  );
+  assert.equal(crwvForming, null);
+
+  // Build bearish BCH 15m/1h/4h bars so 15m/1h/4h EMA50 all confirm SHORT (3/3 agree)
+  const bch15 = [], bch1h = [], bch4h = [];
+  for (let i = 70; i >= 1; i--) {
+    const px = 210 - (70 - i) * 0.2;
+    bch15.push([satOpenMs - i * 15 * 60_000, px, px + 0.5, px - 0.5, px - 0.1, 500]);
+    bch1h.push([satOpenMs - i * 60 * 60_000, px + 10, px + 11, px + 9, px + 10, 500]);
+    bch4h.push([satOpenMs - i * 240 * 60_000, px + 20, px + 21, px + 19, px + 20, 500]);
+  }
+  bch15.push([satOpenMs + 0 * 15 * 60_000, 195.8, 196.2, 194.8, 195.0, 500]); // 17:00 C1 (low 194.8)
+  bch15.push([satOpenMs + 1 * 15 * 60_000, 195.0, 195.1, 192.5, 192.8, 500]); // 17:15 C2 closes below 194.8
+  bch15.push([satOpenMs + 2 * 15 * 60_000, 192.8, 193.2, 191.5, 192.0, 500]); // 17:30 C3 forming bearish FVG (193.2 < 194.8)
+
+  const bchForming = wkndApp.ctx.__detectFormingSignalForTest(
+    "BCH",
+    { isCrypto: true, waitCandles: 0, stopCandle: "closer_1700_c1_min06", minStopAtr: 0, useStretch: true, cutoff: 11 },
+    bch15, bch1h, bch4h, { domDir: "SHORT", domR: 6.8 }, satOpenMs + 2 * 15 * 60_000 + 60_000
+  );
+  assert.ok(bchForming, "Saturday 24/7 Crypto BCH SHORT Heater should still trigger in Weekend Crypto-Only mode");
+  assert.equal(bchForming.market, "BCH");
+  assert.equal(bchForming.direction, "SHORT");
+  assert.equal(bchForming.emaAgree, 3);
 });
 

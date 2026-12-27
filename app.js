@@ -204,11 +204,11 @@
     const useWknd = state.weekendSignals !== false;
     const inSess = Engine.isInAsianSession(now, useWknd);
     const badge = $("sessionBadge");
-    badge.textContent = inSess ? "IN SESSION" : "OUTSIDE";
+    badge.textContent = inSess ? ((vp.weekday === "Fri" || vp.weekday === "Sat") ? "IN SESSION · CRYPTO" : "IN SESSION") : "OUTSIDE";
     badge.className = `badge ${inSess ? "in" : "off"}`;
     if ($("sessionSubLbl")) {
       $("sessionSubLbl").textContent = useWknd
-        ? "Sun–Sat 5:00–9:00 p.m. PT (Weekend Live ON) · Quick-Copy Breakout Execution"
+        ? "Sun–Thu All · Fri/Sat Crypto 5:00–9:00 p.m. PT · Quick-Copy Breakout Execution"
         : "Sun–Thu 5:00–9:00 p.m. PT · Quick-Copy Breakout Execution";
     }
 
@@ -436,6 +436,13 @@
     const dk = Number(dateKey);
     const md = dk % 10000;
     return state.holidayPause !== false && dk >= 20261224 && (md >= 1224 || md <= 102);
+  }
+
+  function isWeekendDateKey(dk) {
+    const n = Number(dk);
+    if (!Number.isFinite(n) || n < 19000101) return false;
+    const dow = new Date(Date.UTC(Math.floor(n / 10000), Math.floor((n % 10000) / 100) - 1, n % 100)).getUTCDay();
+    return dow === 5 || dow === 6;
   }
 
   const DEFAULT_EARNINGS_EVENTS = [
@@ -860,6 +867,13 @@
           slotType: "BLOCKED",
           badge: "HOLIDAY PAUSE",
           reason: "Holiday Pause (Dec 24 - Jan 2) — archived for paper tracking",
+        });
+      } else if (isWeekendDateKey(dkNum) && !MARKET_LIMITS[t.market]?.isCrypto) {
+        decisions.set(t.id, {
+          allowed: false,
+          slotType: "BLOCKED",
+          badge: "WEEKEND CRYPTO-ONLY",
+          reason: "Weekend Signals (Fri/Sat) allow 24/7 Crypto only — Stocks & Metals resume Sun 5:00 p.m. PT",
         });
       } else if (st.isFloorPaused) {
         decisions.set(t.id, {
@@ -1659,7 +1673,7 @@
     const lastBar = bars[bars.length - 1];
     const b1 = bars[bars.length - 2];
     const b2 = bars[bars.length - 3];
-    const useWknd = state.weekendSignals !== false;
+    const useWknd = Boolean(lim?.isCrypto && state.weekendSignals !== false);
     if (!lastBar || lastBar.t > nowMs || lastBar.t + 15 * 60_000 <= nowMs) return null;
     if (!Engine.isInAsianSession(lastBar.t, useWknd) || !Engine.isInAsianSession(b1.t, useWknd) || !Engine.isInAsianSession(b2.t, useWknd)) return null;
     const bullDisplaced = b1.c > b2.h && lastBar.l > b2.h;
@@ -2139,7 +2153,7 @@
             feeRatePerSide: lim.isCrypto ? 0.0004 : 0.0002,
             swapRatePer4h: 0.000055,
             metalSweepBoost: state.metalSweepBoost !== false,
-            includeWeekends: state.weekendSignals !== false,
+            includeWeekends: Boolean(lim.isCrypto && state.weekendSignals !== false),
           });
           let sigsToSync = sim.signals;
           let cStats = null;
@@ -3317,7 +3331,7 @@
             morningCutoffHour: lim.cutoff,
             feeRatePerSide: lim.isCrypto ? 0.0004 : 0.0002,
             swapRatePer4h: 0.000055,
-            includeWeekends: state.weekendSignals !== false,
+            includeWeekends: Boolean(lim.isCrypto && state.weekendSignals !== false),
           });
           return { key, coin, lim, sim };
         })
@@ -4576,6 +4590,11 @@
 
     if (state.trades.some((t) => EXCLUDED_BREAKOUT_MARKETS.has(t.market) && t.id.startsWith("auto_") && (t.decision || "PENDING") !== "ENTERED" && !t.boMergedId)) {
       state.trades = state.trades.filter((t) => !(EXCLUDED_BREAKOUT_MARKETS.has(t.market) && t.id.startsWith("auto_") && (t.decision || "PENDING") !== "ENTERED" && !t.boMergedId));
+      changed = true;
+    }
+
+    if (state.trades.some((t) => t.id.startsWith("auto_") && (t.decision || "PENDING") !== "ENTERED" && !t.boMergedId && isWeekendDateKey(t.dateKey) && !MARKET_LIMITS[t.market]?.isCrypto)) {
+      state.trades = state.trades.filter((t) => !(t.id.startsWith("auto_") && (t.decision || "PENDING") !== "ENTERED" && !t.boMergedId && isWeekendDateKey(t.dateKey) && !MARKET_LIMITS[t.market]?.isCrypto));
       changed = true;
     }
 
