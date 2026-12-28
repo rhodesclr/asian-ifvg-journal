@@ -88,6 +88,11 @@ snapToExit   = input.bool(true, "End FVG box & SL/TP lines at trade exit", group
      tooltip="Trims each past trade's FVG zone and Entry/Stop/Target lines right at the candle where SL, TP, morning cutoff, or 48h exit occurred, and marks the exact exit candle.")
 showCryptoWarmup = input.bool(true, "Crypto Auto: draw WARMUP setups on chart", group=grpDisplay,
      tooltip="Draws background non-Heater crypto FVG setups in muted slate labeled WARMUP (with their TP HIT / SL HIT outcomes) so you can visually review the full recent streak, while alerts still only fire on active One-Way +5..8.5R Heater + 3/3 EMA50 setups.")
+showSweepLevels = input.bool(true, "Show 24h Sweep High/Low lines & wick markers", group=grpDisplay,
+     tooltip="Draws the locked prior 24-hour (96-bar) High and Low across each evening session and marks the exact candle wick that sweeps them.")
+sweepDisplayScope = input.string("Metals Only (GOLD & SILVER)", "24h Sweep line visibility",
+     options=["Metals Only (GOLD & SILVER)", "All Charts"], group=grpDisplay,
+     tooltip="Metals Only shows 24h Sweep High/Low lines on GOLD & SILVER (where 24h Sweep promotes to Grade A+ 1.50x). Switch to All Charts to inspect 24h High/Low sweeps on any symbol.")
 extendBars   = input.int(6, "Live open trade right padding (bars)", minval=1, maxval=500, group=grpDisplay)
 
 // ----------------------- Effective Per-Ticker Rules -------------------------
@@ -217,6 +222,35 @@ int dateKey      = year(time, tzInput) * 10000 + month(time, tzInput) * 100 + da
 int closeDateKey = year(time_close, tzInput) * 10000 + month(time_close, tzInput) * 100 + dayofmonth(time_close, tzInput)
 int closeHour    = hour(time_close, tzInput)
 
+bool show24hOnChart = showSweepLevels and (sweepDisplayScope == "All Charts" or isMetalAuto or not useAuto)
+bool isNewSess15m   = is15m and inSession and (not inSession[1] or dateKey != dateKey[1])
+var float vis24Low  = na
+var float vis24High = na
+var int   vis24StartBar = na
+var bool  visLowSwp = false
+var bool  visHiSwp  = false
+if isNewSess15m
+    vis24Low      := bar_index >= 40 ? prior96LowSeries  : na
+    vis24High     := bar_index >= 40 ? prior96HighSeries : na
+    vis24StartBar := bar_index
+    visLowSwp     := false
+    visHiSwp      := false
+bool lowSweepWickNow  = is15m and inSession and not na(vis24Low)  and not visLowSwp and low  < vis24Low
+bool highSweepWickNow = is15m and inSession and not na(vis24High) and not visHiSwp  and high > vis24High
+if lowSweepWickNow
+    visLowSwp := true
+if highSweepWickNow
+    visHiSwp := true
+
+plot(show24hOnChart and inSession ? vis24High : na, "24h High (Short Sweep -> A+)",
+     color=color.new(#FFD54F, 10), linewidth=2, style=plot.style_steplinebr)
+plot(show24hOnChart and inSession ? vis24Low  : na, "24h Low (Long Sweep -> A+)",
+     color=color.new(#26C6DA, 10), linewidth=2, style=plot.style_steplinebr)
+plotshape(show24hOnChart and lowSweepWickNow,  title="24h Low Swept (Long A+ Armed)",
+     style=shape.diamond, location=location.belowbar, color=color.new(#26C6DA, 0), size=size.tiny, text="24h LOW\nSWEPT", textcolor=color.new(#26C6DA, 0))
+plotshape(show24hOnChart and highSweepWickNow, title="24h High Swept (Short A+ Armed)",
+     style=shape.diamond, location=location.abovebar, color=color.new(#FFD54F, 0), size=size.tiny, text="24h HIGH\nSWEPT", textcolor=color.new(#FFD54F, 0))
+
 // ----------------------------- Types & State --------------------------------
 type SignalDrawings
     box   b
@@ -310,8 +344,13 @@ calcCryptoGate() =>
     bool cGateOk = cDomDir != 0 and cDomR <= 8.5 and cL10 >= 0.0 and cL5 > -2.5 and cLossS < 3
     [cGateOk, cDomDir, cDomR, cLong10, cShort10]
 
-var table tbl = table.new(position.top_right, 2, 12,
+var table tbl = table.new(position.top_right, 2, 13,
      bgcolor=color.new(color.black, 20), border_color=color.new(color.gray, 50), border_width=1)
+
+var line  live24HiLine = na
+var line  live24LoLine = na
+var label live24HiLbl  = na
+var label live24LoLbl  = na
 
 bool longSignal  = false
 bool shortSignal = false
@@ -709,6 +748,30 @@ if barstate.islast
     string sessDaysLbl = includeSunday ? "1700-2100:12345" : "1700-2100:2345"
     table.cell(tbl, 0, 11, "Session", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 11, sessDaysLbl + " (" + tzInput + ")", text_color=color.white, text_size=size.small)
+    string swpTblTxt = (not show24hOnChart or na(vis24Low)) ? "-" : ("L " + fmtPx(vis24Low) + (visLowSwp ? " [SWEPT]" : "") + "  |  H " + fmtPx(vis24High) + (visHiSwp ? " [SWEPT]" : ""))
+    table.cell(tbl, 0, 12, "24h Sweep Lvls", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 12, swpTblTxt, text_color=(visLowSwp or visHiSwp) ? color.aqua : color.white, text_size=size.small)
+    if not na(live24HiLine)
+        line.delete(live24HiLine)
+        live24HiLine := na
+    if not na(live24LoLine)
+        line.delete(live24LoLine)
+        live24LoLine := na
+    if not na(live24HiLbl)
+        label.delete(live24HiLbl)
+        live24HiLbl := na
+    if not na(live24LoLbl)
+        label.delete(live24LoLbl)
+        live24LoLbl := na
+    if show24hOnChart and is15m and not na(vis24High) and not na(vis24Low) and not na(vis24StartBar)
+        int xSwpStart = inSession ? bar_index : vis24StartBar
+        int xSwpEnd   = bar_index + extendBars
+        live24HiLine := line.new(xSwpStart, vis24High, xSwpEnd, vis24High, color=color.new(#FFD54F, 15), width=1, style=line.style_dotted)
+        live24LoLine := line.new(xSwpStart, vis24Low,  xSwpEnd, vis24Low,  color=color.new(#26C6DA, 15), width=1, style=line.style_dotted)
+        live24HiLbl  := label.new(xSwpEnd, vis24High, (visHiSwp ? "⚡ 24h HIGH SWEPT " : "24h HIGH ") + fmtPx(vis24High) + " (Short -> A+)",
+             style=label.style_label_left, color=color.new(#7F6000, 15), textcolor=color.white, size=size.small)
+        live24LoLbl  := label.new(xSwpEnd, vis24Low,  (visLowSwp ? "⚡ 24h LOW SWEPT " : "24h LOW ") + fmtPx(vis24Low) + " (Long -> A+)",
+             style=label.style_label_left, color=color.new(#006064, 15), textcolor=color.white, size=size.small)
 
 // ----------------------------- Signal Markers -------------------------------
 plotshape(longSignal,  title="Long signal",  style=shape.triangleup,   location=location.belowbar,

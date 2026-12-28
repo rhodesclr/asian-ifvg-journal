@@ -2066,3 +2066,14 @@ test("v38.2 eliminates cold-boot radar race, blocks out-of-roster Wildcard #4, s
   }
 });
 
+test("v38.3 draws non-repainting 24h Sweep High/Low lines and wick markers on Asian-IFVG-2R.pine", () => {
+  const ifvgPine = fs.readFileSync(path.join(ROOT, "pine", "Asian-IFVG-2R.pine"), "utf8");
+  assert.match(ifvgPine, /showSweepLevels/);
+  assert.match(ifvgPine, /sweepDisplayScope/);
+  assert.match(ifvgPine, /24h High \(Short Sweep -> A\+\)/);
+  assert.match(ifvgPine, /24h Low \(Long Sweep -> A\+\)/);
+  assert.match(ifvgPine, /24h Sweep Lvls/);
+  assert.match(ifvgPine, /plot\.style_steplinebr/);
+  assert.match(ifvgPine, /table\.new\(position\.top_right, 2, 13/);
+});
+
