@@ -902,6 +902,19 @@
           badge: "WEEKEND CRYPTO-ONLY",
           reason: "Weekend Signals (Fri/Sat) allow 24/7 Crypto only — Stocks & Metals resume Sun 5:00 p.m. PT",
         });
+      } else if (
+        t.auto &&
+        Array.isArray(liveRadarCache) &&
+        liveRadarCache.length > 0 &&
+        (dkNum === Engine.vancouverParts(Date.now()).dateKey || t.outcome === "OPEN") &&
+        !rosterKeys.includes(t.market)
+      ) {
+        decisions.set(t.id, {
+          allowed: false,
+          slotType: "BLOCKED",
+          badge: "NOT IN TOP-4",
+          reason: `${t.market} is outside Tonight's Top-4 (${rosterKeys.join(", ")}) — benched/cooling`,
+        });
       } else if (st.isFloorPaused) {
         decisions.set(t.id, {
           allowed: false,
@@ -2158,6 +2171,10 @@
   let syncBusy = false;
   let resyncQueued = false;
   async function autoSyncLive() {
+    if (!initialRadarReady) {
+      resyncQueued = true;
+      return;
+    }
     if (syncBusy) {
       resyncQueued = true;
       return;
@@ -2353,9 +2370,8 @@
     renderAll();
   });
   $("syncNowBtn")?.addEventListener("click", () => {
-    autoSyncLive();
-    refreshHeaterRadarLive();
     pullCloudState();
+    refreshHeaterRadarLive({ forceAutoSync: true });
   });
   $("restoreBoBtn")?.addEventListener("click", () => {
     applyBreakoutLiveSnapshot(true);
@@ -3564,6 +3580,8 @@
 
   // -------------------- Tab 2B: Heater Radar --------------------
   let liveRadarCache = null;
+  let liveRadarFresh = false;
+  let initialRadarReady = false;
 
   function getCryptoDirStats(m) {
     if (Number.isFinite(Number(m.long10R)) && Number.isFinite(Number(m.short10R))) {
@@ -4052,122 +4070,136 @@
       .join("");
   }
 
-  async function refreshHeaterRadarLive() {
+  async function refreshHeaterRadarLive(opts = {}) {
     const base = window.HEATER_RADAR_DATA && Array.isArray(window.HEATER_RADAR_DATA.markets) ? window.HEATER_RADAR_DATA.markets : [];
-    if (!base.length) return;
+    if (!base.length) {
+      initialRadarReady = true;
+      return;
+    }
     const statusEl = $("radarUpdated");
     if (statusEl) statusEl.textContent = "Scanning live Bybit & Hyperliquid 15m feeds…";
     const prevKeys = getActiveRosterKeys().join(",");
     const nowMs = Date.now();
     let liveOkCount = 0;
-    const updated = [];
-    for (let i = 0; i < base.length; i += 6) {
-      const batch = base.slice(i, i + 6);
-      const resBatch = await Promise.all(
-        batch.map(async (m) => {
-          try {
-            const c15 = await fetchCandles(m.coin, "15m", 4800);
-            if (!Array.isArray(c15) || c15.length < 200) return m;
-            const bars = c15
-              .map(Engine.normalizeCandle)
-              .filter((b) => b && b.t + 15 * 60_000 <= nowMs)
-              .sort((a, b) => a.t - b.t);
-            if (bars.length < 200) return m;
-            const sim = Engine.runAsianFvgSimulation(bars, [], [], {
-              tpR: 2.0,
-              minGapAtr: 0.30,
-              maxStopAtr: 4.0,
-              minStopAtr: m.ruleOpts?.minStopAtr ?? 0.0,
-              waitCandles: m.ruleOpts?.waitCandles ?? 0,
-              stopCandle: m.ruleOpts?.stopCandle || "closer_1700_c1",
-              stopBufferAtr: m.ruleOpts?.stopBufferAtr ?? (m.group === "stock" && m.sym !== "INTC" ? 0.05 : 0.0),
-              round2Decimals: true,
-              useTightStretch: m.ruleOpts?.useTightStretch ?? true,
-              morningCutoffHour: m.ruleOpts?.morningCutoffHour !== undefined ? m.ruleOpts.morningCutoffHour : 11,
-              feeRatePerSide: m.group === "crypto" ? 0.0004 : 0.0002,
-              swapRatePer4h: 0.000055,
-            });
-            const cl = sim.signals.filter((s) => s.status !== "OPEN");
-            if (!cl.length) return m;
-            liveOkCount++;
-            const maxT = bars[bars.length - 1].t;
-            const last30 = cl.filter((s) => s.t >= maxT - 30 * 86400_000);
-            const last10 = cl.slice(-10);
-            const last5 = cl.slice(-5);
-            const sumR = (arr) => arr.reduce((a, x) => a + Number(x.netR || 0), 0);
-            const winsOf = (arr) => arr.filter((x) => Number(x.netR || 0) > 0).length;
-            let ls = 0, ws = 0;
-            for (let j = cl.length - 1; j >= 0; j--) {
-              const r = Number(cl[j].netR || 0);
-              if (j === cl.length - 1) { if (r <= 0) ls = 1; else ws = 1; }
-              else if (ls > 0 && r <= 0) ls++;
-              else if (ws > 0 && r > 0) ws++;
-              else break;
-            }
-            const atr = Engine.computeAtrSeries(bars, 14);
-            const bIdx = bars.length - 1;
-            let atrMean = 0, cnt = 0;
-            for (let k = Math.max(20, bIdx - 1920); k < bIdx; k += 16) {
-              if (Number.isFinite(atr[k])) { atrMean += atr[k]; cnt++; }
-            }
-            atrMean = cnt ? atrMean / cnt : atr[bIdx];
-            const volRatio = atrMean > 0 && Number.isFinite(atr[bIdx]) ? Number((atr[bIdx] / atrMean).toFixed(2)) : m.volRatio;
-            let eff5d = m.eff5d;
-            if (bIdx > 480) {
-              const netMove = Math.abs(bars[bIdx].c - bars[bIdx - 480].c);
-              let pathSum = 0;
-              for (let c = bIdx - 480; c < bIdx; c += 16) {
-                let hi = -Infinity, lo = Infinity;
-                for (let z = c; z < Math.min(bIdx, c + 16); z++) { hi = Math.max(hi, bars[z].h); lo = Math.min(lo, bars[z].l); }
-                pathSum += hi - lo;
+    let rosterChanged = false;
+    try {
+      const updated = [];
+      for (let i = 0; i < base.length; i += 6) {
+        const batch = base.slice(i, i + 6);
+        const resBatch = await Promise.all(
+          batch.map(async (m) => {
+            try {
+              const c15 = await fetchCandles(m.coin, "15m", 4800);
+              if (!Array.isArray(c15) || c15.length < 200) return m;
+              const bars = c15
+                .map(Engine.normalizeCandle)
+                .filter((b) => b && b.t + 15 * 60_000 <= nowMs)
+                .sort((a, b) => a.t - b.t);
+              if (bars.length < 200) return m;
+              const sim = Engine.runAsianFvgSimulation(bars, [], [], {
+                tpR: 2.0,
+                minGapAtr: 0.30,
+                maxStopAtr: 4.0,
+                minStopAtr: m.ruleOpts?.minStopAtr ?? 0.0,
+                waitCandles: m.ruleOpts?.waitCandles ?? 0,
+                stopCandle: m.ruleOpts?.stopCandle || "closer_1700_c1",
+                stopBufferAtr: m.ruleOpts?.stopBufferAtr ?? (m.group === "stock" && m.sym !== "INTC" ? 0.05 : 0.0),
+                round2Decimals: true,
+                useTightStretch: m.ruleOpts?.useTightStretch ?? true,
+                morningCutoffHour: m.ruleOpts?.morningCutoffHour !== undefined ? m.ruleOpts.morningCutoffHour : 11,
+                feeRatePerSide: m.group === "crypto" ? 0.0004 : 0.0002,
+                swapRatePer4h: 0.000055,
+              });
+              const cl = sim.signals.filter((s) => s.status !== "OPEN");
+              if (!cl.length) return m;
+              liveOkCount++;
+              const maxT = bars[bars.length - 1].t;
+              const last30 = cl.filter((s) => s.t >= maxT - 30 * 86400_000);
+              const last10 = cl.slice(-10);
+              const last5 = cl.slice(-5);
+              const sumR = (arr) => arr.reduce((a, x) => a + Number(x.netR || 0), 0);
+              const winsOf = (arr) => arr.filter((x) => Number(x.netR || 0) > 0).length;
+              let ls = 0, ws = 0;
+              for (let j = cl.length - 1; j >= 0; j--) {
+                const r = Number(cl[j].netR || 0);
+                if (j === cl.length - 1) { if (r <= 0) ls = 1; else ws = 1; }
+                else if (ls > 0 && r <= 0) ls++;
+                else if (ws > 0 && r > 0) ws++;
+                else break;
               }
-              eff5d = pathSum > 0 ? Number((netMove / pathSum).toFixed(2)) : eff5d;
+              const atr = Engine.computeAtrSeries(bars, 14);
+              const bIdx = bars.length - 1;
+              let atrMean = 0, cnt = 0;
+              for (let k = Math.max(20, bIdx - 1920); k < bIdx; k += 16) {
+                if (Number.isFinite(atr[k])) { atrMean += atr[k]; cnt++; }
+              }
+              atrMean = cnt ? atrMean / cnt : atr[bIdx];
+              const volRatio = atrMean > 0 && Number.isFinite(atr[bIdx]) ? Number((atr[bIdx] / atrMean).toFixed(2)) : m.volRatio;
+              let eff5d = m.eff5d;
+              if (bIdx > 480) {
+                const netMove = Math.abs(bars[bIdx].c - bars[bIdx - 480].c);
+                let pathSum = 0;
+                for (let c = bIdx - 480; c < bIdx; c += 16) {
+                  let hi = -Infinity, lo = Infinity;
+                  for (let z = c; z < Math.min(bIdx, c + 16); z++) { hi = Math.max(hi, bars[z].h); lo = Math.min(lo, bars[z].l); }
+                  pathSum += hi - lo;
+                }
+                eff5d = pathSum > 0 ? Number((netMove / pathSum).toFixed(2)) : eff5d;
+              }
+              const last10R = Number(sumR(last10).toFixed(2));
+              const long10R = Number(sumR(last10.filter((s) => s.direction === "LONG")).toFixed(2));
+              const short10R = Number(sumR(last10.filter((s) => s.direction === "SHORT")).toFixed(2));
+              const domDir = long10R >= 5.0 && long10R >= short10R ? "LONG" : (short10R >= 5.0 ? "SHORT" : null);
+              const domR = Number((domDir === "LONG" ? long10R : (domDir === "SHORT" ? short10R : Math.max(long10R, short10R))).toFixed(2));
+              return {
+                ...m,
+                last30N: last30.length,
+                last30R: Number(sumR(last30).toFixed(2)),
+                last30WR: last30.length ? Number(((100 * winsOf(last30)) / last30.length).toFixed(1)) : 0,
+                last10R,
+                last10Wins: winsOf(last10),
+                long10R,
+                short10R,
+                domDir,
+                domR,
+                last10Dots: last10.map((s) => ({ dir: s.direction, netR: Number(Number(s.netR || 0).toFixed(2)), date: String(s.timePt || "").slice(5, 10) })),
+                last5R: Number(sumR(last5).toFixed(2)),
+                last5Wins: winsOf(last5),
+                lossStreak: ls,
+                winStreak: ws,
+                volRatio,
+                eff5d,
+              };
+            } catch {
+              return m;
             }
-            const last10R = Number(sumR(last10).toFixed(2));
-            const long10R = Number(sumR(last10.filter((s) => s.direction === "LONG")).toFixed(2));
-            const short10R = Number(sumR(last10.filter((s) => s.direction === "SHORT")).toFixed(2));
-            const domDir = long10R >= 5.0 && long10R >= short10R ? "LONG" : (short10R >= 5.0 ? "SHORT" : null);
-            const domR = Number((domDir === "LONG" ? long10R : (domDir === "SHORT" ? short10R : Math.max(long10R, short10R))).toFixed(2));
-            return {
-              ...m,
-              last30N: last30.length,
-              last30R: Number(sumR(last30).toFixed(2)),
-              last30WR: last30.length ? Number(((100 * winsOf(last30)) / last30.length).toFixed(1)) : 0,
-              last10R,
-              last10Wins: winsOf(last10),
-              long10R,
-              short10R,
-              domDir,
-              domR,
-              last10Dots: last10.map((s) => ({ dir: s.direction, netR: Number(Number(s.netR || 0).toFixed(2)), date: String(s.timePt || "").slice(5, 10) })),
-              last5R: Number(sumR(last5).toFixed(2)),
-              last5Wins: winsOf(last5),
-              lossStreak: ls,
-              winStreak: ws,
-              volRatio,
-              eff5d,
-            };
-          } catch {
-            return m;
-          }
-        })
-      );
-      updated.push(...resBatch);
-    }
-    if (liveOkCount > 0) {
-      liveRadarCache = updated;
-      try {
-        localStorage.setItem(LIVE_RADAR_STORAGE_KEY, JSON.stringify({ updatedAt: Date.now(), markets: updated }));
-      } catch (_) {}
-      if (statusEl) statusEl.textContent = `Live Bybit + HL scan (${liveOkCount}/${base.length}) updated ${Engine.vancouverParts(Date.now()).label} PT`;
-      renderHeaterRadar();
-      renderTonightLineupStrip();
-      renderEarningsAlertBanner();
-      if (getActiveRosterKeys().join(",") !== prevKeys) {
-        autoSyncLive();
+          })
+        );
+        updated.push(...resBatch);
       }
-    } else if (statusEl) {
-      statusEl.textContent = `Showing embedded Bybit + HL snapshot (${Engine.vancouverParts(Date.now()).label} PT)`;
+      if (liveOkCount > 0) {
+        liveRadarCache = updated;
+        liveRadarFresh = true;
+        try {
+          localStorage.setItem(LIVE_RADAR_STORAGE_KEY, JSON.stringify({ updatedAt: Date.now(), markets: updated }));
+        } catch (_) {}
+        if (statusEl) statusEl.textContent = `Live Bybit + HL scan (${liveOkCount}/${base.length}) updated ${Engine.vancouverParts(Date.now()).label} PT`;
+        rosterChanged = getActiveRosterKeys().join(",") !== prevKeys;
+        const swept = sweepOutOfRosterAutoPendingRows(true);
+        renderHeaterRadar();
+        renderTonightLineupStrip();
+        renderEarningsAlertBanner();
+        if (swept) renderAll();
+      } else if (statusEl) {
+        statusEl.textContent = `Showing embedded Bybit + HL snapshot (${Engine.vancouverParts(Date.now()).label} PT)`;
+      }
+    } finally {
+      const shouldSync = !initialRadarReady || Boolean(opts && opts.forceAutoSync) || resyncQueued || rosterChanged;
+      initialRadarReady = true;
+      if (shouldSync) {
+        resyncQueued = false;
+        await autoSyncLive();
+      }
     }
   }
 
@@ -4611,6 +4643,27 @@
     saveState();
   }
 
+  function sweepOutOfRosterAutoPendingRows(markDirty = false) {
+    if (!Array.isArray(liveRadarCache) || !liveRadarCache.length) return false;
+    const rosterKeys = getActiveRosterKeys();
+    const todayDk = Engine.vancouverParts(Date.now()).dateKey;
+    let swept = false;
+    for (const t of state.trades) {
+      if (!t || !t.auto || t.practiceDrill || t.boMergedId) continue;
+      if ((t.decision || "PENDING") !== "PENDING") continue;
+      if (Number(t.dateKey) !== todayDk && t.outcome !== "OPEN") continue;
+      if (rosterKeys.includes(t.market)) continue;
+      t.decision = "SKIPPED";
+      t.outcome = "SKIPPED";
+      t.autoSkipped3Plus1 = true;
+      t.notes = `${t.market} is outside Tonight's Top-4 (${rosterKeys.join(", ")}) — benched/cooling`;
+      t.rowUpdatedAt = Date.now();
+      swept = true;
+    }
+    if (swept) saveState(markDirty);
+    return swept;
+  }
+
   function reconcileBreakoutAutoDuplicates() {
     let changed = false;
     const snap = window.BREAKOUT_LIVE_ACCOUNT;
@@ -4714,6 +4767,7 @@
         }
       }
     }
+    if (sweepOutOfRosterAutoPendingRows(true)) changed = true;
     if (changed) saveState(false);
   }
 
@@ -5046,10 +5100,13 @@
   const pairedFromUrl = consumePairingHash();
   try {
     const cachedRadar = JSON.parse(localStorage.getItem(LIVE_RADAR_STORAGE_KEY) || "null");
-    if (cachedRadar && Array.isArray(cachedRadar.markets) && cachedRadar.markets.length && Date.now() - Number(cachedRadar.updatedAt || 0) < 12 * 3600_000) {
+    const ageMs = cachedRadar ? (Date.now() - Number(cachedRadar.updatedAt || 0)) : Infinity;
+    if (cachedRadar && Array.isArray(cachedRadar.markets) && cachedRadar.markets.length && ageMs < 7 * 86400_000) {
       liveRadarCache = cachedRadar.markets;
+      liveRadarFresh = ageMs < 15 * 60_000;
     }
   } catch (_) {}
+  initialRadarReady = liveRadarFresh;
   populateMarketSelects();
   applyBreakoutLiveSnapshot();
   seedFromEmbeddedAudit();
@@ -5084,8 +5141,14 @@
     $("cloudSyncModal").hidden = false;
   }
   pullCloudState();
-  autoSyncLive();
-  refreshHeaterRadarLive();
+  if (liveRadarFresh) {
+    autoSyncLive();
+    refreshHeaterRadarLive();
+  } else {
+    const statusEl = $("autoSyncStatus");
+    if (statusEl) statusEl.textContent = "Refreshing Tonight's Top-4 Radar before trade sync…";
+    refreshHeaterRadarLive({ forceAutoSync: true });
+  }
   setInterval(autoSyncLive, 60_000);
   setInterval(() => {
     if (Engine.isInAsianSession(Date.now(), state.weekendSignals !== false)) autoSyncLive();

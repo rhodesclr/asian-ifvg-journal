@@ -53,7 +53,7 @@ function makeEl(id = "") {
   return el;
 }
 
-function loadAppWithPreState(preStateObj, overrideBoSnap = null, overrideEarningsCal = null) {
+function loadAppWithPreState(preStateObj, overrideBoSnap = null, overrideEarningsCal = null, customFetch = null) {
   const storageMap = new Map();
   if (preStateObj) {
     storageMap.set("asian_ifvg_journal_v1", JSON.stringify(preStateObj));
@@ -106,7 +106,7 @@ function loadAppWithPreState(preStateObj, overrideBoSnap = null, overrideEarning
     history: { replaceState: () => {} },
     location: { protocol: "file:", origin: "", pathname: "/index.html", hash: "" },
     navigator: { clipboard: { writeText: async () => {} } },
-    fetch: async () => ({ ok: false, status: 503, json: async () => [] }),
+    fetch: customFetch || (async () => ({ ok: false, status: 503, json: async () => [] })),
   };
   ctx.window = ctx;
   ctx.globalThis = ctx;
@@ -1942,6 +1942,125 @@ test("v38.1 deducts auto-closed LIVE chart stop-outs before Net $ is typed, stam
     const appRealizedWin = loadAppWithPreState(stWinReal);
     assert.equal(appRealizedWin.getState().boBalanceOffset, 0);
     assert.match(appRealizedWin.elements.get("boDrawdownGrid").innerHTML, /\$10,150\.00/);
+  } finally {
+    Date.now = nowOrig;
+  }
+});
+
+test("v38.2 eliminates cold-boot radar race, blocks out-of-roster Wildcard #4, sweeps stale auto_INTC_20261227, and blocks cloud resurrection", async () => {
+  const nowOrig = Date.now;
+  try {
+    // Sun Dec 27, 2026 20:30 PT (2026-12-28T03:30:00Z)
+    Date.now = () => Date.parse("2026-12-28T03:30:00Z");
+
+    const MIN15 = 15 * 60_000;
+    const buildBars = (winDays, loseDays, openDec27 = true) => {
+      const byT = new Map();
+      const baseStart = Date.parse("2026-12-10T00:00:00Z");
+      for (let i = 0; i < 240; i++) {
+        const t = baseStart + i * MIN15;
+        byT.set(t, { t, o: 100, h: 100.1, l: 99.9, c: 100, v: 10 });
+      }
+      const addSession = (utc00Str, mode) => {
+        const t1700 = Date.parse(utc00Str); // 17:00 PT (UTC-7)
+        for (let k = -20; k < 0; k++) {
+          const tk = t1700 + k * MIN15;
+          if (!byT.has(tk)) byT.set(tk, { t: tk, o: 100, h: 100.1, l: 99.9, c: 100, v: 10 });
+        }
+        byT.set(t1700 + 0 * MIN15, { t: t1700 + 0 * MIN15, o: 100.0, h: 100.1, l: 99.95, c: 100.0, v: 10 });
+        byT.set(t1700 + 1 * MIN15, { t: t1700 + 1 * MIN15, o: 100.0, h: 100.1, l: 99.8,  c: 100.05, v: 10 });
+        byT.set(t1700 + 2 * MIN15, { t: t1700 + 2 * MIN15, o: 100.05, h: 100.5, l: 100.05, c: 100.45, v: 10 });
+        byT.set(t1700 + 3 * MIN15, { t: t1700 + 3 * MIN15, o: 100.45, h: 100.6, l: 100.25, c: 100.5, v: 10 });
+        if (mode === "WIN") {
+          byT.set(t1700 + 4 * MIN15, { t: t1700 + 4 * MIN15, o: 100.5, h: 103.5, l: 100.4, c: 103.2, v: 10 });
+        } else if (mode === "LOSS") {
+          byT.set(t1700 + 4 * MIN15, { t: t1700 + 4 * MIN15, o: 100.5, h: 100.6, l: 99.5, c: 99.6, v: 10 });
+        } else {
+          byT.set(t1700 + 4 * MIN15, { t: t1700 + 4 * MIN15, o: 100.5, h: 100.55, l: 100.4, c: 100.48, v: 10 });
+        }
+      };
+      for (const d of winDays) addSession(d, "WIN");
+      for (const d of loseDays) addSession(d, "LOSS");
+      if (openDec27) addSession("2026-12-28T00:00:00Z", "OPEN");
+      return [...byT.values()].sort((a, b) => a.t - b.t);
+    };
+
+    const barsByCoin = {
+      "xyz:SILVER": buildBars(["2026-12-16T00:00:00Z", "2026-12-17T00:00:00Z", "2026-12-18T00:00:00Z", "2026-12-21T00:00:00Z", "2026-12-22T00:00:00Z", "2026-12-23T00:00:00Z"], []),
+      "xyz:NBIS":   buildBars(["2026-12-16T00:00:00Z", "2026-12-17T00:00:00Z", "2026-12-18T00:00:00Z", "2026-12-21T00:00:00Z", "2026-12-22T00:00:00Z", "2026-12-23T00:00:00Z"], []),
+      "xyz:INTC":   buildBars(["2026-12-16T00:00:00Z", "2026-12-17T00:00:00Z"], ["2026-12-21T00:00:00Z", "2026-12-22T00:00:00Z", "2026-12-23T00:00:00Z", "2026-12-24T00:00:00Z"]),
+    };
+
+    const fetchLog = [];
+    const customFetch = async (url, opts) => {
+      if (String(url).includes("api.hyperliquid.xyz")) {
+        const payload = JSON.parse(String(opts?.body || "{}"));
+        const req = payload?.req || {};
+        const stepMs = req.interval === "15m" ? MIN15 : (req.interval === "1h" ? 60 * 60_000 : 240 * 60_000);
+        const barsBack = Math.round((Number(req.endTime || 0) - Number(req.startTime || 0)) / stepMs);
+        fetchLog.push({ coin: req.coin, interval: req.interval, barsBack });
+        if (barsByCoin[req.coin] && req.interval === "15m") {
+          return { ok: true, status: 200, json: async () => barsByCoin[req.coin] };
+        }
+        return { ok: true, status: 200, json: async () => [] };
+      }
+      return { ok: false, status: 503, json: async () => [] };
+    };
+
+    const pollutedDec27 = {
+      mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.50, holidayPause: false, boConfigVersion: 38,
+      boAccountId: "W7EFJ9HLYE65W4VG", accountEpoch: 20270101, freshStartDateKey: 20261226, liveLaunchDateKey: 20270103,
+      trades: [
+        { id: "auto_INTC_20261227", auto: true, decision: "PENDING", mode: "PAPER", market: "INTC", direction: "LONG", timePt: "2026-12-27 17:45", dateKey: 20261227, entry: 100.5, fill: 100.5, stop: 99.8, target: 101.9, tpR: 2, emaAgree: 3, outcome: "OPEN" },
+        { id: "auto_NBIS_20261227", auto: true, decision: "PENDING", mode: "PAPER", market: "NBIS", direction: "LONG", timePt: "2026-12-27 17:45", dateKey: 20261227, entry: 100.5, fill: 100.5, stop: 99.8, target: 101.9, tpR: 2, emaAgree: 3, outcome: "OPEN" },
+      ],
+    };
+
+    // Cold boot: NO asian_ifvg_live_radar_v2 in localStorage
+    const coldApp = loadAppWithPreState(pollutedDec27, null, null, customFetch);
+    for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 10));
+
+    // 1) All ~600-bar autoSyncLive requests ran AFTER the ~4800-bar radar scan finished, and autoSyncLive NEVER scanned benched xyz:INTC
+    const lastRadarIdx = fetchLog.reduce((mx, x, idx) => (x.barsBack >= 4000 ? idx : mx), -1);
+    const firstSyncIdx = fetchLog.findIndex((x) => x.barsBack > 0 && x.barsBack <= 650);
+    assert.ok(lastRadarIdx >= 0, "Radar 4800-bar scan must execute on cold boot");
+    assert.ok(firstSyncIdx > lastRadarIdx, `autoSyncLive (idx ${firstSyncIdx}) ran before radar scan finished (idx ${lastRadarIdx})`);
+    assert.equal(fetchLog.some((x) => x.coin === "xyz:INTC" && x.barsBack <= 650), false, "autoSyncLive must NEVER request 600-bar candles for benched INTC");
+
+    // 2) Tonight's Top-4 includes SILVER + NBIS and excludes INTC
+    const lineupHtml = coldApp.elements.get("tonightLineupStrip").innerHTML;
+    assert.match(lineupHtml, /SILVER/);
+    assert.match(lineupHtml, /NBIS/);
+    assert.equal(/INTC/.test(lineupHtml), false);
+
+    // 3) Polluted auto_INTC_20261227 was automatically swept to SKIPPED and removed from Fast-Copy banner
+    const intcRow = coldApp.getState().trades.find((t) => t.id === "auto_INTC_20261227");
+    assert.equal(intcRow.decision, "SKIPPED");
+    assert.equal(intcRow.outcome, "SKIPPED");
+    assert.match(intcRow.notes, /outside Tonight's Top-4/);
+    const fastHtml = coldApp.elements.get("fastExecBanner").innerHTML;
+    assert.equal(/auto_INTC_20261227/.test(fastHtml), false);
+    assert.match(fastHtml, /auto_NBIS_20261227/);
+
+    // 4) evaluateNightly3Plus1 hard-blocks any out-of-roster auto PENDING candidate with NOT IN TOP-4 (never WILDCARD #4)
+    const candMap = coldApp.ctx.__evaluateNightly3Plus1ForTest(20261227, null, {
+      id: "cand_intc_extra", auto: true, decision: "PENDING", mode: "PAPER", market: "INTC", direction: "LONG",
+      timePt: "2026-12-27 18:15", dateKey: 20261227, entry: 100.5, fill: 100.5, stop: 99.8, target: 101.9, tpR: 2, emaAgree: 3, outcome: "OPEN",
+    });
+    assert.equal(candMap.get("cand_intc_extra").allowed, false);
+    assert.equal(candMap.get("cand_intc_extra").badge, "NOT IN TOP-4");
+
+    // 5) Remote cloud resurrection of PENDING auto_INTC_20261227 is immediately swept back to SKIPPED, while an ENTERED trade stays protected
+    coldApp.ctx.__mergeRemoteStateForTest({
+      accountEpoch: 20270101,
+      updatedAt: Date.now() + 50000,
+      trades: [
+        { id: "auto_INTC_20261227", auto: true, decision: "PENDING", mode: "PAPER", market: "INTC", direction: "LONG", timePt: "2026-12-27 17:45", dateKey: 20261227, entry: 100.5, fill: 100.5, stop: 99.8, target: 101.9, tpR: 2, emaAgree: 3, outcome: "OPEN", rowUpdatedAt: Date.now() + 50000 },
+        { id: "auto_CRWV_20261227", auto: true, decision: "ENTERED", mode: "LIVE", market: "CRWV", direction: "LONG", timePt: "2026-12-27 17:45", dateKey: 20261227, entry: 50, fill: 50, stop: 49, target: 52, tpR: 2, emaAgree: 3, outcome: "OPEN", rowUpdatedAt: Date.now() + 50000 },
+      ],
+    });
+    assert.equal(coldApp.getState().trades.find((t) => t.id === "auto_INTC_20261227").decision, "SKIPPED");
+    assert.equal(coldApp.getState().trades.find((t) => t.id === "auto_CRWV_20261227").decision, "ENTERED");
   } finally {
     Date.now = nowOrig;
   }
