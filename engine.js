@@ -19,10 +19,22 @@
     hourCycle: "h23",
   });
 
-  const SESSION_DAYS = new Set(["Sun", "Mon", "Tue", "Wed", "Thu"]);
+  const LA_FMT = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    weekday: "short",
+    hourCycle: "h23",
+  });
 
-  function vancouverParts(tsMs) {
-    const parts = VANCOUVER_FMT.formatToParts(new Date(tsMs));
+  const SESSION_DAYS = new Set(["Sun", "Mon", "Tue", "Wed", "Thu"]);
+  const METAL_US_CLOCK_KEYS = new Set(["GOLD", "SILVER", "XAUUSD", "XAGUSD"]);
+
+  function formatPartsWith(fmt, tsMs) {
+    const parts = fmt.formatToParts(new Date(tsMs));
     const map = {};
     for (const p of parts) {
       if (p.type !== "literal") map[p.type] = p.value;
@@ -38,9 +50,48 @@
     return { year, month, day, hour, minute, weekday, dateKey, label };
   }
 
-  function isInAsianSession(tsMs, includeWeekends = false) {
-    const p = vancouverParts(tsMs);
-    return (Boolean(includeWeekends) || SESSION_DAYS.has(p.weekday)) && p.hour >= 17 && p.hour < 21;
+  function vancouverParts(tsMs) {
+    return formatPartsWith(VANCOUVER_FMT, tsMs);
+  }
+
+  function laParts(tsMs) {
+    return formatPartsWith(LA_FMT, tsMs);
+  }
+
+  function isMetalMarketKey(marketKey = "") {
+    return METAL_US_CLOCK_KEYS.has(String(marketKey || "").trim().toUpperCase());
+  }
+
+  function marketParts(tsMs, marketKey = "", sessionTz = null) {
+    if (sessionTz === "America/Los_Angeles" || (!sessionTz && isMetalMarketKey(marketKey))) {
+      return laParts(tsMs);
+    }
+    return vancouverParts(tsMs);
+  }
+
+  function parseBcLabelToMs(labelStr) {
+    const m = String(labelStr || "").trim().match(/^(\d{4}-\d{2}-\d{2})[T\s](\d{1,2}):(\d{2})/);
+    if (!m) return 0;
+    const hh = String(Number(m[2])).padStart(2, "0");
+    const isoBase = `${m[1]}T${hh}:${m[3]}:00`;
+    const reqHr = Number(m[2]);
+    const ms7 = Date.parse(`${isoBase}-07:00`);
+    if (!Number.isFinite(ms7)) return 0;
+    if (vancouverParts(ms7).hour === reqHr) return ms7;
+    const ms8 = Date.parse(`${isoBase}-08:00`);
+    return Number.isFinite(ms8) && vancouverParts(ms8).hour === reqHr ? ms8 : ms7;
+  }
+
+  function isMarketInAsianSession(tsMs, marketKey = "", includeWeekends = false, sessionTz = null) {
+    const isMetal = isMetalMarketKey(marketKey);
+    const p = marketParts(tsMs, marketKey, sessionTz);
+    const dayOk = (Boolean(includeWeekends) && !isMetal) || SESSION_DAYS.has(p.weekday);
+    return dayOk && p.hour >= 17 && p.hour < 21;
+  }
+
+  function isInAsianSession(tsMs, includeWeekends = false, marketKey = "") {
+    if (marketKey) return isMarketInAsianSession(tsMs, marketKey, includeWeekends);
+    return isMarketInAsianSession(tsMs, "CRYPTO", includeWeekends) || isMarketInAsianSession(tsMs, "GOLD", false);
   }
 
   function normalizeCandle(raw) {
@@ -132,11 +183,11 @@
     return out;
   }
 
-  function evaluateForwardTrade(bars, entryIdx, dir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, useNextBarOpen, morningCutoffHour = null, swapRatePer4h = 0) {
+  function evaluateForwardTrade(bars, entryIdx, dir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, useNextBarOpen, morningCutoffHour = null, swapRatePer4h = 0, cutoffPartsFn = vancouverParts) {
     let actualEntry = entry;
     let startIdx = entryIdx + 1;
     let entryStatus = "OK";
-    const openDateKey = vancouverParts(bars[entryIdx].t).dateKey;
+    const openDateKey = cutoffPartsFn(bars[entryIdx].t).dateKey;
     const openSignalTs = bars[entryIdx].t + 15 * 60_000;
     const calcSwapPts = (closeTs) => {
       if (!(swapRatePer4h > 0)) return 0;
@@ -197,7 +248,7 @@
         return { status: "WIN", exitIdx: j, exitPrice, rawR, netR: rawR - feePts / risk, ambiguousSameBar: false, entryStatus };
       }
       if (morningCutoffHour != null) {
-        const vpClose = vancouverParts(closeTs);
+        const vpClose = cutoffPartsFn(closeTs);
         if ((vpClose.dateKey > openDateKey && vpClose.hour >= morningCutoffHour) || closeTs - openSignalTs >= 24 * 3600_000) {
           const exitPrice = b.c;
           const rawR = (dir * (exitPrice - actualEntry)) / risk;
@@ -233,6 +284,9 @@
     const atrPeriod = opts.atrPeriod ?? 14;
     const emaPeriod = opts.emaPeriod ?? 50;
     const includeWeekends = Boolean(opts.includeWeekends);
+    const mktKey = opts.marketKey || (opts.isCrypto ? "CRYPTO" : "");
+    const sessPartsFn = (ts) => marketParts(ts, mktKey, opts.sessionTz || null);
+    const inMktSess = (ts) => isMarketInAsianSession(ts, mktKey, includeWeekends, opts.sessionTz || null);
 
     const bars15m = bars15mRaw.map(normalizeCandle).filter(Boolean).sort((a, b) => a.t - b.t);
     const bars1h = bars1hRaw.map(normalizeCandle).filter(Boolean).sort((a, b) => a.t - b.t);
@@ -463,6 +517,9 @@
     const atrPeriod = opts.atrPeriod ?? 14;
     const emaPeriod = opts.emaPeriod ?? 50;
     const includeWeekends = Boolean(opts.includeWeekends);
+    const mktKey = opts.marketKey || (opts.isCrypto ? "CRYPTO" : "");
+    const sessPartsFn = (ts) => marketParts(ts, mktKey, opts.sessionTz || null);
+    const inMktSess = (ts) => isMarketInAsianSession(ts, mktKey, includeWeekends, opts.sessionTz || null);
 
     const bars15m = bars15mRaw.map(normalizeCandle).filter(Boolean).sort((a, b) => a.t - b.t);
     const bars1h = bars1hRaw.map(normalizeCandle).filter(Boolean).sort((a, b) => a.t - b.t);
@@ -490,12 +547,13 @@
 
     for (let barIdx = 0; barIdx < bars15m.length; barIdx++) {
       const bar = bars15m[barIdx];
-      const vp = vancouverParts(bar.t);
-      const inSess = (includeWeekends || SESSION_DAYS.has(vp.weekday)) && vp.hour >= 17 && vp.hour < 21;
+      const mp = sessPartsFn(bar.t);
+      const vpDisp = vancouverParts(bar.t);
+      const inSess = inMktSess(bar.t);
 
       if (inSess) {
-        if (curSessDate !== vp.dateKey) {
-          curSessDate = vp.dateKey;
+        if (curSessDate !== mp.dateKey) {
+          curSessDate = mp.dateKey;
           sessStartIdx = barIdx;
           if (sessStartIdx >= 40) {
             const pStart = Math.max(0, sessStartIdx - 96);
@@ -531,10 +589,10 @@
         }
       }
 
-      const alreadyToday = onlyFirst && lastSignalDate !== null && lastSignalDate === vp.dateKey;
-      const c1Vp = barIdx >= 2 ? vancouverParts(bars15m[barIdx - 2].t) : null;
-      const c1MinsFromOpen = c1Vp ? (c1Vp.hour - 17) * 60 + c1Vp.minute : -1;
-      if (barIdx >= 2 && inSess && isInAsianSession(bars15m[barIdx - 1].t, includeWeekends) && isInAsianSession(bars15m[barIdx - 2].t, includeWeekends) && c1MinsFromOpen >= waitCandles * 15 && sessBarCount >= 2 + waitCandles && !alreadyToday) {
+      const alreadyToday = onlyFirst && lastSignalDate !== null && lastSignalDate === mp.dateKey;
+      const c1Mp = barIdx >= 2 ? sessPartsFn(bars15m[barIdx - 2].t) : null;
+      const c1MinsFromOpen = c1Mp ? (c1Mp.hour - 17) * 60 + c1Mp.minute : -1;
+      if (barIdx >= 2 && inSess && inMktSess(bars15m[barIdx - 1].t) && inMktSess(bars15m[barIdx - 2].t) && c1MinsFromOpen >= waitCandles * 15 && sessBarCount >= 2 + waitCandles && !alreadyToday) {
         const b2 = bars15m[barIdx - 2];
         const atrVal = atr14[barIdx];
         const minReq = Math.max(minGapWidth, minGapAtr * (Number.isFinite(atrVal) ? atrVal : 0));
@@ -598,9 +656,9 @@
 
           if (Number.isFinite(risk) && risk > 0) {
             if (stopTooWide || stopTooTight) {
-              if (onlyFirst) lastSignalDate = vp.dateKey;
+              if (onlyFirst) lastSignalDate = mp.dateKey;
             } else {
-              lastSignalDate = vp.dateKey;
+              lastSignalDate = mp.dateKey;
               const refRisk = keepOrigTarget && rawRisk > 0 ? rawRisk : risk;
               let baseTpR = tpR;
               if (useTightStretch && Number.isFinite(atrVal) && atrVal > 0) {
@@ -631,8 +689,8 @@
                 if (candDir > 0 ? bar.c > ema4h[barIdx] : bar.c < ema4h[barIdx]) agree++;
               }
 
-              const primary = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, false, morningCutoffHour, swapRatePer4h);
-              const nextBarOpen = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, true, morningCutoffHour, swapRatePer4h);
+              const primary = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, false, morningCutoffHour, swapRatePer4h, sessPartsFn);
+              const nextBarOpen = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, true, morningCutoffHour, swapRatePer4h, sessPartsFn);
               const cap48h = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, maxHoldBars, feeRatePerSide, false, null, swapRatePer4h);
               const uncapped = evaluateForwardTrade(bars15m, barIdx, candDir, entry, stop, target, risk, null, feeRatePerSide, false, null, swapRatePer4h);
 
@@ -640,17 +698,17 @@
                 ? vancouverParts(bars15m[primary.exitIdx].t + (primary.status === "TIME_6AM" ? 15 * 60_000 : 0)).label
                 : null;
               const swept24h = Boolean(prior24hKnown && (candDir > 0 ? sessSwingLow < prior24hLow : sessSwingHigh > prior24hHigh));
-              const mktKey = opts.marketKey || (opts.isCrypto ? "CRYPTO" : "");
-              const baseGradeInfo = gradeAsianFvgSignal(vp.hour, vp.minute, agree, mktKey, false);
+              const baseGradeInfo = gradeAsianFvgSignal(mp.hour, mp.minute, agree, mktKey, false);
               const useMetalSweep = opts.metalSweepBoost !== false;
-              const gradeInfo = gradeAsianFvgSignal(vp.hour, vp.minute, agree, mktKey, useMetalSweep && swept24h);
+              const gradeInfo = gradeAsianFvgSignal(mp.hour, mp.minute, agree, mktKey, useMetalSweep && swept24h);
               const sweepPromoted = Boolean(useMetalSweep && swept24h && gradeInfo.riskMult > baseGradeInfo.riskMult + 1e-6);
 
               signals.push({
                 barIdx,
                 t: bar.t,
-                timePt: vp.label,
-                dateKey: vp.dateKey,
+                timePt: vpDisp.label,
+                sessionTime: mp.label,
+                dateKey: mp.dateKey,
                 direction: candDir > 0 ? "LONG" : "SHORT",
                 dir: candDir,
                 entry,
@@ -710,28 +768,36 @@
             ema15: Number.isFinite(ema15[lastIdx]) ? ema15[lastIdx] : null,
             ema1h: Number.isFinite(ema1h[lastIdx]) ? ema1h[lastIdx] : null,
             ema4h: Number.isFinite(ema4h[lastIdx]) ? ema4h[lastIdx] : null,
-            inSession: isInAsianSession(lastBar.t),
+            inSession: inMktSess(lastBar.t),
           }
         : null,
     };
   }
 
-  const METAL_SWEEP_KEYS = new Set(["GOLD", "SILVER", "XAUUSD", "XAGUSD"]);
-
   function gradeAsianFvgSignal(hourOrTimePt, minute = null, emaAgree = 0, marketKey = "", swept24h = false) {
+    const mkt = String(marketKey || "").toUpperCase();
     let hr = 18;
     let mn = 0;
     if (typeof hourOrTimePt === "string") {
-      const mt = hourOrTimePt.match(/(\d{1,2}):(\d{2})/);
-      if (mt) {
-        hr = Number(mt[1]);
-        mn = Number(mt[2]);
+      const trimmed = hourOrTimePt.trim();
+      if (isMetalMarketKey(mkt) && /^\d{4}-\d{2}-\d{2}[T\s]\d{1,2}:\d{2}/.test(trimmed)) {
+        const ms = parseBcLabelToMs(trimmed);
+        if (ms > 0) {
+          const lp = laParts(ms);
+          hr = lp.hour;
+          mn = lp.minute;
+        }
+      } else {
+        const mt = trimmed.match(/(\d{1,2}):(\d{2})/);
+        if (mt) {
+          hr = Number(mt[1]);
+          mn = Number(mt[2]);
+        }
       }
     } else if (Number.isFinite(Number(hourOrTimePt))) {
       hr = Number(hourOrTimePt);
       mn = Number.isFinite(Number(minute)) ? Number(minute) : 0;
     }
-    const mkt = String(marketKey || "").toUpperCase();
     const agree = Number(emaAgree || 0);
     let out;
     if (mkt === "CRYPTO") {
@@ -747,10 +813,27 @@
       else if (agree === 2 || agree === 0) out = { grade: "A", riskMult: 1.0 };
       else out = { grade: "B", riskMult: 0.75 };
     }
-    if (Boolean(swept24h) && METAL_SWEEP_KEYS.has(mkt)) {
+    if (Boolean(swept24h) && METAL_US_CLOCK_KEYS.has(mkt)) {
       return { grade: "A+", riskMult: 1.5 };
     }
     return out;
+  }
+
+  const ALERT_POOL_SYMS = [
+    "GOLD", "SILVER", "INTC", "CRWV", "NBIS", "GOOGL", "MU", "TSLA", "NVDA",
+    "ETH", "BTC", "SOL", "XRP", "BNB", "ADA", "AVAX", "LINK", "SUI", "LTC",
+    "DOT", "NEAR", "APT", "ARB", "OP", "AAVE", "UNI", "TRX", "HYPE", "BCH",
+    "XLM", "ATOM", "INJ", "RENDER", "TAO",
+  ];
+  const ALERT_SYM_ALIASES = { XAUUSD: "GOLD", XAGUSD: "SILVER" };
+  const ALERT_SYM_SET = new Set(ALERT_POOL_SYMS);
+
+  function normAlertSym(rawSym) {
+    const clean = String(rawSym || "").trim().toUpperCase()
+      .replace(/^(?:HIP3XYZ|BYBIT):/, "")
+      .replace(/(?:USDC\.P|USDT\.P)$/, "");
+    const mapped = ALERT_SYM_ALIASES[clean] || clean;
+    return ALERT_SYM_SET.has(mapped) ? mapped : null;
   }
 
   function parseTradingViewAlert(rawText) {
@@ -769,9 +852,18 @@
     const direction = dirMatch ? dirMatch[1].toUpperCase() : null;
 
     let market = null;
-    if (/\b(INTC|INTCUSDC\.P|HIP3XYZ:INTC)\b/i.test(text)) market = "INTC";
-    else if (/\b(SILVER|SILVERUSDC\.P|HIP3XYZ:SILVER)\b/i.test(text)) market = "SILVER";
-    else if (/\b(GOLD|GOLDUSDC\.P|HIP3XYZ:GOLD)\b/i.test(text)) market = "GOLD";
+    for (const bm of text.matchAll(/\[\s*([A-Za-z0-9:.]+?)\s*\]/g)) {
+      const m = normAlertSym(bm[1]);
+      if (m) {
+        market = m;
+        break;
+      }
+    }
+    if (!market) {
+      const pat = new RegExp(`(?:HIP3XYZ:|BYBIT:)?\\b(${ALERT_POOL_SYMS.join("|")}|XAUUSD|XAGUSD)(?:USDC\\.P|USDT\\.P)?\\b`, "i");
+      const m = text.match(pat);
+      if (m) market = normAlertSym(m[1]);
+    }
 
     const num = (re) => {
       const m = text.match(re);
@@ -811,6 +903,10 @@
 
   return {
     vancouverParts,
+    laParts,
+    marketParts,
+    isMetalMarketKey,
+    isMarketInAsianSession,
     isInAsianSession,
     normalizeCandle,
     computeEmaSeries,

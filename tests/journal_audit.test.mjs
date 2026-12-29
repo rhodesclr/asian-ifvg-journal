@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import Engine from "../engine.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -392,17 +393,18 @@ test("Heater Radar unlocks GOLD Heater and color-codes Bybit Crypto & Stock Heat
   const coreHtml = elements.get("heaterCoreGrid").innerHTML;
   const tblHtml = elements.get("heaterTableBody").innerHTML;
 
-  // Active Top-4 cards rendered: #1 SILVER, #2 INTC, #3 BCH (Bybit SHORT), #4 NBIS (while GOLD +5.04R sits ready on Heater Bench!)
+  // Active Top-4 cards rendered under v39 US Metals Clock: #1 SILVER, #2 INTC, #3 BCH (Bybit SHORT), #4 GOLD (+7.74R!), while NBIS stays ON A HEATER in table
   assert.match(coreHtml, /SILVER/);
   assert.match(coreHtml, /INTC/);
   assert.match(coreHtml, /BCH/);
-  assert.match(coreHtml, /NBIS/);
+  assert.match(coreHtml, /GOLD/);
   assert.match(coreHtml, /heat-green/);
   assert.match(coreHtml, /ON A HEATER/);
   assert.match(coreHtml, /Cooldown triggers if Last 5/);
 
-  // GOLD is unlocked as ON A HEATER (no longer FTMO ONLY), while fake-heater BTC stays flagged FAKE HEATER
+  // GOLD & NBIS are unlocked ON A HEATER (no longer FTMO ONLY), while fake-heater BTC stays flagged FAKE HEATER
   assert.match(tblHtml, /ON A HEATER[\s\S]{0,400}GOLD/);
+  assert.match(tblHtml, /ON A HEATER[\s\S]{0,400}NBIS/);
   assert.equal(/FTMO ONLY/.test(tblHtml), false);
   assert.match(tblHtml, /heat-trap/);
   assert.match(tblHtml, /FAKE HEATER/);
@@ -424,10 +426,10 @@ test("Top-4 Rotating Roster enforces Bybit Crypto One-Way +5..8.5R Heater rules 
   assert.match(coreHtmlInit, /ROSTER #1.*SILVER/);
   assert.match(coreHtmlInit, /ROSTER #2.*INTC/);
   assert.match(coreHtmlInit, /ROSTER #3.*BCH/);
-  assert.match(coreHtmlInit, /ROSTER #4.*NBIS/);
+  assert.match(coreHtmlInit, /ROSTER #4.*GOLD/);
   assert.match(coreHtmlInit, /ON A HEATER \(SHORT\)/);
   assert.match(coreHtmlInit, /SHORT 10: <strong class="good">\+6\.76R<\/strong>/);
-  assert.match(coreHtmlInit, /W2 streak/);
+  assert.match(coreHtmlInit, /L2 streak/);
   assert.match(coreHtmlInit, /L1 streak/);
   assert.match(coreHtmlInit, /W4 streak/);
 
@@ -475,21 +477,24 @@ test("Early Warning Pre-Stage Card computes exact locked Stop, Est. Target, Grad
     trades: [],
   }, fixedSnap);
   const MIN15 = 15 * 60_000;
-  // Tuesday 2026-12-22 17:00 PT = 2026-12-23T00:00:00Z
-  const t1700 = Date.parse("2026-12-23T00:00:00Z");
+  // Tuesday 2026-12-22 17:00 LA (18:00 BC) = 2026-12-23T01:00:00Z for SILVER US Metals Clock
+  const tSilver1700 = Date.parse("2026-12-23T01:00:00Z");
   const bars = [];
   for (let k = -20; k < 0; k++) {
-    bars.push({ t: t1700 + k * MIN15, o: 42.0, h: 42.2, l: 41.8, c: 42.0, v: 100 });
+    bars.push({ t: tSilver1700 + k * MIN15, o: 42.0, h: 42.2, l: 41.8, c: 42.0, v: 100 });
   }
-  // 17:00 open bar (range 41.9..42.1)
-  bars.push({ t: t1700 + 0 * MIN15, o: 42.0, h: 42.1, l: 41.9, c: 42.0, v: 100 });
-  // 17:15 bar (waitCandles=1 on SILVER -> valid C1 with low=41.5, high=42.0)
-  bars.push({ t: t1700 + 1 * MIN15, o: 42.0, h: 42.0, l: 41.5, c: 41.9, v: 100 });
-  // 17:30 bar (displaces bullishly above 17:15 high 42.0)
-  bars.push({ t: t1700 + 2 * MIN15, o: 41.9, h: 42.6, l: 41.9, c: 42.55, v: 100 });
-  // 17:45 live forming Candle 3 (low=42.25 > 17:15 high=42.0 -> bullish gap 0.25, stop=closer(41.9,41.5)=41.9, risk=0.65 -> ~1.6x ATR >= 1.2 min)
-  const formingTs = t1700 + 3 * MIN15;
+  // 17:00 LA open bar (18:00 BC, range 41.9..42.1)
+  bars.push({ t: tSilver1700 + 0 * MIN15, o: 42.0, h: 42.1, l: 41.9, c: 42.0, v: 100 });
+  // 17:15 LA bar (18:15 BC, waitCandles=1 on SILVER -> valid C1 with low=41.5, high=42.0)
+  bars.push({ t: tSilver1700 + 1 * MIN15, o: 42.0, h: 42.0, l: 41.5, c: 41.9, v: 100 });
+  // 17:30 LA bar (18:30 BC, displaces bullishly above 17:15 high 42.0)
+  bars.push({ t: tSilver1700 + 2 * MIN15, o: 41.9, h: 42.6, l: 41.9, c: 42.55, v: 100 });
+  // 17:45 LA live forming Candle 3 (18:45 BC, low=42.25 > 17:15 high=42.0 -> bullish gap 0.25, stop=41.9)
+  const formingTs = tSilver1700 + 3 * MIN15;
   bars.push({ t: formingTs, o: 42.55, h: 42.7, l: 42.25, c: 42.55, v: 50 });
+  // Tuesday 2026-12-22 17:00 BC = 2026-12-23T00:00:00Z for Stocks & Crypto
+  const t1700 = Date.parse("2026-12-23T00:00:00Z");
+  const stockFormingTs = t1700 + 3 * MIN15;
 
   const silverLim = { coin: "xyz:SILVER", maxLev: 5, maxNotional: 200000, waitCandles: 1, stopCandle: "closer_1700_c1", useStretch: true, minStopAtr: 1.2, cutoff: 11 };
   const sig = ctx.__detectFormingSignalForTest("SILVER", silverLim, bars, [], [], null, formingTs + 5 * 60_000);
@@ -519,9 +524,9 @@ test("Early Warning Pre-Stage Card computes exact locked Stop, Est. Target, Grad
   nbisBars.push({ t: t1700 + 0 * MIN15, o: 94.2, h: 94.589, l: 94.1, c: 94.3, v: 100 });
   nbisBars.push({ t: t1700 + 1 * MIN15, o: 94.2, h: 94.458, l: 93.8, c: 93.9, v: 100 });
   nbisBars.push({ t: t1700 + 2 * MIN15, o: 93.9, h: 93.95, l: 93.0, c: 93.15, v: 100 });
-  nbisBars.push({ t: formingTs, o: 93.15, h: 93.3, l: 92.6, c: 93.081, v: 50 });
+  nbisBars.push({ t: stockFormingTs, o: 93.15, h: 93.3, l: 92.6, c: 93.081, v: 50 });
   const nbisLim = { coin: "xyz:NBIS", maxLev: 5, maxNotional: 100000, waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true, minStopAtr: 0.0, cutoff: 11 };
-  const nbisSig = ctx.__detectFormingSignalForTest("NBIS", nbisLim, nbisBars, [], [], null, formingTs + 5 * 60_000);
+  const nbisSig = ctx.__detectFormingSignalForTest("NBIS", nbisLim, nbisBars, [], [], null, stockFormingTs + 5 * 60_000);
   assert.ok(nbisSig, "Expected forming NBIS SHORT pre-stage signal");
   assert.ok(nbisSig.stop >= 94.49, `Expected buffered NBIS stop >= 94.49, got ${nbisSig.stop}`);
   assert.ok(nbisSig.totalRiskUsd <= 15.91, `Risk ${nbisSig.totalRiskUsd} must stay <= $15.91 Safe cap`);
@@ -531,8 +536,9 @@ test("Early Warning Pre-Stage Card computes exact locked Stop, Est. Target, Grad
   assert.equal(/data-copy="\d+\.\d{3,}"/.test(nbisHtml), false);
 
   // Crypto coin with NO 3/3 EMA50 match must NOT false-warn
+  const stockCryptoBars = bars.map((b) => ({ ...b, t: b.t - 3600_000 }));
   const cryptoLim = { coin: "BCH", isCrypto: true, maxLev: 10, maxNotional: 250000, waitCandles: 0, stopCandle: "closer_1700_c1_min06", useStretch: true, minStopAtr: 0, cutoff: 11 };
-  const blockedCrypto = ctx.__detectFormingSignalForTest("BCH", cryptoLim, bars, [], [], { domDir: "SHORT", domR: 6.98 }, formingTs + 5 * 60_000);
+  const blockedCrypto = ctx.__detectFormingSignalForTest("BCH", cryptoLim, stockCryptoBars, [], [], { domDir: "SHORT", domR: 6.98 }, stockFormingTs + 5 * 60_000);
   assert.equal(blockedCrypto, null);
 });
 
@@ -598,7 +604,7 @@ test("Healthy 1-Step Classic scales FTMO grades above 1.0x (A+ 1.35x, C 0.50x) a
     mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, feePct: 0.02, useGradedRisk: true, autoTierScale: false, nightlyScaleDown: false, dailyShield: false, floorRecovery: false, holidayPause: false,
     trades: [
       mkPending("c_aplus", "GOLD", "2026-12-24 18:15", 3), // A+ 1.50x -> $112.50 max risk
-      mkPending("c_c", "SILVER", "2026-12-24 19:30", 3),   // C  0.50x -> $37.50 max risk
+      mkPending("c_c", "SILVER", "2026-12-24 20:30", 3),   // C  0.50x -> $37.50 max risk (20:30 BC = 19:30 LA winter)
     ],
   }, classicSnap);
   const h75 = app75.elements.get("tradeLogBody").innerHTML;
@@ -659,7 +665,7 @@ test("Removed 1L brake allows subsequent setups after early stop-out, and Fast-C
   const earlyCloseMs = Date.parse(`${todayIso}T18:10:00-07:00`);
   const classicSnap = { syncedAt: "2026-12-23T00:00:00Z", plan: "classic1", startAcct: 10000, liveBalance: 10000, dailyFloor: 9700, staticFloor: 9400, profitTarget: 11000, trades: [] };
   const appFast = loadAppWithPreState({
-    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, useGradedRisk: true, holidayPause: false, boConfigVersion: 38, weekendSignals: true, warmStart050: false,
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, useGradedRisk: true, holidayPause: false, boConfigVersion: 38, migratedMetalsUsClock_v39: true, weekendSignals: true, warmStart050: false,
     trades: [
       { id: "loss_intc", auto: true, decision: "ENTERED", mode: "LIVE", market: "INTC", direction: "LONG", timePt: `${todayIso} 17:45`, dateKey: todayDk, closedTs: earlyCloseMs, entry: 50, fill: 50, stop: 49, target: 52, tpR: 2, emaAgree: 3, outcome: "LOSS", actualNetDollars: -90.00 },
       { id: "pend_silver", auto: true, decision: "PENDING", mode: "LIVE", market: pendMkt, direction: "LONG", timePt: `${todayIso} 18:15`, dateKey: todayDk, entry: 42, fill: 42, stop: 41, target: 44.5, tpR: 2.5, emaAgree: 3, outcome: "OPEN" },
@@ -754,15 +760,15 @@ test("v27/v29 enforces unforced <4 Top-4 roster and Category 3+1 wildcard slots"
     trades: [
       mk("m_sil", "SILVER", "2027-01-05 18:00", 20270105, "ENTERED", "OPEN"),
       mk("m_intc", "INTC", "2027-01-05 18:15", 20270105, "ENTERED", "OPEN"),
-      mk("m_nbis", "NBIS", "2027-01-05 18:30", 20270105, "PENDING", "OPEN"),
-      mk("m_gold", "GOLD", "2027-01-05 18:45", 20270105, "PENDING", "OPEN"),
+      mk("m_gold", "GOLD", "2027-01-05 18:30", 20270105, "PENDING", "OPEN"),
+      mk("m_nbis", "NBIS", "2027-01-05 18:45", 20270105, "PENDING", "OPEN"),
     ],
   }, classicSnap);
   const sameMap = sameNightApp.ctx.__evaluateNightly3Plus1ForTest(20270105);
-  assert.equal(sameMap.get("m_nbis").allowed, true);
-  assert.equal(sameMap.get("m_nbis").slotType, "WILDCARD");
-  assert.equal(sameMap.get("m_gold").allowed, false);
-  assert.equal(sameMap.get("m_gold").badge, "3+1 CAP");
+  assert.equal(sameMap.get("m_gold").allowed, true);
+  assert.equal(sameMap.get("m_gold").slotType, "WILDCARD");
+  assert.equal(sameMap.get("m_nbis").allowed, false);
+  assert.equal(sameMap.get("m_nbis").badge, "3+1 CAP");
 });
 
 test("v28 excludes SKHY/SNDK, enforces ls>=3 cooling parity, and blocks same-symbol 48h overlap", () => {
@@ -1051,7 +1057,7 @@ test("v31/v32 enforces Smart Grading (0/3=A, 1/3=B), Auto Balance-Tier Scaling (
   const appCA = loadAppWithPreState({
     mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, skipPlainC: false, boConfigVersion: 38, warmStart050: false, accountEpoch: 20270101, freshStartDateKey: 20270103,
     trades: [
-      mkPending("ca_sil", "SILVER", "2027-01-05 19:30", 3), // Roster #1 -> Grade C (0.50x = $37.50)
+      mkPending("ca_sil", "SILVER", "2027-01-05 20:30", 3), // Roster #1 -> Grade C (0.50x = $37.50; 20:30 BC = 19:30 LA winter)
       mkPending("ca_gld", "GOLD",   "2027-01-05 18:15", 3), // Roster #2 -> Grade A+ (1.50x, capped by Shield at $94.38)
     ],
   });
@@ -1146,6 +1152,7 @@ test("v33.1 Quick-Trade cockpit forces dailyShield=true + floorRecovery=true on 
   const appToggle = loadAppWithPreState({ mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, boConfigVersion: 38, rule4OppDir: false }, classicSnap);
   appToggle.ctx.HEATER_RADAR_DATA.markets = appToggle.ctx.HEATER_RADAR_DATA.markets.map((m) => {
     if (m.group === "stock") return { ...m, last10R: -3.0, last5R: -3.0, lossStreak: 3 };
+    if (m.sym === "GOLD") return { ...m, last10R: 4.8, last5R: 2.0, lossStreak: 0 };
     if (m.sym === "BNB") return { ...m, long10R: -1.0, short10R: 5.8, last10R: 4.8, last5R: 3.5, lossStreak: 0, domDir: "SHORT", domR: 5.8 };
     if (m.sym === "SOL") return { ...m, long10R: 6.2, short10R: -1.0, last10R: 5.2, last5R: 4.2, lossStreak: 0, domDir: "LONG", domR: 6.2 };
     return m;
@@ -1373,7 +1380,7 @@ test("v35.1 adds 2027 FOMC early-exit warnings, cloud earnings calendar sync, an
   const synBars = [];
   const MIN15 = 15 * 60_000;
   for (let day = 0; day < 11; day++) {
-    const t1700 = Date.parse("2026-12-01T00:00:00Z") + day * 86400_000; // 17:00 PT (UTC-7)
+    const t1700 = Date.parse("2026-12-01T01:00:00Z") + day * 86400_000; // 17:00 LA / 18:00 BC winter
     for (let k = -20; k < 0; k++) synBars.push({ t: t1700 + k * MIN15, o: 4000, h: 4001, l: 3999, c: 4000, v: 10 });
     synBars.push({ t: t1700 + 0 * MIN15, o: 4000, h: 4001, l: 3999.5, c: 4000, v: 10 }); // 17:00
     synBars.push({ t: t1700 + 1 * MIN15, o: 4000, h: 4001, l: 3998,   c: 4000.5, v: 10 }); // 17:15
@@ -1405,10 +1412,10 @@ test("v36 Metals 24h Swing-Sweep boosts GOLD/SILVER (C -> A+ 1.50x) respecting t
     mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false,
     accountEpoch: 20270101, freshStartDateKey: 20270103,
     trades: [
-      mkPending("swp_gold", "GOLD",   "2027-01-05 19:30", 3, true), // normally C ($37.50) -> promoted to A+ ($112.50)
-      mkPending("swp_sil",  "SILVER", "2027-01-05 18:30", 1, true), // normally B ($60.00) -> promoted to A+ ($112.50)
+      mkPending("swp_gold", "GOLD",   "2027-01-05 20:30", 3, true), // 20:30 BC = 19:30 LA -> normally C ($37.50) -> promoted to A+ ($112.50)
+      mkPending("swp_sil",  "SILVER", "2027-01-05 18:30", 1, true), // 18:30 BC = 17:30 LA -> normally B ($56.25) -> promoted to A+ ($112.50)
       mkPending("swp_crwv", "CRWV",   "2027-01-05 19:30", 3, true), // stock ignores sweep -> stays C ($37.50)
-      mkPending("swp_intc", "INTC",   "2027-01-05 19:30", 1, true), // INTC ignores sweep -> stays B ($60.00)
+      mkPending("swp_intc", "INTC",   "2027-01-05 19:30", 1, true), // INTC ignores sweep -> stays B ($56.25)
       mkPending("swp_bch",  "BCH",    "2027-01-05 19:30", 3, true), // crypto ignores sweep -> stays A ($75.00)
     ],
   });
@@ -1499,8 +1506,8 @@ test("v37 skips unpromoted Plain Grade C (>7pm), preserves 24h Metal Sweep C->A+
     mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false,
     accountEpoch: 20270101, freshStartDateKey: 20270103,
     trades: [
-      mkPending("v37_sil_plain_c", "SILVER", "2027-01-05 19:30", 3, false),
-      mkPending("v37_gold_swp_c",  "GOLD",   "2027-01-05 19:45", 3, true),
+      mkPending("v37_sil_plain_c", "SILVER", "2027-01-05 20:30", 3, false),
+      mkPending("v37_gold_swp_c",  "GOLD",   "2027-01-05 20:45", 3, true),
       mkPending("v37_crwv_plain_c","CRWV",   "2027-01-05 19:30", 3, true),
       mkPending("v37_intc_b",      "INTC",   "2027-01-05 20:15", 1, false),
       mkPending("v37_bch_a",       "BCH",    "2027-01-05 20:30", 3, false),
@@ -1986,7 +1993,13 @@ test("v38.2 eliminates cold-boot radar race, blocks out-of-roster Wildcard #4, s
     };
 
     const barsByCoin = {
-      "xyz:SILVER": buildBars(["2026-12-16T00:00:00Z", "2026-12-17T00:00:00Z", "2026-12-18T00:00:00Z", "2026-12-21T00:00:00Z", "2026-12-22T00:00:00Z", "2026-12-23T00:00:00Z"], []),
+      "xyz:SILVER": buildBars(["2026-12-16T01:00:00Z", "2026-12-17T01:00:00Z", "2026-12-18T01:00:00Z", "2026-12-21T01:00:00Z", "2026-12-22T01:00:00Z", "2026-12-23T01:00:00Z"], []).concat([
+        { t: Date.parse("2026-12-28T01:00:00Z"), o: 100.0, h: 100.1, l: 99.95, c: 100.0, v: 10 },
+        { t: Date.parse("2026-12-28T01:15:00Z"), o: 100.0, h: 100.1, l: 99.8,  c: 100.05, v: 10 },
+        { t: Date.parse("2026-12-28T01:30:00Z"), o: 100.05, h: 100.5, l: 100.05, c: 100.45, v: 10 },
+        { t: Date.parse("2026-12-28T01:45:00Z"), o: 100.45, h: 100.6, l: 100.25, c: 100.5, v: 10 },
+        { t: Date.parse("2026-12-28T02:00:00Z"), o: 100.5, h: 100.55, l: 100.4, c: 100.48, v: 10 },
+      ]),
       "xyz:NBIS":   buildBars(["2026-12-16T00:00:00Z", "2026-12-17T00:00:00Z", "2026-12-18T00:00:00Z", "2026-12-21T00:00:00Z", "2026-12-22T00:00:00Z", "2026-12-23T00:00:00Z"], []),
       "xyz:INTC":   buildBars(["2026-12-16T00:00:00Z", "2026-12-17T00:00:00Z"], ["2026-12-21T00:00:00Z", "2026-12-22T00:00:00Z", "2026-12-23T00:00:00Z", "2026-12-24T00:00:00Z"]),
     };
@@ -2075,5 +2088,100 @@ test("v38.3 draws non-repainting 24h Sweep High/Low lines and wick markers on As
   assert.match(ifvgPine, /24h Sweep Lvls/);
   assert.match(ifvgPine, /plot\.style_steplinebr/);
   assert.match(ifvgPine, /table\.new\(position\.top_right, 2, 13/);
+});
+
+test("v39 locks GOLD & SILVER to US Market Clock (6-10p BC winter / 5-9p BC summer), keeps Stocks/Crypto 5-9p BC, and puts [TICKER] first in TradingView alerts", () => {
+  // 1) Real Sun Dec 27, 2026 xyz:GOLD paper test skips pre-session 17:00 BC LONG and triggers 18:45 BC (17:45 LA) SHORT @ 3619.40
+  const lgPath = path.join(ROOT, "data", "xyz_gold_live_dec2026_15m.json");
+  if (fs.existsSync(lgPath)) {
+    const lg = JSON.parse(fs.readFileSync(lgPath, "utf8"));
+    const simG = Engine.runAsianFvgSimulation(lg.bars15m, lg.bars1h, lg.bars4h, {
+      marketKey: "GOLD", isCrypto: false, tpR: 2.0, minGapAtr: 0.30, maxStopAtr: 4.0,
+      minStopAtr: 1.2, waitCandles: 1, stopCandle: "further_1715_c1", round2Decimals: true,
+      useTightStretch: true, morningCutoffHour: null, feeRatePerSide: 0.0002, swapRatePer4h: 0.000055,
+    });
+    const dec27 = simG.signals.find((s) => s.dateKey === 20261227);
+    assert.ok(dec27, "Expected Dec 27 GOLD signal under US clock");
+    assert.equal(dec27.direction, "SHORT");
+    assert.equal(dec27.entry, 3619.4);
+    assert.equal(dec27.stop, 3641);
+    assert.equal(dec27.timePt, "2026-12-27 18:45");
+    assert.equal(dec27.sessionTime, "2026-12-27 17:45");
+  }
+
+  // 2) Winter (Jan 5 2027) vs Summer (Jul 15 2027) session + grade + cutoff parity
+  // Winter 18:00 BC = 17:00 LA -> GOLD/SILVER IN session, 19:30 BC = 18:30 LA -> Prime (not Plain C), 20:30 BC = 19:30 LA -> Late C
+  const jan1800Bc = Date.parse("2027-01-06T01:00:00Z"); // 2027-01-05 18:00 BC = 17:00 LA
+  assert.equal(Engine.isMarketInAsianSession(jan1800Bc, "GOLD", false), true);
+  assert.equal(Engine.isMarketInAsianSession(jan1800Bc - 3600_000, "GOLD", false), false); // 17:00 BC = 16:00 LA (outside Metals)
+  assert.equal(Engine.isMarketInAsianSession(jan1800Bc - 3600_000, "INTC", false), true);  // 17:00 BC (inside Stocks)
+  assert.equal(Engine.gradeAsianFvgSignal("2027-01-05 19:30", null, 3, "GOLD", false).grade, "A+");
+  assert.equal(Engine.gradeAsianFvgSignal("2027-01-05 20:30", null, 3, "GOLD", false).grade, "C");
+  assert.equal(Engine.gradeAsianFvgSignal("2027-01-05 19:30", null, 3, "CRWV", false).grade, "C");
+
+  // Summer Jul 15 2027: BC == LA (PDT UTC-7), so 19:30 BC == 19:30 LA -> GOLD & CRWV both Late C
+  assert.equal(Engine.gradeAsianFvgSignal("2027-07-15 19:30", null, 3, "GOLD", false).grade, "C");
+  assert.equal(Engine.gradeAsianFvgSignal("2027-07-15 19:30", null, 3, "CRWV", false).grade, "C");
+
+  // SILVER winter morning cutoff = 11:00 LA = 12:00 BC (not 11:00 BC)
+  const janSigBarTs = Date.parse("2027-01-06T01:45:00Z"); // Tue Jan 5 18:45 BC (17:45 LA)
+  const janBarsSil = [
+    { t: janSigBarTs, o: 42.0, h: 42.2, l: 41.8, c: 42.0 },
+    { t: Date.parse("2027-01-06T18:00:00Z"), o: 42.3, h: 42.4, l: 42.1, c: 42.35 }, // Wed 11:00 BC (10:00 LA) -> stays OPEN!
+    { t: Date.parse("2027-01-06T18:45:00Z"), o: 42.35, h: 42.45, l: 42.2, c: 42.4 }, // Wed 11:45 BC -> 12:00 BC (11:00 LA) close!
+  ];
+  const silTr = { market: "SILVER", direction: "LONG", timePt: "2027-01-05 18:45", dateKey: 20270105, entry: 42.0, fill: 42.0, stop: 41.0, target: 44.5, outcome: "OPEN" };
+  const appCut = loadAppWithPreState({ mode: "LIVE", trades: [] });
+  assert.equal(appCut.ctx.__evaluateLockedOpenTradeForTest({ ...silTr }, janBarsSil.slice(0, 2), { cutoff: 11 }), false);
+  assert.equal(appCut.ctx.__evaluateLockedOpenTradeForTest(silTr, janBarsSil, { cutoff: 11 }), true);
+  assert.equal(silTr.outcome, "TIME_6AM");
+  assert.equal(silTr.closedTs, Date.parse("2027-01-06T19:00:00Z")); // 12:00 BC = 11:00 LA!
+
+  // 3) migratedMetalsUsClock_v39 purges stale un-entered post-Nov-1 auto GOLD/SILVER rows, preserves ENTERED, and blocks stale cloud restore
+  const migApp = loadAppWithPreState({
+    mode: "LIVE", boPlan: "classic1", acctSize: 10000, holidayPause: false, boConfigVersion: 38,
+    accountEpoch: 20270101, boAccountId: "W7EFJ9HLYE65W4VG", freshStartDateKey: 20261226,
+    trades: [
+      { id: "auto_GOLD_20261227", auto: true, decision: "PENDING", mode: "PAPER", market: "GOLD", direction: "LONG", timePt: "2026-12-27 18:00", dateKey: 20261227, entry: 3641, fill: 3641, stop: 3620.4, target: 3682.2, outcome: "OPEN" },
+      { id: "auto_SILVER_20261221", auto: true, decision: "ENTERED", mode: "LIVE", market: "SILVER", direction: "SHORT", timePt: "2026-12-21 18:49", dateKey: 20261221, boMergedId: "XTKD52J", entry: 42.1, fill: 42.1, stop: 42.5, target: 41.3, outcome: "WIN" },
+    ],
+  });
+  assert.equal(migApp.getState().migratedMetalsUsClock_v39, true);
+  assert.equal(migApp.getState().trades.some((t) => t.id === "auto_GOLD_20261227"), false);
+  assert.equal(migApp.getState().trades.some((t) => t.id === "auto_SILVER_20261221"), true);
+  migApp.ctx.__mergeRemoteStateForTest({
+    accountEpoch: 20270101, boConfigVersion: 38, updatedAt: Date.now() + 900000,
+    trades: [
+      { id: "auto_SILVER_20261228", auto: true, decision: "PENDING", mode: "PAPER", market: "SILVER", direction: "LONG", timePt: "2026-12-28 18:00", dateKey: 20261228, entry: 42, fill: 42, stop: 41, target: 44, outcome: "OPEN" },
+    ],
+  });
+  assert.equal(migApp.getState().trades.some((t) => t.id === "auto_SILVER_20261228"), false);
+
+  // 4) parseTradingViewAlert & Pine v6 ticker-first alerts + metalsTzInput parity
+  const pNbis = Engine.parseTradingViewAlert("🚨 [NBIS] LONG — CONFIRMED (Top-4 · Roster #4)\n[Grade A+ | 1.5x]\nEntry 94.10  Stop 92.80  Target 97.35 (2.5R) · Gap 0.45 ATR");
+  assert.equal(pNbis.market, "NBIS");
+  assert.equal(pNbis.stage, "CONFIRMED");
+  assert.equal(pNbis.direction, "LONG");
+  assert.equal(pNbis.grade, "A+");
+  const pBch = Engine.parseTradingViewAlert("⏳ [BCH] SHORT — EARLY WARNING (UNCONFIRMED · Top-3)\n[Grade A | 1x] (Heater +6.8R) · Wait for 15m close\nEst. Entry 185.40  Stop 187.40  Target 180.40 (2.5R)");
+  assert.equal(pBch.market, "BCH");
+  assert.equal(pBch.stage, "UNCONFIRMED");
+  assert.equal(pBch.direction, "SHORT");
+  const pCrwv = Engine.parseTradingViewAlert("⏰ [CRWV] SHORT — TIME EXIT (11:00)\nClose trade now at 54.10 (+1.12R)");
+  assert.equal(pCrwv.market, "CRWV");
+  assert.equal(pCrwv.stage, "TIME_EXIT");
+  assert.equal(pCrwv.exitPrice, 54.1);
+
+  const rotPine = fs.readFileSync(path.join(ROOT, "pine", "Asian-FVG-Heater-Rotator.pine"), "utf8");
+  const ifvgPine = fs.readFileSync(path.join(ROOT, "pine", "Asian-IFVG-2R.pine"), "utf8");
+  assert.match(rotPine, /metalsTzInput\s*=\s*input\.string\("America\/Los_Angeles"/);
+  assert.match(rotPine, /"🚨 \[\{2\}\] \{1\} — CONFIRMED/);
+  assert.match(rotPine, /"⏳ \[\{2\}\] \{1\} — EARLY WARNING/);
+  assert.match(rotPine, /"⏰ \[\{2\}\] \{1\} — TIME EXIT/);
+  assert.equal((rotPine.match(/request\.security\(/g) || []).length <= 40, true);
+  assert.match(ifvgPine, /metalsTzInput\s*=\s*input\.string\("America\/Los_Angeles"/);
+  assert.match(ifvgPine, /"🚨 \[\{1\}\] \{0\} — CONFIRMED/);
+  assert.match(ifvgPine, /"⏳ \[\{1\}\] \{0\} — EARLY WARNING/);
+  assert.match(ifvgPine, /"⏰ \[\{2\}\] \{1\} — TIME EXIT/);
 });
 

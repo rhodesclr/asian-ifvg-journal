@@ -20,6 +20,8 @@ const CORE_RULES = {
 function computeHeaterMetrics(sym, group, coin, isCore, barsRaw, opts) {
   const bars = barsRaw.map(Engine.normalizeCandle).filter(Boolean).sort((a, b) => a.t - b.t);
   const sim = Engine.runAsianFvgSimulation(bars, [], [], {
+    marketKey: sym,
+    isCrypto: group === "crypto",
     tpR: 2.0,
     minGapAtr: 0.30,
     maxStopAtr: 4.0,

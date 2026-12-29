@@ -37,7 +37,9 @@ includeSunday   = input.bool(true, "Include Sunday (uncheck for Mon-Thu)", group
      tooltip="Uncheck for markets that should only trade Monday-Thursday evenings (skips Sunday night).")
 includeWeekends = input.bool(false, "Include Fri & Sat (Crypto-Only in Auto; Heater stays Sun-Thu)", group=grpSession,
      tooltip="Enables Friday & Saturday 5:00-9:00 p.m. PT FVG drawings & alerts on 24/7 Crypto charts only (Stocks & Metals stay Sun-Thu) while keeping background Crypto 10-signal Heater history strictly Sun-Thu.")
-tzInput       = input.string("America/Vancouver", "Timezone", group=grpSession)
+tzInput       = input.string("America/Vancouver", "Timezone (Stocks & Crypto — BC Clock)", group=grpSession)
+metalsTzInput = input.string("America/Los_Angeles", "Metals Timezone (Auto GOLD & SILVER — CME/NY-3h)", group=grpSession,
+     tooltip="Anchors Auto GOLD & SILVER to 17:00-21:00 America/Los_Angeles (20:00-00:00 NY = 6:00-10:00 PM BC in winter, 5:00-9:00 PM BC in summer) while displayed chart timestamps remain in Timezone above.")
 
 grpTrade = "Trade"
 rulePreset      = input.string("Auto by ticker (INTC / CRWV / SILVER / GOLD)", "Market rule preset",
@@ -120,6 +122,7 @@ float  effMinStopAtr = useAuto ? ((isMetalAuto or isRwaOther) ? 1.2 : 0.0) : min
 float  effMaxStopAtr = useAuto ? 4.0 : maxStopAtr
 bool   effUseCutoff  = useAuto ? (not isGoldAuto and not isIntcAuto) : useCutoff
 int    effCutoffHour = useAuto ? 11 : cutoffHour
+string effTz         = (useAuto and isMetalAuto) ? metalsTzInput : tzInput
 
 roundDir2(float px, int dir) =>
     float res = px
@@ -211,16 +214,16 @@ plot(plotEma4h ? ema4h : na, "EMA50 4h",  color=color.new(#E040FB, 15), linewidt
 
 // ----------------------------- Session & Timeframe --------------------------
 bool is15m      = timeframe.in_seconds(timeframe.period) == 900
-int  sessDow    = dayofweek(time, tzInput)
+int  sessDow    = dayofweek(time, effTz)
 bool validDay   = (includeSunday and sessDow == dayofweek.sunday) or (sessDow >= dayofweek.monday and sessDow <= dayofweek.thursday)
-bool coreInSess = not na(time(timeframe.period, sessInput, tzInput)) and validDay
-bool isWkndSess = includeWeekends and (not useAuto or isCryptoAuto) and not coreInSess and (sessDow == dayofweek.friday or sessDow == dayofweek.saturday) and not na(time(timeframe.period, "1700-2100:67", tzInput))
+bool coreInSess = not na(time(timeframe.period, sessInput, effTz)) and validDay
+bool isWkndSess = includeWeekends and (not useAuto or isCryptoAuto) and not coreInSess and (sessDow == dayofweek.friday or sessDow == dayofweek.saturday) and not na(time(timeframe.period, "1700-2100:67", effTz))
 bool inSession  = coreInSess or isWkndSess
 bgcolor(shadeSession and inSession ? color.new(color.blue, 92) : na, title="Session shade")
 
-int dateKey      = year(time, tzInput) * 10000 + month(time, tzInput) * 100 + dayofmonth(time, tzInput)
-int closeDateKey = year(time_close, tzInput) * 10000 + month(time_close, tzInput) * 100 + dayofmonth(time_close, tzInput)
-int closeHour    = hour(time_close, tzInput)
+int dateKey      = year(time, effTz) * 10000 + month(time, effTz) * 100 + dayofmonth(time, effTz)
+int closeDateKey = year(time_close, effTz) * 10000 + month(time_close, effTz) * 100 + dayofmonth(time_close, effTz)
+int closeHour    = hour(time_close, effTz)
 
 bool show24hOnChart = showSweepLevels and (sweepDisplayScope == "All Charts" or isMetalAuto or not useAuto)
 bool isNewSess15m   = is15m and inSession and (not inSession[1] or dateKey != dateKey[1])
@@ -420,7 +423,7 @@ if is15m and barstate.isconfirmed
                     if hitCut and not d.isWarmup and dIdx == drawings.size() - 1
                         string exitWhen = str.format_time(time_close, "yyyy-MM-dd HH:mm", tzInput)
                         string exitMsg = str.format(
-                             "TIME EXIT ({0}:00) Asian FVG {1} {2}\nTP/SL not hit by morning cutoff - close trade now at {3} ({4}R)\nOrig Entry {5}  Stop {6}  Target {7}\n{8} {9}",
+                             "⏰ [{2}] {1} — TIME EXIT ({0}:00)\nTP/SL not hit by morning cutoff - close trade now at {3} ({4}R)\nOrig Entry {5}  Stop {6}  Target {7}\n{8} {9}",
                              str.tostring(effCutoffHour),
                              d.dir > 0 ? "LONG" : "SHORT", syminfo.ticker,
                              fmtPx(close),
@@ -527,7 +530,7 @@ if is15m and barstate.isconfirmed
                         bgTime := time_close
 
                     bool sweptMetal    = metalSweepBoost and isMetalAuto and not na(sessPrior24Low) and (candDir > 0 ? sessSwingLow < sessPrior24Low : sessSwingHigh > sessPrior24High)
-                    [sigG, sigGM, sigDispG, _sigProm] = calcGrade(hour(time, tzInput), minute(time, tzInput), agree, sweptMetal)
+                    [sigG, sigGM, sigDispG, _sigProm] = calcGrade(hour(time, effTz), minute(time, effTz), agree, sweptMetal)
                     bool useCryptoGate = useAuto and isCryptoAuto and cryptoHeaterGate
                     bool passCrypto    = not useCryptoGate or (cGateOk and candDir == cDomDir and agree == 3)
                     bool blockPlainC   = useAuto and skipPlainC and sigG == "C"
@@ -616,7 +619,7 @@ if is15m and barstate.isconfirmed
                             string gapStr = na(gapAtr) ? "n/a" : str.tostring(gapAtr, "#.##") + " ATR"
                             string swpAlertTag = sweptMetal ? " [24h SWEEP]" : ""
                             string msg = str.format(
-                                 "CONFIRMED Asian FVG {0} {1} [Grade {2} | {3}x]{14}\nEntry {4}  Stop {5}  Target {6} ({7}R)\nRisk {8} pts ({9}%)  EMA agree {10}/3  Gap size {11}\n{12} {13} - enter now on next candle open",
+                                 "🚨 [{1}] {0} — CONFIRMED [Grade {2} | {3}x]{14}\nEntry {4}  Stop {5}  Target {6} ({7}R)\nRisk {8} pts ({9}%)  EMA agree {10}/3  Gap size {11}\n{12} {13} - enter now on next candle open",
                                  candDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
                                  sigDispG, str.tostring(sigGM, "#.##"),
                                  fmtPx(entry),
@@ -674,7 +677,7 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
             [eCGateOk, eCDomDir, _eCDomR, _eCL10, _eCS10] = calcCryptoGate()
             bool ePassCrypto = not (useAuto and isCryptoAuto and cryptoHeaterGate) or (eCGateOk and eDir == eCDomDir and eAgree == 3)
             bool eSweptMetal = metalSweepBoost and isMetalAuto and not na(sessPrior24Low) and (eDir > 0 ? math.min(nz(sessSwingLow, low), low) < sessPrior24Low : math.max(nz(sessSwingHigh, high), high) > sessPrior24High)
-            [eG, eGM, eDispG, _eProm] = calcGrade(hour(time, tzInput), minute(time, tzInput), eAgree, eSweptMetal)
+            [eG, eGM, eDispG, _eProm] = calcGrade(hour(time, effTz), minute(time, effTz), eAgree, eSweptMetal)
             if ePassCrypto and not (useAuto and skipPlainC and eG == "C")
                 earlyAlertBar := bar_index
                 float eRefRisk    = eRawRisk > 0.0 ? eRawRisk : eRisk
@@ -686,7 +689,7 @@ if is15m and earlyWarn and barstate.isrealtime and not barstate.isconfirmed
                 string eGapStr = na(eGapAtr) ? "n/a" : str.tostring(eGapAtr, "#.##") + " ATR"
                 string eSwpTag = eSweptMetal ? " [24h SWEEP]" : ""
                 string eMsg = str.format(
-                     "EARLY WARNING (UNCONFIRMED) Asian FVG forming {0} {1} [Grade {2} | {3}x]{12}\nWait for 15m candle close to confirm gap stays open.\nEst. entry {4}  Est. stop {5}  Est. target {6} ({7}R)\nEst. risk {8} pts ({9}%)  EMA agree {10}/3  Gap size {11}",
+                     "⏳ [{1}] {0} — EARLY WARNING (UNCONFIRMED) [Grade {2} | {3}x]{12}\nWait for 15m candle close to confirm gap stays open.\nEst. entry {4}  Est. stop {5}  Est. target {6} ({7}R)\nEst. risk {8} pts ({9}%)  EMA agree {10}/3  Gap size {11}",
                      eDir > 0 ? "LONG" : "SHORT", syminfo.ticker,
                      eDispG, str.tostring(eGM, "#.##"),
                      fmtPx(eEntry),
@@ -747,7 +750,7 @@ if barstate.islast
     table.cell(tbl, 1, 10, openRange, text_color=color.white, text_size=size.small)
     string sessDaysLbl = includeSunday ? "1700-2100:12345" : "1700-2100:2345"
     table.cell(tbl, 0, 11, "Session", text_color=color.white, text_size=size.small)
-    table.cell(tbl, 1, 11, sessDaysLbl + " (" + tzInput + ")", text_color=color.white, text_size=size.small)
+    table.cell(tbl, 1, 11, sessDaysLbl + " (" + effTz + ")", text_color=color.white, text_size=size.small)
     string swpTblTxt = (not show24hOnChart or na(vis24Low)) ? "-" : ("L " + fmtPx(vis24Low) + (visLowSwp ? " [SWEPT]" : "") + "  |  H " + fmtPx(vis24High) + (visHiSwp ? " [SWEPT]" : ""))
     table.cell(tbl, 0, 12, "24h Sweep Lvls", text_color=color.white, text_size=size.small)
     table.cell(tbl, 1, 12, swpTblTxt, text_color=(visLowSwp or visHiSwp) ? color.aqua : color.white, text_size=size.small)

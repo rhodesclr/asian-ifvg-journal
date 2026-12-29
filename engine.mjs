@@ -2,6 +2,10 @@ import engine from "./engine.js";
 
 export const {
   vancouverParts,
+  laParts,
+  marketParts,
+  isMetalMarketKey,
+  isMarketInAsianSession,
   isInAsianSession,
   normalizeCandle,
   computeEmaSeries,

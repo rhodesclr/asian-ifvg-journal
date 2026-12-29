@@ -26,7 +26,9 @@ string secTf      = isHtfChart ? timeframe.period : "15"
 // ----------------------------- Inputs ---------------------------------------
 grpSess = "Session & Rotation"
 sessInput        = input.session("1700-2100:12345", "Session (1=Sun .. 5=Thu)", group=grpSess)
-tzInput          = input.string("America/Vancouver", "Timezone", group=grpSess)
+tzInput          = input.string("America/Vancouver", "Timezone (Stocks & Crypto — BC Clock)", group=grpSess)
+metalsTzInput    = input.string("America/Los_Angeles", "Metals Timezone (GOLD & SILVER — CME/NY-3h)", group=grpSess,
+     tooltip="Anchors GOLD & SILVER to 17:00-21:00 America/Los_Angeles (20:00-00:00 NY = 6:00-10:00 PM BC in winter, 5:00-9:00 PM BC in summer) while Stocks & Crypto use Timezone above.")
 maxSlots         = input.int(4, "Max active markets", minval=1, maxval=10, group=grpSess)
 coreBonusR       = input.float(1.5, "Core incumbent tie-breaker (R)", minval=0.0, step=0.25, group=grpSess)
 stockMinHeaterR  = input.float(4.0, "Stock backup promotion threshold (Last-10 R)", minval=0.0, step=0.5, group=grpSess)
@@ -243,14 +245,15 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
     var float h4Sum = 0.0
     var int   h4Cnt = 0
     var float e4h   = na
-    int dow         = dayofweek(time, tzInput)
+    string mktTz    = isMetalSym ? metalsTzInput : tzInput
+    int dow         = dayofweek(time, mktTz)
     bool vDay       = dow == dayofweek.sunday or (dow >= dayofweek.monday and dow <= dayofweek.thursday)
-    bool inSessCore = not na(time(timeframe.period, sessInput, tzInput)) and vDay
-    bool isWkndBar  = includeWeekends and isCrypto and not inSessCore and (dow == dayofweek.friday or dow == dayofweek.saturday) and not na(time(timeframe.period, "1700-2100:67", tzInput))
+    bool inSessCore = not na(time(timeframe.period, sessInput, mktTz)) and vDay
+    bool isWkndBar  = includeWeekends and isCrypto and not inSessCore and (dow == dayofweek.friday or dow == dayofweek.saturday) and not na(time(timeframe.period, "1700-2100:67", mktTz))
     bool inSess     = inSessCore or isWkndBar
-    int dKey    = year(time, tzInput) * 10000 + month(time, tzInput) * 100 + dayofmonth(time, tzInput)
-    int cDKey   = year(time_close, tzInput) * 10000 + month(time_close, tzInput) * 100 + dayofmonth(time_close, tzInput)
-    int cHr     = hour(time_close, tzInput)
+    int dKey    = year(time, mktTz) * 10000 + month(time, mktTz) * 100 + dayofmonth(time, mktTz)
+    int cDKey   = year(time_close, mktTz) * 10000 + month(time_close, mktTz) * 100 + dayofmonth(time_close, mktTz)
+    int cHr     = hour(time_close, mktTz)
 
     var int    sDate       = na
     var int    sBars       = 0
@@ -302,8 +305,8 @@ simMarket(bool isCrypto, bool waitOne, int slType, float bufAtr, bool useStretch
     var bool   evSwept     = false
     var int    evHr        = 18
     var int    evMn        = 0
-    int bHr = hour(time, tzInput)
-    int bMn = minute(time, tzInput)
+    int bHr = hour(time, mktTz)
+    int bMn = minute(time, mktTz)
 
     var array<float> histR = array.new<float>()
     var array<int>   histD = array.new<int>()
@@ -877,7 +880,7 @@ if barstate.isrealtime
                 string hTag   = (hVal >= 0 ? "+" : "") + str.tostring(hVal, "#.#") + "R"
                 string gTag   = gradeTag(nz(s.evAgree, 2), mCrypto.get(i), mNames.get(i) == "INTC") + wSlotTag + wEarnTag
                 string eMsg   = str.format(
-                     "EARLY WARNING (UNCONFIRMED) Top-{0} {1} {2} {8} (Heater {3})\nWait for 15m close · Est. Entry {4}  Stop {5}  Target {6} ({7}R)",
+                     "⏳ [{2}] {1} — EARLY WARNING (UNCONFIRMED · Top-{0})\n{8} (Heater {3}) · Wait for 15m close\nEst. Entry {4}  Stop {5}  Target {6} ({7}R)",
                      str.tostring(rk), dirStr, mNames.get(i), hTag,
                      fmtPx(s.evEnt), fmtPx(s.evSl),
                      fmtPx(s.evTp), str.tostring(s.evTpR, "#.##"), gTag)
@@ -898,7 +901,7 @@ if barstate.isrealtime
                 string hTag   = (hVal >= 0 ? "+" : "") + str.tostring(hVal, "#.#") + "R"
                 string gTag   = gradeTag(nz(s.evAgree, 2), mCrypto.get(i), mNames.get(i) == "INTC") + cSlotTag + cEarnTag
                 string cMsg   = str.format(
-                     "CONFIRMED Top-{0} {1} {2} {9} (Roster #{0} · Heater {3})\nEntry {4}  Stop {5}  Target {6} ({7}R)\nGap {8} ATR - enter now on next candle open",
+                     "🚨 [{2}] {1} — CONFIRMED (Top-{0} · Roster #{0})\n{9} (Heater {3})\nEntry {4}  Stop {5}  Target {6} ({7}R) · Gap {8} ATR - enter now on next candle open",
                      str.tostring(rk), dirStr, mNames.get(i), hTag,
                      fmtPx(s.evEnt), fmtPx(s.evSl),
                      fmtPx(s.evTp), str.tostring(s.evTpR, "#.##"),
@@ -912,7 +915,7 @@ if barstate.isrealtime
                 string cutLbl = (cutH < 10 ? "0" : "") + str.tostring(cutH) + ":00"
                 string dirStr = s.evDir > 0 ? "LONG" : "SHORT"
                 string tMsg   = str.format(
-                     "TIME EXIT ({0}) Top-4 {1} {2}\nClose trade now at {3} ({4}R)",
+                     "⏰ [{2}] {1} — TIME EXIT ({0})\nClose trade now at {3} ({4}R)",
                      cutLbl, dirStr, mNames.get(i),
                      fmtPx(s.evEnt),
                      (s.evTpR >= 0 ? "+" : "") + str.tostring(s.evTpR, "#.##"))
@@ -931,7 +934,7 @@ if barstate.isconfirmed
             else if wasAct and not nowAct
                 exitedStr  += (exitedStr == "" ? "" : ", ") + mNames.get(i)
         if enteredStr != ""
-            string swapHdr = "NEW TOP-4 ROTATION -> IN: " + enteredStr + (exitedStr != "" ? " (OUT: " + exitedStr + ")" : "")
+            string swapHdr = "🔄 NEW TOP-4 ROTATION -> IN: " + enteredStr + (exitedStr != "" ? " (OUT: " + exitedStr + ")" : "")
             alert(swapHdr + "\nActive Top 4: " + curRoster, alert.freq_all)
     for i = 0 to 33
         prevActive.set(i, isActive.get(i))

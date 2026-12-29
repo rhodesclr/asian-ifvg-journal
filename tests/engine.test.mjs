@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   vancouverParts,
+  laParts,
+  isMarketInAsianSession,
   isInAsianSession,
   computeEmaSeries,
   computeAtrSeries,
@@ -20,18 +22,21 @@ function makeBar(t, o, h, l, c) {
 
 test("Session and DST boundaries in America/Vancouver (Sun-Thu 17:00-21:00)", () => {
   // Dec 20, 2026 is Sunday (America/Vancouver = UTC-7)
-  const sun1645 = Date.parse("2026-12-20T23:45:00Z"); // Sun 16:45 PT
-  const sun1700 = Date.parse("2026-12-21T00:00:00Z"); // Sun 17:00 PT
-  const sun2045 = Date.parse("2026-12-21T03:45:00Z"); // Sun 20:45 PT
-  const sun2100 = Date.parse("2026-12-21T04:00:00Z"); // Sun 21:00 PT
-  const thu2045 = Date.parse("2026-12-25T03:45:00Z"); // Thu 20:45 PT
-  const fri1700 = Date.parse("2026-12-26T00:00:00Z"); // Fri 17:00 PT
-  const sat1800 = Date.parse("2026-12-27T01:00:00Z"); // Sat 18:00 PT
+  const sun1645 = Date.parse("2026-12-20T23:45:00Z"); // Sun 16:45 BC (15:45 LA)
+  const sun1700 = Date.parse("2026-12-21T00:00:00Z"); // Sun 17:00 BC (16:00 LA -> Stocks/Crypto ON, Metals OFF)
+  const sun2045 = Date.parse("2026-12-21T03:45:00Z"); // Sun 20:45 BC (19:45 LA -> both ON)
+  const sun2100 = Date.parse("2026-12-21T04:00:00Z"); // Sun 21:00 BC (20:00 LA -> Stocks/Crypto OFF, Metals ON)
+  const sun2200 = Date.parse("2026-12-21T05:00:00Z"); // Sun 22:00 BC (21:00 LA -> both OFF)
+  const thu2045 = Date.parse("2026-12-25T03:45:00Z"); // Thu 20:45 BC
+  const fri1700 = Date.parse("2026-12-26T00:00:00Z"); // Fri 17:00 BC
+  const sat1800 = Date.parse("2026-12-27T01:00:00Z"); // Sat 18:00 BC
 
   assert.equal(isInAsianSession(sun1645), false);
   assert.equal(isInAsianSession(sun1700), true);
   assert.equal(isInAsianSession(sun2045), true);
-  assert.equal(isInAsianSession(sun2100), false);
+  assert.equal(isMarketInAsianSession(sun2100, "INTC"), false);
+  assert.equal(isMarketInAsianSession(sun2100, "GOLD"), true);
+  assert.equal(isInAsianSession(sun2200), false);
   assert.equal(isInAsianSession(thu2045), true);
   assert.equal(isInAsianSession(fri1700), false);
   assert.equal(isInAsianSession(sat1800), false);
@@ -476,20 +481,25 @@ test("v36 Metals 24h swing-sweep promotes GOLD/SILVER only (C/B/A -> A+ 1.50x), 
   assert.deepEqual(gradeAsianFvgSignal(18, 30, 1, "SILVER", false), { grade: "B", riskMult: 0.75 });
 
   // 2) runAsianFvgSimulation detects prior 96-bar low/high sweep (sessStartIdx >= 40)
-  // Build 48 quiet prior bars between [99..101], then evening session starting 17:00 PT sweeps below 99 (low=98.2),
-  // and fires a late bullish FVG at 19:15 PT (normally Grade C 0.5x) -> promoted to A+ 1.5x for GOLD, NOT for CRWV.
-  const sessStart = Date.parse("2026-12-22T00:00:00Z"); // Mon 17:00 PT (UTC-7)
-  const barsLongSweep = [];
-  for (let i = 48; i >= 1; i--) {
-    barsLongSweep.push(makeBar(sessStart - i * MIN15, 100, 101, 99, 100));
-  }
-  barsLongSweep.push(makeBar(sessStart + 0 * MIN15, 100, 100.5, 98.2, 99.6)); // 17:00 sweeps prior 96-bar low 99.0
-  for (let k = 1; k <= 6; k++) {
-    barsLongSweep.push(makeBar(sessStart + k * MIN15, 99.6, 100.2, 99.2, 99.7)); // 17:15..18:30 quiet
-  }
-  barsLongSweep.push(makeBar(sessStart + 7 * MIN15, 99.7, 100.1, 99.3, 99.8)); // 18:45 C1
-  barsLongSweep.push(makeBar(sessStart + 8 * MIN15, 99.8, 102.0, 99.7, 101.8)); // 19:00 C2 displacement
-  barsLongSweep.push(makeBar(sessStart + 9 * MIN15, 101.8, 103.0, 101.0, 102.6)); // 19:15 C3 bullish FVG (101.0 > 100.1)
+  // Build 48 quiet prior bars between [99..101], then evening session starting 17:00 LA (18:00 BC) sweeps below 99 (low=98.2),
+  // and fires a late bullish FVG at 19:15 LA (20:15 BC, normally Grade C 0.5x) -> promoted to A+ 1.5x for GOLD, NOT for CRWV (at 17:00-21:00 BC).
+  const sessStartLa = Date.parse("2026-12-22T01:00:00Z"); // Mon 17:00 LA (18:00 BC winter)
+  const buildSweepBars = (startMs) => {
+    const out = [];
+    for (let i = 48; i >= 1; i--) {
+      out.push(makeBar(startMs - i * MIN15, 100, 101, 99, 100));
+    }
+    out.push(makeBar(startMs + 0 * MIN15, 100, 100.5, 98.2, 99.6)); // 17:00 sweeps prior 96-bar low 99.0
+    for (let k = 1; k <= 6; k++) {
+      out.push(makeBar(startMs + k * MIN15, 99.6, 100.2, 99.2, 99.7)); // 17:15..18:30 quiet
+    }
+    out.push(makeBar(startMs + 7 * MIN15, 99.7, 100.1, 99.3, 99.8)); // 18:45 C1
+    out.push(makeBar(startMs + 8 * MIN15, 99.8, 102.0, 99.7, 101.8)); // 19:00 C2 displacement
+    out.push(makeBar(startMs + 9 * MIN15, 101.8, 103.0, 101.0, 102.6)); // 19:15 C3 bullish FVG (101.0 > 100.1)
+    return out;
+  };
+  const barsLongSweep = buildSweepBars(sessStartLa);
+  const barsCrwvSweep = buildSweepBars(Date.parse("2026-12-22T00:00:00Z")); // Mon 17:00 BC
 
   const goldSim = runAsianFvgSimulation(barsLongSweep, [], [], {
     marketKey: "GOLD",
@@ -524,7 +534,7 @@ test("v36 Metals 24h swing-sweep promotes GOLD/SILVER only (C/B/A -> A+ 1.50x), 
   assert.equal(goldOffSim.signals[0].gradeMult, 0.5);
 
   // Same swept candles on stock CRWV do NOT promote
-  const crwvSim = runAsianFvgSimulation(barsLongSweep, [], [], {
+  const crwvSim = runAsianFvgSimulation(barsCrwvSweep, [], [], {
     marketKey: "CRWV",
     atrPeriod: 2,
     minGapAtr: 0.2,
@@ -541,15 +551,15 @@ test("v36 Metals 24h swing-sweep promotes GOLD/SILVER only (C/B/A -> A+ 1.50x), 
   // Prior 96-bar high sweep on SHORT SILVER
   const barsShortSweep = [];
   for (let i = 48; i >= 1; i--) {
-    barsShortSweep.push(makeBar(sessStart - i * MIN15, 50, 51, 49, 50));
+    barsShortSweep.push(makeBar(sessStartLa - i * MIN15, 50, 51, 49, 50));
   }
-  barsShortSweep.push(makeBar(sessStart + 0 * MIN15, 50, 51.8, 49.6, 50.4)); // 17:00 sweeps prior high 51.0
+  barsShortSweep.push(makeBar(sessStartLa + 0 * MIN15, 50, 51.8, 49.6, 50.4)); // 17:00 LA sweeps prior high 51.0
   for (let k = 1; k <= 6; k++) {
-    barsShortSweep.push(makeBar(sessStart + k * MIN15, 50.4, 50.8, 49.8, 50.3));
+    barsShortSweep.push(makeBar(sessStartLa + k * MIN15, 50.4, 50.8, 49.8, 50.3));
   }
-  barsShortSweep.push(makeBar(sessStart + 7 * MIN15, 50.3, 50.6, 49.9, 50.2)); // 18:45 C1
-  barsShortSweep.push(makeBar(sessStart + 8 * MIN15, 50.2, 50.3, 48.0, 48.2)); // 19:00 C2
-  barsShortSweep.push(makeBar(sessStart + 9 * MIN15, 48.2, 49.0, 47.2, 47.6)); // 19:15 C3 bearish FVG (49.0 < 49.9)
+  barsShortSweep.push(makeBar(sessStartLa + 7 * MIN15, 50.3, 50.6, 49.9, 50.2)); // 18:45 LA C1
+  barsShortSweep.push(makeBar(sessStartLa + 8 * MIN15, 50.2, 50.3, 48.0, 48.2)); // 19:00 LA C2
+  barsShortSweep.push(makeBar(sessStartLa + 9 * MIN15, 48.2, 49.0, 47.2, 47.6)); // 19:15 LA C3 bearish FVG (49.0 < 49.9)
   const silverSim = runAsianFvgSimulation(barsShortSweep, [], [], {
     marketKey: "SILVER",
     atrPeriod: 2,
@@ -612,10 +622,13 @@ test("v37.1 Weekend Signals (includeWeekends=true) unlocks Fri & Sat 17:00-21:00
   satBars.push(makeBar(sat1700 + 2 * MIN15, 42.2, 42.9, 42.1, 42.8)); // Sat 17:30 PT C2
   satBars.push(makeBar(sat1700 + 3 * MIN15, 42.8, 43.2, 42.6, 43.1)); // Sat 17:45 PT C3 bullish FVG (low 42.6 > 42.3)
 
-  const defaultOff = runAsianFvgSimulation(satBars, [], [], { marketKey: "SILVER", atrPeriod: 2, minGapAtr: 0.2, maxStopAtr: 10, feeRatePerSide: 0 });
+  const defaultOff = runAsianFvgSimulation(satBars, [], [], { marketKey: "BCH", isCrypto: true, atrPeriod: 2, minGapAtr: 0.2, maxStopAtr: 10, feeRatePerSide: 0 });
   assert.equal(defaultOff.signals.length, 0);
 
-  const weekendOn = runAsianFvgSimulation(satBars, [], [], { marketKey: "SILVER", atrPeriod: 2, minGapAtr: 0.2, maxStopAtr: 10, feeRatePerSide: 0, includeWeekends: true });
+  const silverStillOff = runAsianFvgSimulation(satBars, [], [], { marketKey: "SILVER", atrPeriod: 2, minGapAtr: 0.2, maxStopAtr: 10, feeRatePerSide: 0, includeWeekends: true });
+  assert.equal(silverStillOff.signals.length, 0);
+
+  const weekendOn = runAsianFvgSimulation(satBars, [], [], { marketKey: "BCH", isCrypto: true, atrPeriod: 2, minGapAtr: 0.2, maxStopAtr: 10, feeRatePerSide: 0, includeWeekends: true });
   assert.equal(weekendOn.signals.length, 1);
   assert.equal(weekendOn.signals[0].dateKey, 20261226);
   assert.equal(weekendOn.signals[0].direction, "LONG");

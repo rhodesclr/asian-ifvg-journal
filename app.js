@@ -5,7 +5,7 @@
   const API_URL = "https://api.hyperliquid.xyz/info";
   const BYBIT_KLINE_URL = "https://api.bybit.com/v5/market/kline";
   const STORAGE_KEY = "asian_ifvg_journal_v1";
-  const LIVE_RADAR_STORAGE_KEY = "asian_ifvg_live_radar_v2";
+  const LIVE_RADAR_STORAGE_KEY = "asian_ifvg_live_radar_v3";
   const CLOUD_CFG_STORAGE_KEY = "asian_ifvg_cloud_cfg_v1";
   const CLOUD_SESS_STORAGE_KEY = "asian_ifvg_cloud_sess_v1";
   const AUTO_ACTIVE_START_DATEKEY = 20261220;
@@ -15,8 +15,8 @@
   const MARKET_LIMITS = {
     INTC:   { coin: "xyz:INTC",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P",   waitCandles: 0, stopCandle: "1700_c1_min06",        stopBufferAtr: 0.0,  useStretch: true,  minStopAtr: 0.0, cutoff: null, ruleLabel: "17:00 SL (C1 if <0.6 ATR) · Stretch 2.0-3.5R · Hold" },
     CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: false, minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Flat 2.0R · 11:00 a.m. Exit" },
-    SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "closer_1700_c1",       stopBufferAtr: 0.0,  useStretch: true,  minStopAtr: 1.2, cutoff: 11,   ruleLabel: "Wait 1 · Closer(17:00, FVG C1) SL · Stretch (min 1.2 ATR) · 11:00 a.m. Exit" },
-    GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   waitCandles: 1, stopCandle: "further_1715_c1", stopBufferAtr: 0.0, useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "Core Metal · Wait 1 · Further(17:15, C1) SL · Stretch (min 1.2 ATR) · Hold" },
+    SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "closer_1700_c1",       stopBufferAtr: 0.0,  useStretch: true,  minStopAtr: 1.2, cutoff: 11,   ruleLabel: "US 5-9p (6-10p BC winter) · Wait 1 · Closer(17:00, FVG C1) SL · Stretch (min 1.2 ATR) · 11am US Exit" },
+    GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   waitCandles: 1, stopCandle: "further_1715_c1", stopBufferAtr: 0.0, useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "Core Metal · US 5-9p (6-10p BC winter) · Wait 1 · Further(17:15, C1) SL · Stretch (min 1.2 ATR) · Hold" },
     NBIS:   { coin: "xyz:NBIS",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:NBISUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
     GOOGL:  { coin: "xyz:GOOGL",  maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:GOOGLUSDC.P",  waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
     SNDK:   { coin: "xyz:SNDK",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:SNDKUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Benched (corrupt Oct/Nov feed jumps)" },
@@ -117,6 +117,17 @@
           if (parsed.skipPlainC === undefined) {
             parsed.skipPlainC = true;
           }
+          if (!parsed.migratedMetalsUsClock_v39) {
+            if (Number(parsed.boConfigVersion || 0) >= 38) {
+              parsed.trades = parsed.trades.filter((t) => !(
+                t && t.auto && !t.boMergedId &&
+                (t.market === "GOLD" || t.market === "SILVER") &&
+                Number(t.dateKey) >= 20261226 && Number(t.dateKey) <= 20261228 &&
+                (t.decision || "PENDING") !== "ENTERED"
+              ));
+            }
+            parsed.migratedMetalsUsClock_v39 = true;
+          }
           const needPreTodayFix = !parsed.migratedPreTodaySkipped;
           parsed.trades.forEach((t) => {
             if (!t.decision) t.decision = t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED";
@@ -162,6 +173,7 @@
       migratedRisk075_v26: true,
       migratedSmartScale_v31: true,
       migratedWeekendUnlock_v37_1: true,
+      migratedMetalsUsClock_v39: true,
       updatedAt: 0,
       trades: [],
     };
@@ -207,14 +219,31 @@
     const sec = String(new Date(now).getSeconds()).padStart(2, "0");
     $("ptClock").textContent = `${vp.label}:${sec}`;
     const useWknd = state.weekendSignals !== false;
-    const inSess = Engine.isInAsianSession(now, useWknd);
+    const inStocks = Engine.isMarketInAsianSession(now, "INTC", false);
+    const inMetals = Engine.isMarketInAsianSession(now, "GOLD", false);
+    const inCrypto = Engine.isMarketInAsianSession(now, "BTC", useWknd);
+    const inSess = inStocks || inMetals || inCrypto;
     const badge = $("sessionBadge");
-    badge.textContent = inSess ? ((vp.weekday === "Fri" || vp.weekday === "Sat") ? "IN SESSION · CRYPTO" : "IN SESSION") : "OUTSIDE";
+    let badgeText = "OUTSIDE";
+    if (inSess) {
+      if (vp.weekday === "Fri" || vp.weekday === "Sat") badgeText = "IN SESSION · CRYPTO";
+      else if (inMetals && !inStocks) badgeText = "IN SESSION · METALS";
+      else if (inStocks && !inMetals) badgeText = "IN SESSION · STOCKS/CRYPTO";
+      else badgeText = "IN SESSION";
+    }
+    badge.textContent = badgeText;
     badge.className = `badge ${inSess ? "in" : "off"}`;
+    const isWinterShift = typeof Engine.laParts === "function" && vp.hour !== Engine.laParts(now).hour;
     if ($("sessionSubLbl")) {
-      $("sessionSubLbl").textContent = useWknd
-        ? "Sun–Thu All · Fri/Sat Crypto 5:00–9:00 p.m. PT · Quick-Copy Breakout Execution"
-        : "Sun–Thu 5:00–9:00 p.m. PT · Quick-Copy Breakout Execution";
+      if (isWinterShift) {
+        $("sessionSubLbl").textContent = useWknd
+          ? "Sun–Thu Stocks/Crypto 5–9p · Metals 6–10p PT (US 5–9p) · Fri/Sat Crypto 5–9p · Quick-Copy"
+          : "Sun–Thu Stocks/Crypto 5–9p · Metals 6–10p PT (US 5–9p) · Quick-Copy";
+      } else {
+        $("sessionSubLbl").textContent = useWknd
+          ? "Sun–Thu All · Fri/Sat Crypto 5:00–9:00 p.m. PT · Quick-Copy Breakout Execution"
+          : "Sun–Thu 5:00–9:00 p.m. PT · Quick-Copy Breakout Execution";
+      }
     }
 
     // Find next boundary in 15m steps up to 72h
@@ -1510,7 +1539,7 @@
     const sigBar = bars.find((b) => Engine.vancouverParts(b.t).label >= t.timePt);
     const startIdx = sigBar ? bars.indexOf(sigBar) + 1 : -1;
     if (startIdx < 0) return false;
-    const sigDateKey = Engine.vancouverParts(sigBar.t).dateKey;
+    const sigDateKey = Engine.marketParts(sigBar.t, t.market).dateKey;
     const earnCut = getPreEarningsIntcCutoffInfo(t);
     const limit = Math.min(bars.length - 1, startIdx + 192);
     for (let j = startIdx; j <= limit; j++) {
@@ -1529,7 +1558,8 @@
         return true;
       }
       if (lim && lim.cutoff != null) {
-        if (vpClose.dateKey > sigDateKey && vpClose.hour >= lim.cutoff) {
+        const mClose = Engine.marketParts(barCloseTs, t.market);
+        if (mClose.dateKey > sigDateKey && mClose.hour >= lim.cutoff) {
           t.outcome = "TIME_6AM";
           t.exitPrice = b.c;
           t.closedTs = barCloseTs;
@@ -1678,8 +1708,11 @@
           existing.holidayPaperRep = true;
           rowChanged = true;
         }
-        if (existing.entry !== s.entry || existing.stop !== s.stop || existing.target !== s.target || existing.tpR !== (s.tpR ?? existing.tpR)) {
+        if (existing.direction !== s.direction || existing.timePt !== s.timePt || existing.emaAgree !== (s.emaAgree ?? existing.emaAgree) || existing.entry !== s.entry || existing.stop !== s.stop || existing.target !== s.target || existing.tpR !== (s.tpR ?? existing.tpR)) {
           if (existing.fill === existing.entry) existing.fill = s.entry;
+          existing.direction = s.direction;
+          existing.timePt = s.timePt;
+          existing.emaAgree = s.emaAgree ?? existing.emaAgree;
           existing.entry = s.entry;
           existing.stop = s.stop;
           existing.target = s.target;
@@ -1700,8 +1733,22 @@
           if (nextOutcome !== "OPEN") existing.userLockedOutcome = false;
           rowChanged = true;
         }
-        if (rowChanged) updated++;
+      if (rowChanged) updated++;
       }
+    }
+    if ((marketKey === "GOLD" || marketKey === "SILVER") && Array.isArray(bars15m) && bars15m.length >= 200) {
+      const sigDks = new Set(signals.map((s) => Number(s.dateKey)));
+      const firstDk = Engine.marketParts(bars15m[0].t, marketKey).dateKey;
+      const lastDk = Engine.marketParts(bars15m[bars15m.length - 1].t, marketKey).dateKey;
+      const beforeLen = state.trades.length;
+      state.trades = state.trades.filter((tr) => {
+        if (!tr || !tr.auto || tr.boMergedId || tr.market !== marketKey) return true;
+        if ((tr.decision || "PENDING") === "ENTERED") return true;
+        const dk = Number(tr.dateKey);
+        if (dk < 20261101 || dk < firstDk || dk > lastDk) return true;
+        return sigDks.has(dk);
+      });
+      if (state.trades.length !== beforeLen) updated += beforeLen - state.trades.length;
     }
     state.trades.sort((a, b) => String(b.timePt || "").localeCompare(String(a.timePt || "")));
     return { added, updated };
@@ -1730,7 +1777,7 @@
     const b2 = bars[bars.length - 3];
     const useWknd = Boolean(lim?.isCrypto && state.weekendSignals !== false);
     if (!lastBar || lastBar.t > nowMs || lastBar.t + 15 * 60_000 <= nowMs) return null;
-    if (!Engine.isInAsianSession(lastBar.t, useWknd) || !Engine.isInAsianSession(b1.t, useWknd) || !Engine.isInAsianSession(b2.t, useWknd)) return null;
+    if (!Engine.isMarketInAsianSession(lastBar.t, key, useWknd) || !Engine.isMarketInAsianSession(b1.t, key, useWknd) || !Engine.isMarketInAsianSession(b2.t, key, useWknd)) return null;
     const bullDisplaced = b1.c > b2.h && lastBar.l > b2.h;
     const bearDisplaced = b1.c < b2.l && lastBar.h < b2.l;
     if (!bullDisplaced && !bearDisplaced) return null;
@@ -4097,6 +4144,8 @@
                 .sort((a, b) => a.t - b.t);
               if (bars.length < 200) return m;
               const sim = Engine.runAsianFvgSimulation(bars, [], [], {
+                marketKey: m.sym,
+                isCrypto: m.group === "crypto",
                 tpR: 2.0,
                 minGapAtr: 0.30,
                 maxStopAtr: 4.0,
@@ -4859,6 +4908,9 @@
     const scoreTrade = (t) => (t.decision === "ENTERED" ? 100 : t.decision === "SKIPPED" ? 20 : 1) + (t.actualNetDollars != null ? 50 : 0) + (t.userEditedPrices ? 15 : 0) + (t.userCustomQty ? 15 : 0) + (t.userCustomRisk ? 10 : 0);
     for (const rt of remoteState.trades) {
       if (!rt?.id) continue;
+      if (!remoteState.migratedMetalsUsClock_v39 && Number(remoteState.boConfigVersion || 0) >= 38 && rt.auto && !rt.boMergedId && (rt.market === "GOLD" || rt.market === "SILVER") && Number(rt.dateKey) >= 20261226 && Number(rt.dateKey) <= 20261228 && (rt.decision || "PENDING") !== "ENTERED") {
+        continue;
+      }
       const lt = byId.get(rt.id);
       if (!lt) {
         byId.set(rt.id, rt);
