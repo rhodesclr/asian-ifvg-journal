@@ -5251,7 +5251,11 @@
   setInterval(pullCloudState, 30_000);
   if (typeof document.addEventListener === "function") {
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") pullCloudState();
+      if (document.visibilityState === "visible") {
+        updateClock();
+        pullCloudState();
+        autoSyncLive();
+      }
     });
   }
 })();

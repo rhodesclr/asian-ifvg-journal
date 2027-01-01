@@ -2219,6 +2219,7 @@ test("v39.1 Sunday Jan 3 clean-launch cutover, Silver winter 12PM BC cutoff badg
       b.dataset = { f };
       return b;
     });
+    const docListeners = new Map();
     const doc = {
       getElementById: getEl,
       querySelectorAll: (sel) => (sel === "#statsFilter button" ? statsBtns : []),
@@ -2226,6 +2227,14 @@ test("v39.1 Sunday Jan 3 clean-launch cutover, Silver winter 12PM BC cutoff badg
       createElement: () => makeEl(),
       execCommand: () => true,
       body: makeEl("body"),
+      visibilityState: "visible",
+      addEventListener: (ev, fn) => {
+        if (!docListeners.has(ev)) docListeners.set(ev, []);
+        docListeners.get(ev).push(fn);
+      },
+      dispatch: (ev) => {
+        for (const fn of docListeners.get(ev) || []) fn();
+      },
     };
     const ctx = {
       console, Date, Math, Number, String, Boolean, Array, Object, Map, Set, JSON, Intl, RegExp, Error, Promise,
@@ -2406,9 +2415,11 @@ test("v39.1 Sunday Jan 3 clean-launch cutover, Silver winter 12PM BC cutoff badg
       if (t === Date.parse("2027-01-05T03:30:00Z")) { o = 4006; h = 4009; l = 4004; c = 4008; }
       goldBars.push({ t, o, h, l, c, v: 50 });
     }
+    const scanCalls = [];
     const scanFetch = async (url, opts) => {
       if (String(url).includes("api.hyperliquid.xyz")) {
         const body = JSON.parse(String(opts?.body || "{}"));
+        scanCalls.push(body?.req?.coin || "");
         if (body?.req?.interval === "15m" && (body?.req?.coin === "xyz:GOLD" || body?.req?.coin === "xyz:SILVER")) {
           return { ok: true, status: 200, json: async () => goldBars };
         }
@@ -2428,6 +2439,16 @@ test("v39.1 Sunday Jan 3 clean-launch cutover, Silver winter 12PM BC cutoff badg
     assert.match(gridHtml, /IN SESSION \(US 17:00–21:00 \(18:00–22:00 BC\)\)/);
     assert.match(gridHtml, /11am US \(12pm BC winter\) Exit/);
     assert.equal(gridHtml.includes("01-04 20:30"), false);
+
+    // 5) Phone-unlock visibilitychange immediately triggers clock update, cloud pull, and live candle sync
+    const callsBeforeWake = scanCalls.length;
+    const origVis = scanApp.ctx.document.visibilityState;
+    scanApp.ctx.document.visibilityState = "visible";
+    scanApp.ctx.document.dispatch("visibilitychange");
+    for (let i = 0; i < 25; i++) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(scanCalls.length > callsBeforeWake, "Expected visibilitychange wake to trigger immediate live candle sync");
+    assert.ok(scanApp.elements.get("ptClock").textContent.length > 0, "Expected visibilitychange wake to refresh clock");
+    scanApp.ctx.document.visibilityState = origVis;
   } finally {
     Date.now = nowOrig;
   }
