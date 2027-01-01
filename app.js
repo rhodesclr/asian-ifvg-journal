@@ -15,7 +15,7 @@
   const MARKET_LIMITS = {
     INTC:   { coin: "xyz:INTC",   maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:INTCUSDC.P",   waitCandles: 0, stopCandle: "1700_c1_min06",        stopBufferAtr: 0.0,  useStretch: true,  minStopAtr: 0.0, cutoff: null, ruleLabel: "17:00 SL (C1 if <0.6 ATR) · Stretch 2.0-3.5R · Hold" },
     CRWV:   { coin: "xyz:CRWV",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:CRWVUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: false, minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Flat 2.0R · 11:00 a.m. Exit" },
-    SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "closer_1700_c1",       stopBufferAtr: 0.0,  useStretch: true,  minStopAtr: 1.2, cutoff: 11,   ruleLabel: "US 5-9p (6-10p BC winter) · Wait 1 · Closer(17:00, FVG C1) SL · Stretch (min 1.2 ATR) · 11am US Exit" },
+    SILVER: { coin: "xyz:SILVER", maxLev: 5,  maxNotional: 200000, tv: "HIP3XYZ:SILVERUSDC.P", waitCandles: 1, stopCandle: "closer_1700_c1",       stopBufferAtr: 0.0,  useStretch: true,  minStopAtr: 1.2, cutoff: 11,   ruleLabel: "US 5-9p (6-10p BC winter) · Wait 1 · Closer(17:00, FVG C1) SL · Stretch (min 1.2 ATR) · 11am US (12pm BC winter) Exit" },
     GOLD:   { coin: "xyz:GOLD",   maxLev: 5,  maxNotional: 500000, tv: "HIP3XYZ:GOLDUSDC.P",   waitCandles: 1, stopCandle: "further_1715_c1", stopBufferAtr: 0.0, useStretch: true, minStopAtr: 1.2, cutoff: null, ruleLabel: "Core Metal · US 5-9p (6-10p BC winter) · Wait 1 · Further(17:15, C1) SL · Stretch (min 1.2 ATR) · Hold" },
     NBIS:   { coin: "xyz:NBIS",   maxLev: 5,  maxNotional: 100000, tv: "HIP3XYZ:NBISUSDC.P",   waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
     GOOGL:  { coin: "xyz:GOOGL",  maxLev: 10, maxNotional: 100000, tv: "HIP3XYZ:GOOGLUSDC.P",  waitCandles: 0, stopCandle: "closer_1700_c1_min06", stopBufferAtr: 0.05, useStretch: true,  minStopAtr: 0.0, cutoff: 11,   ruleLabel: "Backup Pool · Closer(17:00, C1) >=0.6 ATR +0.05 ATR buf SL · Stretch · 11:00 a.m. Exit" },
@@ -215,6 +215,9 @@
   let lastCloseTriggeredTs = 0;
   function updateClock() {
     const now = Date.now();
+    if (enforceLiveLaunchCutover(now, true)) {
+      renderAll();
+    }
     const vp = Engine.vancouverParts(now);
     const sec = String(new Date(now).getSeconds()).padStart(2, "0");
     $("ptClock").textContent = `${vp.label}:${sec}`;
@@ -480,6 +483,68 @@
   function isHolidayPaperRepDate(dateKey) {
     const dk = Number(dateKey);
     return state.holidayPause === false && Number.isFinite(dk) && dk >= 20261226 && dk < getLiveLaunchDateKey();
+  }
+
+  function isPreLaunchPaperRep(t) {
+    if (!t) return false;
+    const liveDk = getLiveLaunchDateKey();
+    const dk = Number(t.dateKey || 0);
+    return t.mode === "PAPER" && dk > 0 && dk < liveDk && (Boolean(t.holidayPaperRep) || dk >= 20261226);
+  }
+
+  function formatMorningCutoffOutcome(t) {
+    if (!t || t.outcome !== "TIME_6AM") return t?.outcome || "";
+    if (t.preEarningsExit) return "PRE-EARN 11AM";
+    const cutoff = MARKET_LIMITS[t.market]?.cutoff;
+    if (!cutoff) return "TIME_EXIT";
+    if (typeof Engine.isMetalMarketKey === "function" && Engine.isMetalMarketKey(t.market) && typeof Engine.laParts === "function") {
+      const rawIso = String(t.timePt || "").trim().replace(" ", "T");
+      const ptMs = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(rawIso) ? parseVancouverIsoToMs(rawIso.slice(0, 16) + ":00") : 0;
+      const refMs = Number(t.closedTs) > 0 ? Number(t.closedTs) : (ptMs || Date.now());
+      const shiftHrs = Engine.vancouverParts(refMs).hour - Engine.laParts(refMs).hour;
+      if (shiftHrs === 1 || shiftHrs === -23) {
+        const bcHr = cutoff + 1;
+        const bcLbl = bcHr === 12 ? "12PM" : (bcHr > 12 ? `${bcHr - 12}PM` : `${bcHr}AM`);
+        return `TIME_${bcLbl}_BC (${cutoff}AM US)`;
+      }
+    }
+    return `TIME_${cutoff}AM`;
+  }
+
+  function enforceLiveLaunchCutover(nowMs = Date.now(), persist = true) {
+    const nowDk = Engine.vancouverParts(nowMs).dateKey;
+    const liveDk = getLiveLaunchDateKey();
+    if (!(nowDk >= liveDk)) return false;
+    const hasLaunchAcct = Number(state.accountEpoch || 0) >= 20270101 || Boolean(state.boAccountId) || state.trades.some((t) => Boolean(t?.holidayPaperRep));
+    if (!hasLaunchAcct) return false;
+
+    let changed = false;
+    if (!state.migratedJan3LiveLaunch_v40) {
+      if (state.mode !== "LIVE") state.mode = "LIVE";
+      state.migratedJan3LiveLaunch_v40 = true;
+      changed = true;
+    }
+
+    const beforeLen = state.trades.length;
+    state.trades = state.trades.filter((t) => !((t.practiceDrill || t.id === "practice_drill_card") && Number(t.dateKey || 0) < liveDk));
+    if (state.trades.length !== beforeLen) changed = true;
+
+    for (const t of state.trades) {
+      if (isPreLaunchPaperRep(t) && (t.decision || "PENDING") !== "ENTERED" && (t.decision !== "SKIPPED" || t.outcome !== "SKIPPED")) {
+        t.decision = "SKIPPED";
+        t.outcome = "SKIPPED";
+        if (!t.notes) t.notes = "Auto-archived pre-Jan-3 paper practice alert at live launch";
+        t.rowUpdatedAt = Math.max(nowMs, Number(t.rowUpdatedAt || 0) + 1);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      state.updatedAt = Math.max(nowMs, Number(state.updatedAt || 0) + 1);
+      if (persist) saveState(false);
+      syncModeUI();
+    }
+    return changed;
   }
 
   function isWeekendDateKey(dk) {
@@ -2503,7 +2568,9 @@
   if ($("skippedFilterMarket")) $("skippedFilterMarket").addEventListener("change", renderTradeTable);
 
   function renderAll() {
+    const isPostLiveLaunch = Engine.vancouverParts(Date.now()).dateKey >= getLiveLaunchDateKey();
     const filteredForStats = state.trades.filter((t) => {
+      if (isPostLiveLaunch && statsFilter === "ALL" && isPreLaunchPaperRep(t)) return false;
       const modeOk = statsFilter === "ALL" || t.mode === statsFilter;
       const dec = t.decision || (t.outcome === "SKIPPED" ? "SKIPPED" : "ENTERED");
       const scopeOk = scopeFilter === "ALL" ? dec !== "SKIPPED" : dec === "ENTERED";
@@ -2766,6 +2833,8 @@
     const mktFilter = $("filterMarket").value;
     const historyMktFilter = $("historyFilterMarket") ? $("historyFilterMarket").value : "ALL";
     const todayIso = Engine.vancouverParts(Date.now()).label.slice(0, 10);
+    const todayDkNum = Number(todayIso.replace(/-/g, ""));
+    const isPostLiveLaunch = todayDkNum >= getLiveLaunchDateKey();
     const calBar = $("calFilterBar");
     if (calBar) {
       if (selectedCalDate) {
@@ -2778,6 +2847,7 @@
     const todayRows = state.trades.filter((t) => {
       if (isSkippedTrade(t)) return false;
       if (t.practiceDrill) return true;
+      if (isPostLiveLaunch && isPreLaunchPaperRep(t)) return false;
       const isTodayOrOpen = getTradeDateIso(t) === todayIso || t.outcome === "OPEN";
       if (!isTodayOrOpen) return false;
       const dec = t.decision || "ENTERED";
@@ -2789,7 +2859,8 @@
     const historyRows = state.trades.filter((t) => {
       if (isSkippedTrade(t)) return false;
       const isTodayOrOpen = getTradeDateIso(t) === todayIso || t.outcome === "OPEN";
-      if (isTodayOrOpen) return false;
+      const movedPreLaunchPaper = isPostLiveLaunch && isPreLaunchPaperRep(t);
+      if (isTodayOrOpen && !movedPreLaunchPaper) return false;
       const dec = t.decision || "ENTERED";
       const decOk = historyDecisionFilter === "ALL" || dec === historyDecisionFilter;
       const modeOk = statsFilter === "ALL" || t.mode === statsFilter;
@@ -2890,7 +2961,7 @@
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-stop" data-id="${esc(t.id)}" value="${esc(stopClean || "")}" placeholder="-" title="Type to update stop price">${stopClean ? `<button type="button" class="mini-copy" data-copy="${esc(stopClean)}" title="Click to copy stop">⧉</button>` : ""}</div></td>
           <td class="mono"><div class="px-cell"><input type="text" inputmode="decimal" class="px-inline mono" data-act="edit-target" data-id="${esc(t.id)}" value="${esc(tgtClean || "")}" placeholder="-" title="Type to update target price">${tgtClean ? `<button type="button" class="mini-copy" data-copy="${esc(tgtClean)}" title="Click to copy target">⧉</button>` : ""}<span class="muted small">${tpLabel}</span></div></td>
           <td class="mono small">${szStr}</td>
-          <td class="mono small">${esc(t.outcome === "TIME_6AM" ? (t.preEarningsExit ? "PRE-EARN 11AM" : (MARKET_LIMITS[t.market]?.cutoff ? `TIME_${MARKET_LIMITS[t.market].cutoff}AM` : "TIME_EXIT")) : t.outcome)}</td>
+          <td class="mono small">${esc(formatMorningCutoffOutcome(t))}</td>
           <td>
             <div class="net-cell">
               <button type="button" class="btn-sign" data-act="flip-sign" data-id="${esc(t.id)}" title="Flip between positive (+) and negative (-)">±</button>
@@ -2907,7 +2978,6 @@
       })
       .join("");
     };
-    const todayDkNum = Number(todayIso.replace(/-/g, ""));
     const paperRepBanner = isHolidayPaperRepDate(todayDkNum)
       ? `🎯 <strong>Holiday Paper-Rep Week (Dec 27 – Jan 2 · Auto-LIVE Sun Jan 3)</strong> · `
       : "";
@@ -3370,54 +3440,7 @@
       }
       let updated = 0;
       for (const t of openTrades) {
-        const bars = cache[t.market];
-        const dir = t.direction === "LONG" ? 1 : -1;
-        // Match bars after signal time
-        const sigBar = bars.find((b) => Engine.vancouverParts(b.t).label >= t.timePt);
-        const startIdx = sigBar ? bars.indexOf(sigBar) + 1 : -1;
-        if (startIdx < 0) continue;
-        const sigDateKey = Engine.vancouverParts(sigBar.t).dateKey;
-        const limit = Math.min(bars.length - 1, startIdx + 192);
-        for (let j = startIdx; j <= limit; j++) {
-          const b = bars[j];
-          const hitS = dir > 0 ? b.l <= t.stop : b.h >= t.stop;
-          const hitT = dir > 0 ? b.h >= t.target : b.l <= t.target;
-          const barCloseTs = b.t + 15 * 60_000;
-          if (hitS) {
-            t.outcome = "LOSS";
-            t.exitPrice = t.stop;
-            t.closedTs = barCloseTs;
-            updated++;
-            break;
-          }
-          if (hitT) {
-            t.outcome = "WIN";
-            t.exitPrice = t.target;
-            t.closedTs = barCloseTs;
-            updated++;
-            break;
-          }
-          const lim = MARKET_LIMITS[t.market];
-          const vpClose = Engine.vancouverParts(barCloseTs);
-          const earnCut = getPreEarningsIntcCutoffInfo(t);
-          if (earnCut && ((vpClose.dateKey === earnCut.cutoffDk && vpClose.hour >= earnCut.cutoffHour) || vpClose.dateKey > earnCut.cutoffDk)) {
-            t.outcome = "TIME_6AM";
-            t.exitPrice = b.c;
-            t.closedTs = barCloseTs;
-            t.preEarningsExit = true;
-            updated++;
-            break;
-          }
-          if (lim && lim.cutoff != null) {
-            if (vpClose.dateKey > sigDateKey && vpClose.hour >= lim.cutoff) {
-              t.outcome = "TIME_6AM";
-              t.exitPrice = b.c;
-              t.closedTs = barCloseTs;
-              updated++;
-              break;
-            }
-          }
-        }
+        if (evaluateLockedOpenTrade(t, cache[t.market], MARKET_LIMITS[t.market])) updated++;
       }
       reconcileBreakoutAutoDuplicates();
       const snapOpen = window.BREAKOUT_LIVE_ACCOUNT?.openPositions;
@@ -3448,6 +3471,8 @@
             fetchCandles(coin, "4h", 120),
           ]);
           const sim = Engine.runAsianFvgSimulation(c15, c1h, c4h, {
+            marketKey: key,
+            isCrypto: Boolean(lim.isCrypto),
             tpR: 2.0,
             minGapAtr: 0.30,
             maxStopAtr: 4.0,
@@ -3460,6 +3485,7 @@
             morningCutoffHour: lim.cutoff,
             feeRatePerSide: lim.isCrypto ? 0.0004 : 0.0002,
             swapRatePer4h: 0.000055,
+            metalSweepBoost: state.metalSweepBoost !== false,
             includeWeekends: Boolean(lim.isCrypto && state.weekendSignals !== false),
           });
           return { key, coin, lim, sim };
@@ -3474,7 +3500,15 @@
           const above15 = l.ema15 ? (l.close > l.ema15 ? "▲" : "▼") : "-";
           const above1h = l.ema1h ? (l.close > l.ema1h ? "▲" : "▼") : "-";
           const above4h = l.ema4h ? (l.close > l.ema4h ? "▲" : "▼") : "-";
-          const recent = [...sim.signals].reverse().slice(0, 5);
+          const visibleSignals = sim.signals.filter((s) => {
+            if (state.skipPlainC === false) return true;
+            const g = Engine.gradeAsianFvgSignal(s.timePt, null, s.emaAgree, lim.isCrypto ? "CRYPTO" : key, state.metalSweepBoost !== false && Boolean(s.swept24h));
+            return g.grade !== "C";
+          });
+          const recent = [...visibleSignals].reverse().slice(0, 5);
+          const isMetalClock = typeof Engine.isMetalMarketKey === "function" && Engine.isMetalMarketKey(key);
+          const isWinterMetal = isMetalClock && typeof Engine.laParts === "function" && Engine.vancouverParts(Date.now()).hour !== Engine.laParts(Date.now()).hour;
+          const sessWindowTxt = isWinterMetal ? "US 17:00–21:00 (18:00–22:00 BC)" : "17:00–21:00 PT";
 
           return `<div class="scan-card">
             <div class="scan-head">
@@ -3486,7 +3520,7 @@
             </div>
             <div class="small">
               <strong>Rule:</strong> ${lim.ruleLabel}<br>
-              <span class="muted">Session: ${l.inSession ? "IN SESSION (17:00–21:00 PT)" : "Outside 17:00–21:00 PT"}</span>
+              <span class="muted">Session: ${l.inSession ? `IN SESSION (${sessWindowTxt})` : `Outside ${sessWindowTxt}`}</span>
             </div>
             <div>
               <div class="lbl">Recent Session Signals</div>
@@ -4817,6 +4851,7 @@
       }
     }
     if (sweepOutOfRosterAutoPendingRows(true)) changed = true;
+    if (enforceLiveLaunchCutover(Date.now(), false)) changed = true;
     if (changed) saveState(false);
   }
 
@@ -4911,6 +4946,9 @@
       if (!remoteState.migratedMetalsUsClock_v39 && Number(remoteState.boConfigVersion || 0) >= 38 && rt.auto && !rt.boMergedId && (rt.market === "GOLD" || rt.market === "SILVER") && Number(rt.dateKey) >= 20261226 && Number(rt.dateKey) <= 20261228 && (rt.decision || "PENDING") !== "ENTERED") {
         continue;
       }
+      if (Engine.vancouverParts(Date.now()).dateKey >= getLiveLaunchDateKey() && (rt.practiceDrill || rt.id === "practice_drill_card") && Number(rt.dateKey || 0) < getLiveLaunchDateKey()) {
+        continue;
+      }
       const lt = byId.get(rt.id);
       if (!lt) {
         byId.set(rt.id, rt);
@@ -4936,16 +4974,18 @@
     const snapAcctId = window.BREAKOUT_LIVE_ACCOUNT?.accountId ? String(window.BREAKOUT_LIVE_ACCOUNT.accountId) : "";
     const keepBoundAccountUnlock = Boolean(snapAcctId && !remoteState.boAccountId && state.boAccountId === snapAcctId);
     const keepConfigUpgrade = Number(state.boConfigVersion || 0) > Number(remoteState.boConfigVersion || 0);
+    const keepJan3LiveCutover = Boolean(state.migratedJan3LiveLaunch_v40 && !remoteState.migratedJan3LiveLaunch_v40);
     if (rUpd > lUpd || (!lUpd && rUpd > 0)) {
-      for (const k of ["mode", "boPlan", "boBalanceOffset", "userManualBalOffset", "boAccountId", "boConfigVersion", "accountEpoch", "freshStartDateKey", "liveLaunchDateKey", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "metalSweepBoost", "skipPlainC", "autoTierScale", "warmStart050", "dailyShield", "floorRecovery", "nightlyScaleDown", "silverCaution65", "holidayPause", "weekendSignals", "earningsGuard", "rule4OppDir", "soundChime"]) {
+      for (const k of ["mode", "boPlan", "boBalanceOffset", "userManualBalOffset", "boAccountId", "boConfigVersion", "accountEpoch", "freshStartDateKey", "liveLaunchDateKey", "migratedJan3LiveLaunch_v40", "acctSize", "riskPct", "feePct", "boTargetOverride", "boDailyFloorOverride", "boStaticFloorOverride", "boFloorWindowStart", "useGradedRisk", "metalSweepBoost", "skipPlainC", "autoTierScale", "warmStart050", "dailyShield", "floorRecovery", "nightlyScaleDown", "silverCaution65", "holidayPause", "weekendSignals", "earningsGuard", "rule4OppDir", "soundChime"]) {
         if (keepBoundAccountUnlock && (k === "boAccountId" || k === "holidayPause" || k === "weekendSignals" || k === "freshStartDateKey")) continue;
         if (keepConfigUpgrade && (k === "boConfigVersion" || k === "weekendSignals" || k === "rule4OppDir" || k === "warmStart050" || k === "liveLaunchDateKey" || k === "riskPct")) continue;
+        if (keepJan3LiveCutover && (k === "mode" || k === "migratedJan3LiveLaunch_v40")) continue;
         if (remoteState[k] !== undefined && state[k] !== remoteState[k]) {
           state[k] = remoteState[k];
           changed = true;
         }
       }
-      if (!keepBoundAccountUnlock && !keepConfigUpgrade) state.updatedAt = rUpd;
+      if (!keepBoundAccountUnlock && !keepConfigUpgrade && !keepJan3LiveCutover) state.updatedAt = rUpd;
       else state.updatedAt = Math.max(Number(state.updatedAt || 0), rUpd + 1);
     }
     if (changed) {
@@ -4954,6 +4994,7 @@
         applyBreakoutLiveSnapshot(true);
       }
       reconcileBreakoutAutoDuplicates();
+      enforceLiveLaunchCutover(Date.now(), false);
       saveState(false);
       syncModeUI();
       if ($("boPlan")) $("boPlan").value = state.boPlan || "classic1";
@@ -5163,6 +5204,7 @@
   applyBreakoutLiveSnapshot();
   seedFromEmbeddedAudit();
   reconcileBreakoutAutoDuplicates();
+  enforceLiveLaunchCutover(Date.now(), true);
   syncModeUI();
   state.trades.forEach((t) => chimedConfirmedIds.add(t.id));
   chimeBootstrapped = true;

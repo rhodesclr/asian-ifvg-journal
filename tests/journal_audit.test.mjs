@@ -1588,7 +1588,10 @@ test("v37 skips unpromoted Plain Grade C (>7pm), preserves 24h Metal Sweep C->A+
 });
 
 test("v37.1 binds Breakout account W7EFJ9HLYE65W4VG, unlocks Holiday Pause starting 2026-12-26, and isolates PAPER Practice Drill cards from LIVE 3+1 slots", () => {
-  // 1) Pre-existing user state at accountEpoch=20270101 with holidayPause=true upgrades automatically to W7EFJ9HLYE65W4VG + holidayPause=false
+  const nowOrig37 = Date.now;
+  try {
+    Date.now = () => Date.parse("2026-12-28T02:00:00Z"); // Sun Dec 27, 2026 19:00 BC (practice week)
+    // 1) Pre-existing user state at accountEpoch=20270101 with holidayPause=true upgrades automatically to W7EFJ9HLYE65W4VG + holidayPause=false
   const existingUser = loadAppWithPreState({
     mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.75, holidayPause: true,
     accountEpoch: 20270101, freshStartDateKey: 20270103,
@@ -1691,7 +1694,10 @@ test("v37.1 binds Breakout account W7EFJ9HLYE65W4VG, unlocks Holiday Pause start
   assert.match(rotPine, /includeWeekends\s*=\s*input\.bool\(false/);
   assert.match(rotPine, /isWkndBar\s*=\s*includeWeekends\s+and\s+isCrypto\s+and\s+not\s+inSessCore/);
   assert.match(ifvgPine, /includeWeekends\s*=\s*input\.bool\(false/);
-  assert.match(ifvgPine, /isWkndSess\s*=\s*includeWeekends\s+and\s+\(not\s+useAuto\s+or\s+isCryptoAuto\)\s+and\s+not\s+coreInSess/);
+    assert.match(ifvgPine, /isWkndSess\s*=\s*includeWeekends\s+and\s+\(not\s+useAuto\s+or\s+isCryptoAuto\)\s+and\s+not\s+coreInSess/);
+  } finally {
+    Date.now = nowOrig37;
+  }
 });
 
 test("v37.2 enforces Weekend Crypto-Only when weekendSignals is explicitly enabled", () => {
@@ -1752,6 +1758,9 @@ test("v37.2 enforces Weekend Crypto-Only when weekendSignals is explicitly enabl
 });
 
 test("v38 enforces Sun-Thu only (Weekend OFF), Dec 27-Jan 2 Paper Speed-Rep week -> Jan 3 LIVE, Rule #4 ON, Warm-Start 0.50%, and Pine parity", () => {
+  const nowOrig38 = Date.now;
+  Date.now = () => Date.parse("2026-12-29T02:20:00Z"); // Mon Dec 28, 2026 18:20 PT (practice week)
+  try {
   // 1) v37.2 -> v38 upgrade migrates weekendSignals:false, rule4OppDir:true, warmStart050:true, riskPct:0.50, liveLaunchDateKey:20270103
   //    and blocks stale v37.2 Supabase payloads from reverting v38 config
   const v37User = loadAppWithPreState({
@@ -1857,6 +1866,9 @@ test("v38 enforces Sun-Thu only (Weekend OFF), Dec 27-Jan 2 Paper Speed-Rep week
   }
 
   // On Sun Jan 3, 2027 (20270103), auto signals arrive as LIVE with ⚡ CONFIRMED · FAST-COPY
+  } finally {
+    Date.now = nowOrig38;
+  }
   const jan3App = loadAppWithPreState({
     mode: "LIVE", boPlan: "classic1", acctSize: 10000, riskPct: 0.50, holidayPause: false, boConfigVersion: 38,
     boAccountId: "W7EFJ9HLYE65W4VG", accountEpoch: 20270101, freshStartDateKey: 20261226, liveLaunchDateKey: 20270103,
@@ -2184,4 +2196,241 @@ test("v39 locks GOLD & SILVER to US Market Clock (6-10p BC winter / 5-9p BC summ
   assert.match(ifvgPine, /"⏳ \[\{1\}\] \{0\} — EARLY WARNING/);
   assert.match(ifvgPine, /"⏰ \[\{2\}\] \{1\} — TIME EXIT/);
 });
+
+test("v39.1 Sunday Jan 3 clean-launch cutover, Silver winter 12PM BC cutoff badge, and Tab 2 US-clock scanner parity", async () => {
+  const nowOrig = Date.now;
+
+  const bootWithStatsFilter = (preStateObj, customFetch = null) => {
+    const storageMap = new Map();
+    if (preStateObj) storageMap.set("asian_ifvg_journal_v1", JSON.stringify(preStateObj));
+    const elements = new Map();
+    const getEl = (id) => {
+      if (!elements.has(id)) {
+        const el = makeEl(id);
+        if (id === "filterMarket" || id === "historyFilterMarket" || id === "skippedFilterMarket" || id === "radarGroupFilter") el.value = "ALL";
+        if (id === "radarTierFilter") el.value = "RELEVANT";
+        if (id === "auditMarketSelect") el.value = "INTC";
+        elements.set(id, el);
+      }
+      return elements.get(id);
+    };
+    const statsBtns = ["ALL", "PAPER", "LIVE"].map((f) => {
+      const b = makeEl(`stats_${f}`);
+      b.dataset = { f };
+      return b;
+    });
+    const doc = {
+      getElementById: getEl,
+      querySelectorAll: (sel) => (sel === "#statsFilter button" ? statsBtns : []),
+      querySelector: () => null,
+      createElement: () => makeEl(),
+      execCommand: () => true,
+      body: makeEl("body"),
+    };
+    const ctx = {
+      console, Date, Math, Number, String, Boolean, Array, Object, Map, Set, JSON, Intl, RegExp, Error, Promise,
+      setTimeout: () => 1, setInterval: () => 1, clearTimeout: () => {},
+      document: doc,
+      localStorage: {
+        getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+        setItem: (k, v) => storageMap.set(k, String(v)),
+        removeItem: (k) => storageMap.delete(k),
+      },
+      window: null,
+      history: { replaceState: () => {} },
+      location: { protocol: "file:", origin: "", pathname: "/index.html", hash: "" },
+      navigator: { clipboard: { writeText: async () => {} } },
+      fetch: customFetch || (async () => ({ ok: false, status: 503, json: async () => [] })),
+    };
+    ctx.window = ctx;
+    ctx.globalThis = ctx;
+    vm.createContext(ctx);
+    for (const rel of ["engine.js", "data/backtest_results.js", "data/heater_radar.js", "data/earnings_calendar.js", "data/breakout_account.js", "app.js"]) {
+      vm.runInContext(fs.readFileSync(path.join(ROOT, rel), "utf8"), ctx, { filename: rel });
+    }
+    return { ctx, elements, statsBtns, getState: () => JSON.parse(storageMap.get("asian_ifvg_journal_v1")) };
+  };
+
+  const makePreLaunchState = () => ({
+    mode: "PAPER",
+    boPlan: "classic1",
+    boConfigVersion: 38,
+    migratedMetalsUsClock_v39: true,
+    acctSize: 10000,
+    accountEpoch: 20270101,
+    boAccountId: "W7EFJ9HLYE65W4VG",
+    freshStartDateKey: 20261226,
+    liveLaunchDateKey: 20270103,
+    riskPct: 0.5,
+    feePct: 0.02,
+    weekendSignals: false,
+    holidayPause: false,
+    rule4OppDir: true,
+    earningsGuard: true,
+    trades: [
+      {
+        id: "auto_SILVER_20261229",
+        auto: true,
+        decision: "ENTERED",
+        mode: "PAPER",
+        holidayPaperRep: true,
+        market: "SILVER",
+        direction: "LONG",
+        timePt: "2026-12-29 18:45",
+        dateKey: 20261229,
+        entry: 72.0, fill: 72.0, stop: 71.0, target: 74.2, tpR: 2.2,
+        emaAgree: 3, grade: "A+", riskMult: 1.5,
+        outcome: "WIN", exitPrice: 74.2,
+        acctSize: 10000, riskPct: 0.5, feePct: 0.02, boQty: 75, riskDollarsBeforeFees: 75,
+      },
+      {
+        id: "auto_GOLD_20261231",
+        auto: true,
+        decision: "PENDING",
+        mode: "PAPER",
+        holidayPaperRep: true,
+        market: "GOLD",
+        direction: "SHORT",
+        timePt: "2026-12-31 19:00",
+        dateKey: 20261231,
+        entry: 4350.0, fill: 4350.0, stop: 4370.0, target: 4305.0, tpR: 2.25,
+        emaAgree: 2, grade: "A", riskMult: 1.0,
+        outcome: "OPEN",
+        acctSize: 10000, riskPct: 0.5, feePct: 0.02,
+      },
+      {
+        id: "practice_drill_card",
+        practiceDrill: true,
+        dateKey: 20261230,
+        timePt: "2026-12-30 18:45",
+        market: "SILVER",
+        direction: "LONG",
+        mode: "PAPER",
+        decision: "PENDING",
+        entry: 71.5, fill: 71.5, stop: 70.5, target: 73.8, tpR: 2.3,
+        emaAgree: 3, grade: "A+", riskMult: 1.5,
+        outcome: "OPEN",
+        acctSize: 10000, riskPct: 0.5, feePct: 0.02,
+      },
+    ],
+  });
+
+  try {
+    // 1) Before launch: Sat Jan 2, 2027 19:00 BC (2027-01-03T02:00:00Z) keeps practice week intact
+    Date.now = () => Date.parse("2027-01-03T02:00:00Z");
+    const jan2 = bootWithStatsFilter(makePreLaunchState());
+    assert.equal(jan2.getState().mode, "PAPER");
+    assert.equal(Boolean(jan2.getState().migratedJan3LiveLaunch_v40), false);
+    assert.match(jan2.elements.get("fastExecBanner").innerHTML, /auto_GOLD_20261231/);
+    assert.match(jan2.elements.get("fastExecBanner").innerHTML, /practice_drill_card/);
+    assert.match(jan2.elements.get("kpiGrid").innerHTML, /Closed Trades<\/div><div class="k-val">1</);
+
+    // 2) Launch night: Sun Jan 3, 2027 19:01 BC (2027-01-04T02:01:00Z)
+    Date.now = () => Date.parse("2027-01-04T02:01:00Z");
+    const jan3 = bootWithStatsFilter(makePreLaunchState());
+    const st3 = jan3.getState();
+    assert.equal(st3.mode, "LIVE");
+    assert.equal(st3.migratedJan3LiveLaunch_v40, true);
+    assert.equal(st3.trades.some((t) => t.id === "practice_drill_card"), false);
+    const goldDec31 = st3.trades.find((t) => t.id === "auto_GOLD_20261231");
+    assert.equal(goldDec31.decision, "SKIPPED");
+    assert.equal(goldDec31.outcome, "SKIPPED");
+    assert.equal(jan3.elements.get("fastExecBanner").hidden, true);
+    assert.equal(jan3.elements.get("tradeLogBody").innerHTML.includes("auto_GOLD_20261231"), false);
+    assert.match(jan3.elements.get("historyLogBody").innerHTML, /auto_SILVER_20261229/);
+    // Excluded from default ALL stats on launch night
+    assert.match(jan3.elements.get("kpiGrid").innerHTML, /Closed Trades<\/div><div class="k-val">0</);
+    // Reappears when user clicks PAPER filter
+    jan3.statsBtns.find((b) => b.dataset.f === "PAPER").dispatch("click");
+    assert.match(jan3.elements.get("kpiGrid").innerHTML, /Closed Trades<\/div><div class="k-val">1</);
+    // Back to LIVE filter -> 0
+    jan3.statsBtns.find((b) => b.dataset.f === "LIVE").dispatch("click");
+    assert.match(jan3.elements.get("kpiGrid").innerHTML, /Closed Trades<\/div><div class="k-val">0</);
+
+    // Stale cloud payload cannot revert mode to PAPER or resurrect pre-Jan-3 drill/PENDING clutter
+    jan3.ctx.__mergeRemoteStateForTest({
+      accountEpoch: 20270101,
+      boConfigVersion: 38,
+      mode: "PAPER",
+      updatedAt: Date.now() + 999999,
+      trades: [
+        { id: "practice_drill_card", practiceDrill: true, dateKey: 20261230, timePt: "2026-12-30 18:45", market: "SILVER", direction: "LONG", mode: "PAPER", decision: "PENDING", outcome: "OPEN", entry: 71.5, stop: 70.5, target: 73.8, rowUpdatedAt: Date.now() + 999999 },
+        { id: "auto_GOLD_20261231", auto: true, holidayPaperRep: true, dateKey: 20261231, timePt: "2026-12-31 19:00", market: "GOLD", direction: "SHORT", mode: "PAPER", decision: "PENDING", outcome: "OPEN", entry: 4350, stop: 4370, target: 4305, rowUpdatedAt: Date.now() + 999999 },
+      ],
+    });
+    assert.equal(jan3.getState().mode, "LIVE");
+    assert.equal(jan3.getState().trades.some((t) => t.id === "practice_drill_card"), false);
+    assert.equal(jan3.getState().trades.find((t) => t.id === "auto_GOLD_20261231").decision, "SKIPPED");
+
+    // Clicking Practice Card on Jan 3 spawns a fresh Jan 3 drill card without touching $10,000 live balance
+    jan3.elements.get("practiceDrillBtn").dispatch("click");
+    const freshPrac = jan3.getState().trades.find((t) => t.practiceDrill);
+    assert.ok(freshPrac);
+    assert.equal(freshPrac.dateKey, 20270103);
+    assert.equal(freshPrac.mode, "PAPER");
+    assert.match(jan3.elements.get("boDrawdownGrid").innerHTML, /\$10,000\.00/);
+
+    // 3) SILVER winter vs summer morning cutoff badge parity
+    const badgeApp = bootWithStatsFilter({
+      mode: "LIVE", boPlan: "classic1", boConfigVersion: 38, migratedMetalsUsClock_v39: true,
+      migratedJan3LiveLaunch_v40: true, accountEpoch: 20270101, boAccountId: "W7EFJ9HLYE65W4VG",
+      freshStartDateKey: 20261226, liveLaunchDateKey: 20270103, acctSize: 10000, riskPct: 0.5,
+      trades: [
+        { id: "sil_winter", decision: "ENTERED", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: "2027-01-05 18:45", dateKey: 20270105, entry: 42, fill: 42, stop: 41, target: 44.5, outcome: "TIME_6AM", exitPrice: 42.4, closedTs: Date.parse("2027-01-06T19:00:00Z") },
+        { id: "crwv_winter", decision: "ENTERED", mode: "LIVE", market: "CRWV", direction: "LONG", timePt: "2027-01-05 18:00", dateKey: 20270105, entry: 50, fill: 50, stop: 49, target: 52, outcome: "TIME_6AM", exitPrice: 50.5, closedTs: Date.parse("2027-01-06T18:00:00Z") },
+        { id: "sil_summer", decision: "ENTERED", mode: "LIVE", market: "SILVER", direction: "LONG", timePt: "2027-07-15 17:45", dateKey: 20270715, entry: 42, fill: 42, stop: 41, target: 44.5, outcome: "TIME_6AM", exitPrice: 42.3, closedTs: Date.parse("2027-07-16T18:00:00Z") },
+      ],
+    });
+    const histAll = badgeApp.elements.get("historyLogBody").innerHTML;
+    assert.match(histAll, /sil_winter[\s\S]{0,1200}TIME_12PM_BC \(11AM US\)/);
+    assert.match(histAll, /crwv_winter[\s\S]{0,1200}TIME_11AM/);
+    assert.match(histAll, /sil_summer[\s\S]{0,1200}TIME_11AM/);
+
+    // 4) Tab 2 refreshScanner uses US Metals Clock (18:00-22:00 BC winter), applies 24h sweep, and hides unswept Plain C
+    Date.now = () => Date.parse("2027-01-06T01:30:00Z"); // Tue Jan 5, 2027 18:30 BC (17:30 LA -> inside Metals US session)
+    const MIN15 = 15 * 60_000;
+    const goldBars = [];
+    const baseT = Date.parse("2027-01-04T00:00:00Z");
+    for (let k = 0; k < 200; k++) {
+      const t = baseT + k * MIN15;
+      if (t > Date.now()) break;
+      let o = 4000, h = 4002, l = 3998, c = 4000;
+      // 2027-01-05 17:00 LA (2027-01-06T01:00:00Z) = 18:00 BC sweeps prior 24h low (3998 -> 3994)
+      if (t === Date.parse("2027-01-06T01:00:00Z")) { o = 4000; h = 4001; l = 3994; c = 3999; }
+      if (t === Date.parse("2027-01-06T01:15:00Z")) { o = 3999; h = 4000; l = 3997; c = 4000; }
+      if (t === Date.parse("2027-01-06T01:30:00Z")) { o = 4000; h = 4006; l = 3999; c = 4005; }
+      // Late unswept Plain C bar on Jan 4 (19:30 LA = 2027-01-05T03:30:00Z)
+      if (t === Date.parse("2027-01-05T01:00:00Z")) { o = 4000; h = 4001; l = 3999; c = 4000; }
+      if (t === Date.parse("2027-01-05T03:00:00Z")) { o = 4000; h = 4001; l = 3999; c = 4000; }
+      if (t === Date.parse("2027-01-05T03:15:00Z")) { o = 4000; h = 4007; l = 4000; c = 4006; }
+      if (t === Date.parse("2027-01-05T03:30:00Z")) { o = 4006; h = 4009; l = 4004; c = 4008; }
+      goldBars.push({ t, o, h, l, c, v: 50 });
+    }
+    const scanFetch = async (url, opts) => {
+      if (String(url).includes("api.hyperliquid.xyz")) {
+        const body = JSON.parse(String(opts?.body || "{}"));
+        if (body?.req?.interval === "15m" && (body?.req?.coin === "xyz:GOLD" || body?.req?.coin === "xyz:SILVER")) {
+          return { ok: true, status: 200, json: async () => goldBars };
+        }
+        return { ok: true, status: 200, json: async () => [] };
+      }
+      return { ok: false, status: 503, json: async () => [] };
+    };
+    const scanApp = bootWithStatsFilter({
+      mode: "LIVE", boPlan: "classic1", boConfigVersion: 38, migratedMetalsUsClock_v39: true,
+      migratedJan3LiveLaunch_v40: true, accountEpoch: 20270101, boAccountId: "W7EFJ9HLYE65W4VG",
+      freshStartDateKey: 20261226, liveLaunchDateKey: 20270103, acctSize: 10000, riskPct: 0.5,
+      skipPlainC: true, metalSweepBoost: true, trades: [],
+    }, scanFetch);
+    scanApp.elements.get("refreshScanBtn").dispatch("click");
+    for (let i = 0; i < 25; i++) await new Promise((r) => setTimeout(r, 5));
+    const gridHtml = scanApp.elements.get("scannerGrid").innerHTML;
+    assert.match(gridHtml, /IN SESSION \(US 17:00–21:00 \(18:00–22:00 BC\)\)/);
+    assert.match(gridHtml, /11am US \(12pm BC winter\) Exit/);
+    assert.equal(gridHtml.includes("01-04 20:30"), false);
+  } finally {
+    Date.now = nowOrig;
+  }
+});
+
 
